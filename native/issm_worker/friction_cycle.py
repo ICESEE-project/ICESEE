@@ -69,7 +69,7 @@ class Worker:
         self.messages: queue.Queue[str] = queue.Queue()
         self.process = subprocess.Popen(
             [srun, "--mpi=pmix", "--exact", "--exclusive", "--ntasks=1",
-             "--cpus-per-task=1", "--cpu-bind=cores", str(executable),
+             "--cpus-per-task=2", "--mem=4G", "--cpu-bind=cores", str(executable),
              "TransientSolution", str(solver), name],
             stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=self.errors,
             text=True, bufsize=1,
