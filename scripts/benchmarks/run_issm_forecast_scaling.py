@@ -1,9 +1,9 @@
 """Inventory ISSM or measure a real command inside its compute allocation.
 
-The measured command runs on the compute node. Its process tree includes the
-MATLAB bridge and ISSM solver workers. Application phase timings are attached
-from ICESEE's performance report when available. Filesystem metadata operation
-counts require a separate tracing tool and remain explicitly unmeasured here.
+The measured command runs on the compute node. On Slurm, process samples and
+memory cover the job's cgroup, including solver steps that are not descendants
+of the controller process. Application phase timings are attached when
+available. Filesystem metadata counts require a separate tracing tool.
 """
 import argparse
 from collections import Counter
@@ -66,20 +66,40 @@ def _file_totals(root):
     return dict(files=count,bytes=size)
 
 
-def _cgroup_memory_file():
+def _cgroup_scope():
     try:
         for line in Path('/proc/self/cgroup').read_text().splitlines():
             _,controllers,group=line.split(':',2)
             if not controllers:
-                path=Path('/sys/fs/cgroup')/group.lstrip('/')/'memory.current'
+                task_dir=Path('/sys/fs/cgroup')/group.lstrip('/')
             elif 'memory' in controllers.split(','):
-                path=Path('/sys/fs/cgroup/memory')/group.lstrip('/')/'memory.usage_in_bytes'
+                task_dir=Path('/sys/fs/cgroup/memory')/group.lstrip('/')
             else:
                 continue
-            if path.is_file(): return path
+            step_dir=next((parent for parent in (task_dir, *task_dir.parents)
+                           if parent.name.startswith('step_')),None)
+            job_dir=step_dir.parent if step_dir and os.environ.get('SLURM_JOB_ID') else None
+            memory_name='memory.current' if not controllers else 'memory.usage_in_bytes'
+            memory_file=(job_dir or task_dir)/memory_name
+            if memory_file.is_file(): return memory_file,job_dir
     except (OSError,ValueError):
         pass
-    return None
+    return None,None
+
+
+def _cgroup_processes(scope):
+    if scope is None:
+        return set()
+    found=set()
+    for base,_,files in os.walk(scope):
+        if 'cgroup.procs' not in files:
+            continue
+        try:
+            found.update(int(value) for value in
+                         (Path(base)/'cgroup.procs').read_text().split())
+        except (OSError,ValueError):
+            pass
+    return found
 
 
 def _descendants(pid):
@@ -129,8 +149,9 @@ def measure(actual_command, *, working_path, output, performance_json, interval)
                 inventory=inventory(root),command=actual_command,
                 working_path=str(root),files_before=_file_totals(root),
                 sampling_interval_s=interval)
-    cgroup_file=_cgroup_memory_file()
+    cgroup_file,job_scope=_cgroup_scope()
     report['cgroup_memory_file']=str(cgroup_file) if cgroup_file else None
+    report['process_sample_scope']=str(job_scope) if job_scope else 'command_descendants'
     peak_rss=peak_pss=peak_cgroup=samples=0
     pss_available=False
     names=Counter()
@@ -144,7 +165,8 @@ def measure(actual_command, *, working_path, output, performance_json, interval)
         while not stop.is_set():
             rss_total=pss_total=pss_count=0
             counts=Counter()
-            for pid in _descendants(proc.pid):
+            pids=_descendants(proc.pid) | _cgroup_processes(job_scope)
+            for pid in pids:
                 record=_proc_record(pid)
                 if record is None: continue
                 name,rss,pss,io=record
@@ -184,6 +206,13 @@ def measure(actual_command, *, working_path, output, performance_json, interval)
         files_after=_file_totals(root),
         filesystem_metadata_operations='not measured',
     )
+    if cgroup_file and cgroup_file.name=='memory.current':
+        try:
+            report['measured_command']['cgroup_kernel_peak_bytes']=int(
+                cgroup_file.with_name('memory.peak').read_text().strip()
+            )
+        except (OSError,ValueError):
+            pass
     if performance_json and Path(performance_json).is_file():
         report['application_performance']=json.loads(Path(performance_json).read_text())
     Path(output).parent.mkdir(parents=True,exist_ok=True)
