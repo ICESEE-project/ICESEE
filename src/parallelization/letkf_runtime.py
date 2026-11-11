@@ -44,17 +44,45 @@ def validate_letkf_config(kwargs):
 
 
 def letkf_identity(kwargs):
+    def canonical(value):
+        if isinstance(value, np.ndarray):
+            return canonical(value.tolist())
+        if isinstance(value, np.generic):
+            return value.item()
+        if isinstance(value, dict):
+            return {str(key): canonical(item) for key, item in value.items()}
+        if isinstance(value, (list, tuple)):
+            return [canonical(item) for item in value]
+        return value
+
     policy = validate_letkf_config(kwargs)
-    for key in ("inflation_factor", "state_inflation_factor", "param_inflation_factor",
-                "bed_inflation_factor", "base_seed", "inversion_start_time",
-                "inversion_enabled", "vec_inputs", "observed_vars", "observed_params"):
+    policy["identity_schema"] = "letkf-checkpoint-policy-v2"
+    for key in (
+        "Nens", "model_name", "model_solver", "execution_mode",
+        "num_state_vars", "num_param_vars", "total_state_param_vars",
+        "vec_inputs", "observed_vars", "observed_params", "localized_vars",
+        "joint_estimation", "parameter_estimation", "joint_estimated_params",
+        "observation_error_model", "sig_obs", "letkf_taper", "localization_radius",
+        "inflation_factor", "state_inflation_factor", "param_inflation_factor",
+        "bed_inflation_factor", "analysis_relaxation_factor",
+        "analysis_relaxation_factors", "analysis_increment_limits",
+        "frozen_analysis_vars", "geometry_projection_mode", "bed_update_domain",
+        "bed_update_mode", "bed_relaxation_factor", "bed_max_update_per_cycle",
+        "min_friction", "max_friction", "max_analysis_speed", "rho_ice",
+        "rho_water", "base_seed", "seed", "sig_Q", "random_field_method",
+        "length_scale", "process_noise_schedule", "inversion_start_time",
+        "inversion_method",
+    ):
         if key in kwargs:
-            policy[key] = kwargs[key]
-    for key in ("error_R", "letkf_node_coordinates"):
+            policy[key] = canonical(kwargs[key])
+    policy["inversion_requested"] = canonical(kwargs.get(
+        "_inversion_requested", kwargs.get("inversion_enabled", kwargs.get("inversion_flag", False))
+    ))
+    for key in ("error_R", "letkf_node_coordinates", "t"):
         if kwargs.get(key) is not None:
             a = np.asarray(kwargs[key], dtype="<f8")
             policy[key] = dict(shape=a.shape, sha256=hashlib.sha256(a.tobytes()).hexdigest())
-    return hashlib.sha256(json.dumps(policy, sort_keys=True).encode()).hexdigest()
+    return hashlib.sha256(json.dumps(policy, sort_keys=True, allow_nan=False).encode()).hexdigest()
 
 
 def apply_letkf_local(forecast, target, observations, values, variances,

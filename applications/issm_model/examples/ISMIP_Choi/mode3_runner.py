@@ -625,6 +625,7 @@ def run_issm_execution_mode_3(**icesee_kwargs):
     inversion_enabled = bool(icesee_kwargs.get(
         "inversion_enabled", icesee_kwargs.get("inversion_flag", False)
     ))
+    icesee_kwargs["_inversion_requested"] = inversion_enabled
     inversion_start_time = float(icesee_kwargs.get("inversion_start_time", 0.0))
     km = 0
 
