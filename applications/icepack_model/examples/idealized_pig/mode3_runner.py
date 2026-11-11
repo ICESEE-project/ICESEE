@@ -85,6 +85,7 @@ from ICESEE.src.parallelization.distributed_native_runtime import (
 from ICESEE.src.parallelization.distributed_streaming_runtime import (
     run_native_store_streaming_analysis_cycle,
 )
+from ICESEE.src.parallelization.letkf_cycle import run_native_letkf_store_cycle
 from ICESEE.src.parallelization.parallel_mpi.model_capabilities import (
     validate_node_local_model_groups,
 )
@@ -512,10 +513,6 @@ def run_icepack_execution_mode_3(**icesee_kwargs):
 
     init_file_time = 0.0
     store_only = bool(icesee_kwargs.get("use_store_streaming_analysis"))
-    if store_only and is_letkf:
-        raise NotImplementedError(
-            "store-streaming LETKF analysis requires the row-access LETKF engine"
-        )
     if store_only and not hasattr(pool, "checkpoint_row_source"):
         raise ValueError(
             "store-streaming analysis requires a streaming native member pool"
@@ -592,18 +589,25 @@ def run_icepack_execution_mode_3(**icesee_kwargs):
             extra_analysis["letkf_requests"] = requests
         elif store_only:
             extra_analysis["return_snapshot"] = False
-        result = cycle_fn(
-            pool,
-            adapter,
-            k,
-            batches,
-            number_of_batches=(1 if do_analysis else 0),
-            topology=topology,
-            icesee_kwargs=icesee_kwargs,
-            error_mode=error_mode,
-            analysis_row_controls=apply_analysis_controls_local,
-            **extra_analysis,
-        )
+        if store_only and is_letkf:
+            result = run_native_letkf_store_cycle(
+                pool, adapter, k, requests, topology=topology,
+                icesee_kwargs=icesee_kwargs,
+                analysis_row_controls=apply_analysis_controls_local,
+            )
+        else:
+            result = cycle_fn(
+                pool,
+                adapter,
+                k,
+                batches,
+                number_of_batches=(1 if do_analysis else 0),
+                topology=topology,
+                icesee_kwargs=icesee_kwargs,
+                error_mode=error_mode,
+                analysis_row_controls=apply_analysis_controls_local,
+                **extra_analysis,
+            )
         _step_wall = MPI.Wtime() - _t
         time_forecast_step += _step_wall
         if do_analysis:

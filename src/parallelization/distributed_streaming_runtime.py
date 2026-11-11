@@ -61,6 +61,7 @@ bounded-memory rounds; the large-state benchmark measures exactly how much.
 
 from __future__ import annotations
 
+import os
 from typing import Any, Iterable, Mapping
 
 import numpy as np
@@ -174,6 +175,55 @@ def extract_rows_from_store(
         selected = (local_rows >= start) & (local_rows < stop)
         result[selected] = values[local_rows[selected] - start]
     return result
+
+
+def selected_ensemble_rows_from_store(
+    store: InactiveMemberStore, member_ids: tuple[int, ...],
+    selected_rows: np.ndarray, owned_size: int,
+) -> dict[int, np.ndarray]:
+    """Read sparse selected rows as coalesced owner-local HDF5 hyperslabs."""
+    rows = np.asarray(selected_rows, dtype=np.int64).ravel()
+    if rows.size and (rows.min() < 0 or rows.max() >= owned_size or
+                      np.unique(rows).size != rows.size):
+        raise ValueError("selected state rows must be distinct owned rows")
+    result = {member: np.empty(rows.size, dtype=np.float64) for member in member_ids}
+    if not rows.size or not member_ids:
+        return result
+    order = np.argsort(rows, kind="stable")
+    sorted_rows = rows[order]
+    cuts = np.concatenate(([0], np.flatnonzero(np.diff(sorted_rows) != 1) + 1, [len(rows)]))
+    for start, stop in zip(cuts[:-1], cuts[1:]):
+        slab = slice(int(sorted_rows[start]), int(sorted_rows[stop - 1]) + 1)
+        block = np.asarray(store.get_ensemble_rows(member_ids, slab))
+        if block.shape != (stop - start, len(member_ids)) or not np.isfinite(block).all():
+            raise ValueError("member store returned invalid selected forecast rows")
+        for column, member in enumerate(member_ids):
+            result[member][order[start:stop]] = block[:, column]
+    return result
+
+
+def put_selected_ensemble_rows_to_store(
+    store: InactiveMemberStore, member_ids: tuple[int, ...],
+    selected_rows: np.ndarray, analysis: np.ndarray, owned_size: int,
+    number_of_members: int,
+) -> None:
+    """Write only this slot's columns to a separate analysis store."""
+    rows = np.asarray(selected_rows, dtype=np.int64).ravel()
+    matrix = np.asarray(analysis, dtype=np.float64)
+    if matrix.shape != (rows.size, number_of_members) or not np.isfinite(matrix).all():
+        raise ValueError("LETKF produced invalid analyzed state rows")
+    if rows.size and (rows.min() < 0 or rows.max() >= owned_size or
+                      np.unique(rows).size != rows.size):
+        raise ValueError("analyzed rows must be distinct owned rows")
+    if not rows.size or not member_ids:
+        return
+    order = np.argsort(rows, kind="stable")
+    sorted_rows = rows[order]
+    cuts = np.concatenate(([0], np.flatnonzero(np.diff(sorted_rows) != 1) + 1, [len(rows)]))
+    for start, stop in zip(cuts[:-1], cuts[1:]):
+        slab = slice(int(sorted_rows[start]), int(sorted_rows[stop - 1]) + 1)
+        block = matrix[order[start:stop]][:, member_ids]
+        store.put_ensemble_rows(member_ids, slab, block)
 
 
 def partition_owned_rows_from_layout(
@@ -314,6 +364,17 @@ class StreamingNativeDistributedMemberPool:
             self._layout, self._member_ids, self._store,
             np.dtype(np.float64), int(row_chunk_size),
         )
+
+    def replace_store_after_analysis(self, analyzed_store: InactiveMemberStore) -> None:
+        """Publish analyzed working rows and discard the immutable forecast copy."""
+        self._deactivate()
+        previous = self._store
+        self._store = analyzed_store
+        if hasattr(previous, "close") and hasattr(previous, "file_paths"):
+            paths = tuple(previous.file_paths())
+            previous.close()
+            for path in paths:
+                os.unlink(path)
 
     def restore_owned(self, local_ensemble: LocalMemberEnsemble) -> None:
         if _layout_signature(local_ensemble.layout) != self._layout_signature:

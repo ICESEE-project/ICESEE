@@ -11,6 +11,8 @@ repacking or rotation. These temporary stores are not restart checkpoints."""
 from __future__ import annotations
 
 import os
+import shutil
+import uuid
 from typing import Any
 
 import h5py
@@ -23,6 +25,7 @@ class HDF5MemberMajorStore:
     def __init__(self, directory: str, rank: int, owned_size: int, *, run_id: str = "member_major") -> None:
         os.makedirs(directory, exist_ok=True)
         self._path = os.path.join(directory, f"{run_id}_rank{int(rank):06d}.h5")
+        self._rank = int(rank)
         self._owned_size = int(owned_size)
         self._file = h5py.File(self._path, "a")
         # Dataset-handle cache (Phase 4): file[name] re-resolves the HDF5
@@ -114,6 +117,33 @@ class HDF5MemberMajorStore:
 
     def file_paths(self) -> list[str]:
         return [self._path]
+
+    def clone_for_analysis(self, timestep: int) -> tuple["HDF5MemberMajorStore", int]:
+        """Make a separate immutable-forecast/analysis pair without member arrays.
+
+        The source is closed for the file copy so its HDF5 superblock is
+        clean. The caller keeps this source for LETKF reads and writes only
+        to the returned store. Both files are temporary working state.
+        """
+        run_id = f"letkf_analysis_{int(timestep):08d}_{uuid.uuid4().hex}"
+        destination = os.path.join(
+            os.path.dirname(self._path), f"{run_id}_rank{self._rank:06d}.h5"
+        )
+        self._handles.clear()
+        self._file.close()
+        try:
+            shutil.copyfile(self._path, destination)
+        except BaseException:
+            try:
+                os.unlink(destination)
+            except FileNotFoundError:
+                pass
+            raise
+        finally:
+            self._file = h5py.File(self._path, "a")
+        return HDF5MemberMajorStore(
+            os.path.dirname(self._path), self._rank, self._owned_size, run_id=run_id
+        ), os.path.getsize(destination)
 
 
 class HDF5Chunked2DStore:

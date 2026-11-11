@@ -149,9 +149,10 @@ class InstrumentedInactiveMemberStore:
     covering many members at once).
     """
 
-    def __init__(self, inner: Any) -> None:
+    def __init__(self, inner: Any, *, stats: dict[str, float] | None = None,
+                 register: bool = True) -> None:
         self._inner = inner
-        self.stats: dict[str, float] = {
+        self.stats: dict[str, float] = stats if stats is not None else {
             "whole_get_count": 0, "whole_put_count": 0,
             "whole_get_bytes": 0, "whole_put_bytes": 0,
             "row_get_count": 0, "row_put_count": 0,
@@ -159,18 +160,20 @@ class InstrumentedInactiveMemberStore:
             "bulk_get_count": 0, "bulk_put_count": 0,
             "bulk_get_bytes": 0, "bulk_put_bytes": 0,
             "read_time_s": 0.0, "write_time_s": 0.0,
+            "clone_count": 0, "clone_bytes": 0, "clone_time_s": 0.0,
         }
-        from ICESEE.src.utils.performance import register_io_provider
-        register_io_provider("member_store", self.io_counters)
+        if register:
+            from ICESEE.src.utils.performance import register_io_provider
+            register_io_provider("member_store", self.io_counters)
 
     def io_counters(self) -> dict[str, float]:
         """Cumulative counters in the generic performance-report I/O keys."""
         stats = self.stats
         return {
-            "bytes_read": stats["whole_get_bytes"] + stats["row_get_bytes"] + stats["bulk_get_bytes"],
-            "bytes_written": stats["whole_put_bytes"] + stats["row_put_bytes"] + stats["bulk_put_bytes"],
-            "reads": stats["whole_get_count"] + stats["row_get_count"] + stats["bulk_get_count"],
-            "writes": stats["whole_put_count"] + stats["row_put_count"] + stats["bulk_put_count"],
+            "bytes_read": stats["whole_get_bytes"] + stats["row_get_bytes"] + stats["bulk_get_bytes"] + stats["clone_bytes"],
+            "bytes_written": stats["whole_put_bytes"] + stats["row_put_bytes"] + stats["bulk_put_bytes"] + stats["clone_bytes"],
+            "reads": stats["whole_get_count"] + stats["row_get_count"] + stats["bulk_get_count"] + stats["clone_count"],
+            "writes": stats["whole_put_count"] + stats["row_put_count"] + stats["bulk_put_count"] + stats["clone_count"],
             "read_time_s": stats["read_time_s"],
             "write_time_s": stats["write_time_s"],
         }
@@ -226,6 +229,17 @@ class InstrumentedInactiveMemberStore:
             self._inner.put_ensemble_rows(member_ids, row_slice, array)
         self.stats["bulk_put_count"] += 1
         self.stats["bulk_put_bytes"] += array.nbytes
+
+    def clone_for_analysis(self, timestep: int) -> "InstrumentedInactiveMemberStore":
+        if not hasattr(self._inner, "clone_for_analysis"):
+            raise TypeError("store-only LETKF requires a file-backed cloneable member store")
+        import time
+        start = time.perf_counter()
+        clone, byte_count = self._inner.clone_for_analysis(int(timestep))
+        self.stats["clone_count"] += 1
+        self.stats["clone_bytes"] += int(byte_count)
+        self.stats["clone_time_s"] += time.perf_counter() - start
+        return InstrumentedInactiveMemberStore(clone, stats=self.stats, register=False)
 
     def __getattr__(self, name: str) -> Any:
         # Forward anything not explicitly instrumented above (e.g.

@@ -6,11 +6,20 @@ Input snapshots/metadata are additional to the incremental analysis budget.
 """
 import hashlib
 import json
+from dataclasses import dataclass
 import numpy as np
 from scipy.spatial import cKDTree
 from ..EnKF.letkf import LETKFProducts, taper_weights
 from .distributed_analysis import assemble_selected_ensemble_rows
 from .distributed_runtime import LocalMemberEnsemble
+
+
+@dataclass(frozen=True)
+class StoreForecastRows:
+    """Only layout and member identity; state stays in an immutable store."""
+
+    layout: object
+    member_ids: tuple[int, ...]
 
 
 def collective_check(topology, callback):
@@ -29,8 +38,6 @@ def collective_check(topology, callback):
 def validate_letkf_config(kwargs):
     if str(kwargs.get("observation_error_model", "")).lower() != "diagonal":
         raise ValueError("LETKF requires explicit observation_error_model=diagonal")
-    if kwargs.get("use_store_streaming_analysis"):
-        raise NotImplementedError("LETKF store-only cycle not yet bound; snapshot path only")
     if kwargs.get("estimate_global_parameters", False):
         raise NotImplementedError("LETKF global parameter policy is unavailable")
     if kwargs.get("letkf_taper", "gaspari_cohn") not in ("gaspari_cohn", "top_hat"):
@@ -87,7 +94,9 @@ def letkf_identity(kwargs):
 
 def apply_letkf_local(forecast, target, observations, values, variances,
                       read_observations, *, radius, topology, icesee_kwargs,
-                      observation_chunk_size=128, controls=None):
+                      observation_chunk_size=128, controls=None,
+                      read_state_rows=None, write_analysis_rows=None,
+                      state_row_chunk_size=4096):
     """Read only q observation rows or one state row across stable member IDs.
 
     read_observations(rows) returns local member-keyed H(x) columns for those
@@ -96,11 +105,27 @@ def apply_letkf_local(forecast, target, observations, values, variances,
     """
     n = int(icesee_kwargs["Nens"])
     q = int(observation_chunk_size)
+    store_backed = read_state_rows is not None or write_analysis_rows is not None
     def preflight():
         validate_letkf_config(icesee_kwargs)
-        for a in forecast.members.values():
-            if np.asarray(a).shape != (forecast.layout.owned_size,) or not np.all(np.isfinite(a)):
-                raise ValueError("forecast slabs must be finite owned rows")
+        if store_backed:
+            if not callable(read_state_rows) or not callable(write_analysis_rows):
+                raise ValueError("store-backed LETKF requires row read and write callbacks")
+            if int(state_row_chunk_size) <= 0:
+                raise ValueError("store-backed LETKF state row chunk must be positive")
+            for start in range(0, forecast.layout.owned_size, int(state_row_chunk_size)):
+                rows = np.arange(start, min(start + int(state_row_chunk_size),
+                                            forecast.layout.owned_size))
+                columns = read_state_rows(rows)
+                if set(columns) != set(forecast.member_ids):
+                    raise ValueError("forecast row source lacks local member coverage")
+                for a in columns.values():
+                    if np.asarray(a).shape != (len(rows),) or not np.isfinite(a).all():
+                        raise ValueError("forecast row source must be finite owned rows")
+        else:
+            for a in forecast.members.values():
+                if np.asarray(a).shape != (forecast.layout.owned_size,) or not np.all(np.isfinite(a)):
+                    raise ValueError("forecast slabs must be finite owned rows")
         if q <= 0:
             raise ValueError("observation chunk size must be positive")
         if target.local_rows.size and (target.local_rows.min() < 0 or target.local_rows.max() >= forecast.layout.owned_size):
@@ -127,6 +152,9 @@ def apply_letkf_local(forecast, target, observations, values, variances,
     collective_check(topology, preflight)
     target_chunk_size = int(icesee_kwargs.get("letkf_target_chunk_size", 1))
     collective_check(topology, lambda: _require(target_chunk_size > 0, "LETKF target chunk size must be positive"))
+    if store_backed:
+        collective_check(topology, lambda: _require(
+            target_chunk_size > 1, "store-backed LETKF requires batched target chunks"))
     descriptor = (letkf_identity(icesee_kwargs), radius, q, n, target_chunk_size)
     if len(set(topology.world.allgather(descriptor))) != 1:
         raise ValueError("LETKF ranks disagree on policy/batch configuration")
@@ -153,6 +181,8 @@ def apply_letkf_local(forecast, target, observations, values, variances,
             read_observations, radius=radius, topology=topology,
             icesee_kwargs=icesee_kwargs, observation_chunk_size=q,
             target_chunk_size=target_chunk_size, controls=controls,
+            read_state_rows=read_state_rows,
+            write_analysis_rows=write_analysis_rows,
         )
     output = {m: a.copy() for m, a in forecast.members.items()}
     taper = icesee_kwargs.get("letkf_taper", "gaspari_cohn")
@@ -202,13 +232,13 @@ def apply_letkf_local(forecast, target, observations, values, variances,
 
 def _apply_letkf_batched(forecast, target, observations, values, variances,
                          read_observations, *, radius, topology, icesee_kwargs,
-                         observation_chunk_size, target_chunk_size, controls):
+                         observation_chunk_size, target_chunk_size, controls,
+                         read_state_rows=None, write_analysis_rows=None):
     """Solve co-located targets together from owner-local observation products.
 
-    This remains a snapshot-backed path. It caches only this spatial owner's
-    observation anomalies, within a checked byte budget, and routes target
-    coordinates/products rather than complete observations or member fields.
-    Every spatial rank participates in every scheduled target batch.
+    Both snapshot and store-backed paths use this transform. Only this
+    spatial owner's observation anomalies are cached within the checked
+    byte budget. Every spatial rank joins each scheduled target batch.
     """
     n = int(icesee_kwargs["Nens"])
     q = observation_chunk_size
@@ -258,7 +288,8 @@ def _apply_letkf_batched(forecast, target, observations, values, variances,
             innovations[rows] = values[rows] - mean
     tree = collective_check(topology, lambda: cKDTree(observations.coordinates)
                             if topology.is_ensemble_root and m else None)
-    output = {member: array.copy() for member, array in forecast.members.items()}
+    output = ({member: array.copy() for member, array in forecast.members.items()}
+              if write_analysis_rows is None else None)
     taper = icesee_kwargs.get("letkf_taper", "gaspari_cohn")
 
     for owner in range(topology.spatial_ranks):
@@ -315,8 +346,14 @@ def _apply_letkf_batched(forecast, target, observations, values, variances,
                 selected = np.empty(0, dtype=np.int64)
                 transform_indices = np.empty(0, dtype=np.int64)
                 global_rows = np.empty(0, dtype=np.int64)
+            if read_state_rows is None:
+                columns = forecast.members
+                column_rows = selected
+            else:
+                columns = collective_check(topology, lambda: read_state_rows(selected))
+                column_rows = np.arange(len(selected), dtype=np.int64)
             block = assemble_selected_ensemble_rows(
-                forecast.members, selected, n, topology.ensemble_comm)
+                columns, column_rows, n, topology.ensemble_comm)
             def update_rows():
                 if not len(selected):
                     return np.empty((0, n), dtype=np.float64)
@@ -326,9 +363,12 @@ def _apply_letkf_batched(forecast, target, observations, values, variances,
                                         global_rows=global_rows, icesee_kwargs=icesee_kwargs)
                 return analysis
             analysis = collective_check(topology, update_rows)
-            for member in forecast.member_ids:
-                output[member][selected] = analysis[:, member]
-    return LocalMemberEnsemble(forecast.layout, output)
+            if write_analysis_rows is None:
+                for member in forecast.member_ids:
+                    output[member][selected] = analysis[:, member]
+            else:
+                collective_check(topology, lambda: write_analysis_rows(selected, analysis))
+    return LocalMemberEnsemble(forecast.layout, output) if output is not None else None
 
 
 def _require(condition, message):
