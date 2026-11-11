@@ -2,6 +2,8 @@
 
 Base: `e1e4ce8fd4f33a642f41c18fcec16f4374f0c1b0`, freshly fetched from ICESEE-project/ICESEE main. Branch: `implementation/letkf-r3-20261111`. The original checkout was not edited. No simulations or deployment were run. No on-disk AGENTS.md was found in this workspace or applicable parents; Brian supplied the ICESEE project-context instructions in chat.
 
+The complete [revision 3 blueprint](blueprints/ICESEE_LETKF_Implementation_Blueprint_2026-11-11.pdf) is included in this branch. It specifies the LETKF implementation and the subsequent MATLAB-free ISSM forecast and parallel-storage work. It remains a design document; the implemented subset and remaining gates below are authoritative for implementation status. The tested source and original evidence are preserved at `c499b6934da86f268523f465cd1627a83f7cf8ba`; the following handoff commit adds documentation and strips trailing whitespace from two evidence logs without changing code or test outcomes.
+
 ## Implemented
 
 - One pure NumPy LETKF kernel, unnormalized anomalies, physical diagonal variances, exact streamed sufficient statistics, symmetric eigen square root, and raw-row ensemble transform. No stochastic EnTKF oracle or energy truncation.
@@ -40,18 +42,38 @@ Broader dispatch/config/checkpoint suites: **55 passed, 11 failed, 1 skipped**. 
 - F0 is inventory only: actual ISSM build/MPI ABI/MATLAB release, phase times, process-tree PSS/node memory and filesystem metadata/byte traffic are still missing. Use dt=0.2 for the paired forecast baseline; non-0.2 first-step repair remains separate.
 - F1 preparation/export and direct compiled forecast, F2 persistent C++ worker, native geometry/constraints/ghost/inversion/forcing ports, MATLAB-unavailable acceptance and worker restart are NOT implemented or tested. Upstream reference d063f268d6ffc72fb1cda6cf67d9584f0a474db0 is source-inspection evidence only. No installed headers/library/build exist here to pin or compile against. Unsupported native backend selection refuses rather than silently invoking MATLAB.
 
-## Moving to Mac or PACE
+## Continuing on Mac or PACE
 
-No SSH config/agent or installed numerical model is exposed to this cloud process. The computer-use inventory for this thread exposes a Linux desktop; Brian reports establishing a Mac connection elsewhere, but that Mac has not become visible through this thread's tools yet.
-
-Apply the exported patch in an isolated worktree on the destination, leaving ongoing simulations alone:
+Use the temporary branch `implementation/letkf-r3-20261111` on `https://github.com/ICESEE-project/ICESEE.git`. Fetch it from an existing destination clone and create a separate worktree:
 
 ```bash
-# From an existing destination ICESEE clone; adjust patch path to its download.
-git fetch origin main
-git worktree add -b implementation/letkf-r3-20261111 ../ICESEE-letkf-r3 e1e4ce8fd4f33a642f41c18fcec16f4374f0c1b0
+git fetch origin implementation/letkf-r3-20261111
+git worktree add -b continuation/letkf-r3 ../ICESEE-letkf-r3 \
+  origin/implementation/letkf-r3-20261111
 cd ../ICESEE-letkf-r3
-git am /absolute/path/to/ICESEE_LETKF_R3.patch
+git log -3 --oneline
 ```
 
-Then inspect destination AGENTS.md, pin the actual numerical environment, and rerun the focused and MPI tests before model integration. Do not run the import-time application config loader against an existing simulation data_path.
+These commands assume `origin` points to `ICESEE-project/ICESEE` and the new worktree path and local branch do not already exist. If the patch was already applied on the destination, inspect that worktree and its commits before applying anything again. A patch-created commit can have a different hash with the same content.
+
+The cloud environment's `../audit-env` and `/tmp/icesee-letkf-imports` paths are not transferred. Select the destination Python environment, install the dependencies listed above if needed, and create its own import alias before reproducing the focused checks:
+
+```bash
+# Run inside the new worktree with the desired Python environment activated.
+icesee_import_dir=$(mktemp -d "${TMPDIR:-/tmp}/icesee-letkf-imports.XXXXXX")
+ln -s "$PWD" "$icesee_import_dir/ICESEE"
+export PYTHONPATH="$icesee_import_dir:$PWD${PYTHONPATH:+:$PYTHONPATH}"
+python -m pytest -q \
+  src/tests/test_letkf.py src/tests/test_letkf_cycle.py \
+  src/tests/test_distributed_analysis.py src/tests/test_distributed_local_analysis.py \
+  src/tests/test_distributed_local_runtime.py src/tests/test_distributed_memory.py \
+  src/tests/test_distributed_native_cycle.py src/tests/test_distributed_streaming_runtime.py
+mpiexec -n 4 python scripts/benchmarks/run_letkf_mpi_parity.py 5
+mpiexec -n 8 python scripts/benchmarks/run_letkf_mpi_parity.py 2
+```
+
+First inspect destination AGENTS.md and pin its numerical environment and MPI stack. Use an allocated compute node for PACE MPI checks. Do not run the import-time application config loader against an existing simulation data_path.
+
+Continue with real Icepack/ISSM integration and the remaining blueprint gates. The persistent C++ ISSM worker, MATLAB-free restart, sparse concurrent LETKF routing, and continental memory qualification remain unfinished. Preserve the existing stochastic EnKF for paired comparisons, and measure actual memory and parallel-filesystem traffic before reporting performance gains.
+
+Keep the temporary remote branch until the destination has fetched it and retained a local continuation branch. After that handoff is verified, the temporary remote branch can be deleted without removing the destination's local commits. No remote deletion is performed by this handoff.

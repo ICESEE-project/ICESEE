@@ -19,8 +19,8 @@ func_name = 'icesee_model_data_assimilation_serial'
 >       mod = _import_module_with_safe_argv(module_name)
               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-src/tests/test_run_models_da_dispatch.py:83: 
-_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+src/tests/test_run_models_da_dispatch.py:83:
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
 src/tests/test_run_models_da_dispatch.py:49: in _import_module_with_safe_argv
     return importlib.import_module(module_name)
            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
@@ -39,7 +39,7 @@ src/tests/test_run_models_da_dispatch.py:49: in _import_module_with_safe_argv
     ???
 <frozen importlib._bootstrap>:488: in _call_with_frames_removed
     ???
-_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
 
     # ==============================================================================
     # @des: This file contains run functions for any model with data assimilation.
@@ -47,7 +47,7 @@ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
     # @date: 2024-11-4
     # @author: Brian Kyanjo
     # ==============================================================================
-    
+
     # ==== Imports ========================================================
     from ICESEE.src.utils.timestep_contract import (
         TIME_GRID_CONTRACT, observation_is_due, observation_cycle_steps, completed_observations,
@@ -85,8 +85,8 @@ func_name = 'icesee_model_data_assimilation_partial_parallel'
 >       mod = _import_module_with_safe_argv(module_name)
               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-src/tests/test_run_models_da_dispatch.py:83: 
-_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+src/tests/test_run_models_da_dispatch.py:83:
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
 src/tests/test_run_models_da_dispatch.py:49: in _import_module_with_safe_argv
     return importlib.import_module(module_name)
            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
@@ -105,7 +105,7 @@ src/tests/test_run_models_da_dispatch.py:49: in _import_module_with_safe_argv
     ???
 <frozen importlib._bootstrap>:488: in _call_with_frames_removed
     ???
-_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
 
     # ==============================================================================
     # @des: This file contains run functions for any model with data assimilation.
@@ -113,7 +113,7 @@ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
     # @date: 2024-11-4
     # @author: Brian Kyanjo
     # ==============================================================================
-    
+
     # ==== Imports ========================================================
     from ICESEE.src.utils.timestep_contract import (
         TIME_GRID_CONTRACT, observation_is_due, observation_cycle_steps, completed_observations,
@@ -150,8 +150,8 @@ func_name = 'icesee_model_data_assimilation_full_parallel'
 >       mod = _import_module_with_safe_argv(module_name)
               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-src/tests/test_run_models_da_dispatch.py:83: 
-_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+src/tests/test_run_models_da_dispatch.py:83:
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
 src/tests/test_run_models_da_dispatch.py:49: in _import_module_with_safe_argv
     return importlib.import_module(module_name)
            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
@@ -170,7 +170,7 @@ src/tests/test_run_models_da_dispatch.py:49: in _import_module_with_safe_argv
     ???
 <frozen importlib._bootstrap>:488: in _call_with_frames_removed
     ???
-_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
 
     # ==============================================================================
     # @des: This script is for the fully parallelized ICESEE model-data assimilation
@@ -179,7 +179,7 @@ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
     # @date: 2025-09-8
     # @author: Brian Kyanjo
     # ==============================================================================
-    
+
     # ==== Imports ========================================================
     from ICESEE.src.utils.timestep_contract import (
         TIME_GRID_CONTRACT, observation_is_due, observation_cycle_steps, completed_observations,
@@ -203,12 +203,12 @@ __ test_icepack_real_bootstrap_self_heals_without_a_prior_mode3_runner_import __
             _REPO_ROOT, "applications", "icepack_model", "examples", "idealized_pig",
         )
         from ICESEE.src.parallelization.distributed_mode3_registry import get_execution_mode_3
-    
+
         with _temporarily_unregistered("icepack"):
             assert get_execution_mode_3("icepack") is None
-    
+
             exc = _real_bootstrap_registers("icepack", example_dir)
-    
+
             # The real point of this test: registration must have happened.
             # What the dispatch raised AFTER that (a downstream error from
             # calling the real runner with a deliberately minimal
@@ -235,12 +235,12 @@ ___ test_issm_real_bootstrap_self_heals_without_a_prior_mode3_runner_import ____
             _REPO_ROOT, "applications", "issm_model", "examples", "ISMIP_Choi",
         )
         from ICESEE.src.parallelization.distributed_mode3_registry import get_execution_mode_3
-    
+
         with _temporarily_unregistered("issm"):
             assert get_execution_mode_3("issm") is None
-    
+
             exc = _real_bootstrap_registers("issm", example_dir)
-    
+
             assert not isinstance(exc, NotImplementedError), (
                 f"mode 3 dispatch still failed to register issm via the real "
                 f"bootstrap path: {exc!r}"
@@ -262,8 +262,8 @@ ___________ test_reviewer_controls_inherit_hybrid_observation_design ___________
             "enkf-parameters"
         ]
 
-src/tests/test_config_extends.py:22: 
-_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+src/tests/test_config_extends.py:22:
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
 
 file_path = 'applications/issm_model/examples/ISMIP_Choi/reviewer_experiments/friction_inversion_hybrid.yaml'
 _seen = None
@@ -271,10 +271,10 @@ _seen = None
     def load_yaml_to_dict(file_path, _seen=None):
         """
         Load a YAML file and store its contents in a dictionary.
-    
+
         Parameters:
             file_path (str): Path to the YAML file.
-    
+
         Returns:
             dict: A dictionary containing the parsed YAML entries.
         """
@@ -295,8 +295,8 @@ ______ test_tuned_low_prior_hybrid_delays_inversion_and_keeps_bed_sparse _______
 >       tuned = load_yaml_to_dict(path)["enkf-parameters"]
                 ^^^^^^^^^^^^^^^^^^^^^^^
 
-src/tests/test_config_extends.py:47: 
-_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+src/tests/test_config_extends.py:47:
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
 
 file_path = 'applications/issm_model/examples/ISMIP_Choi/reviewer_experiments/friction_inversion_hybrid_low_prior_tuned.yaml'
 _seen = None
@@ -304,10 +304,10 @@ _seen = None
     def load_yaml_to_dict(file_path, _seen=None):
         """
         Load a YAML file and store its contents in a dictionary.
-    
+
         Parameters:
             file_path (str): Path to the YAML file.
-    
+
         Returns:
             dict: A dictionary containing the parsed YAML entries.
         """
@@ -328,8 +328,8 @@ _______ test_heterogeneous_hybrid_changes_prior_not_assimilation_design ________
             f"{root}friction_inversion_hybrid_low_prior_tuned.yaml"
         )["enkf-parameters"]
 
-src/tests/test_config_extends.py:68: 
-_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+src/tests/test_config_extends.py:68:
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
 
 file_path = 'applications/issm_model/examples/ISMIP_Choi/reviewer_experiments/friction_inversion_hybrid_low_prior_tuned.yaml'
 _seen = None
@@ -337,10 +337,10 @@ _seen = None
     def load_yaml_to_dict(file_path, _seen=None):
         """
         Load a YAML file and store its contents in a dictionary.
-    
+
         Parameters:
             file_path (str): Path to the YAML file.
-    
+
         Returns:
             dict: A dictionary containing the parsed YAML entries.
         """
@@ -361,12 +361,12 @@ ____ test_synchronized_ibf_wbf_ebf_profiles_differ_only_in_friction_method _____
 >       common_raw = yaml.safe_load(common_path.read_text())
                                     ^^^^^^^^^^^^^^^^^^^^^^^
 
-src/tests/test_config_extends.py:116: 
-_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+src/tests/test_config_extends.py:116:
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
 /opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/pathlib.py:1027: in read_text
     with self.open(mode='r', encoding=encoding, errors=errors) as f:
          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
 
 self = PosixPath('applications/issm_model/examples/ISMIP_Choi/rebutal_experiments/param.yaml')
 mode = 'r', buffering = -1, encoding = 'locale', errors = None, newline = None
@@ -394,12 +394,12 @@ ________ test_seaward_gl_prior_changes_only_the_initial_grounding_zone _________
 >       raw = yaml.safe_load(Path(f"{root}param.yaml").read_text())
                              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-src/tests/test_config_extends.py:209: 
-_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+src/tests/test_config_extends.py:209:
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
 /opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/pathlib.py:1027: in read_text
     with self.open(mode='r', encoding=encoding, errors=errors) as f:
          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
 
 self = PosixPath('applications/issm_model/examples/ISMIP_Choi/rebutal_experiments/seaward_gl_prior/param.yaml')
 mode = 'r', buffering = -1, encoding = 'locale', errors = None, newline = None
@@ -427,8 +427,8 @@ _________________ test_matched_40yr_method_comparison_profiles _________________
 >       common = load_yaml_to_dict(f"{root}param.yaml")
                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-src/tests/test_config_extends.py:282: 
-_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+src/tests/test_config_extends.py:282:
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
 
 file_path = 'applications/issm_model/examples/ISMIP_Choi/rebutal_experiments/method_comparison_40yr/param.yaml'
 _seen = None
@@ -436,10 +436,10 @@ _seen = None
     def load_yaml_to_dict(file_path, _seen=None):
         """
         Load a YAML file and store its contents in a dictionary.
-    
+
         Parameters:
             file_path (str): Path to the YAML file.
-    
+
         Returns:
             dict: A dictionary containing the parsed YAML entries.
         """
