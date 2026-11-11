@@ -118,6 +118,14 @@ class _FakePool:
         return "initial-ensemble-snapshot"
 
 
+class _FakeSupportedModels:
+    def __init__(self, **kwargs):
+        assert kwargs["model"] == "issm"
+
+    def call_model(self):
+        return "issm-model-module"
+
+
 class _FakeUtils:
     def __init__(self, icesee_kwargs):
         self.icesee_kwargs = icesee_kwargs
@@ -157,6 +165,7 @@ def test_run_issm_execution_mode_3_orchestration(tmp_path, monkeypatch):
         return ("fake-server", 4)
 
     def fake_generate_true_wrong_state(**kwargs):
+        assert kwargs["model_module"] == "issm-model-module"
         calls["true_wrong"] += 1
         return kwargs
 
@@ -191,6 +200,7 @@ def test_run_issm_execution_mode_3_orchestration(tmp_path, monkeypatch):
     timing_calls = []
 
     monkeypatch.setattr(runner, "add_issm_dir_to_sys_path", lambda issm_dir=None: None)
+    monkeypatch.setattr(runner, "SupportedModels", _FakeSupportedModels)
     monkeypatch.setattr(runner, "setup_example_directory", lambda issm_dir, example_name: str(tmp_path / "examples"))
     monkeypatch.setattr(runner, "create_distributed_topology", lambda world, spatial_ranks: fake_topology)
     monkeypatch.setattr(runner, "_initialize_rank_server_and_mesh", fake_initialize_rank_server_and_mesh)
@@ -273,6 +283,7 @@ def test_run_issm_execution_mode_3_enables_inversion_once_start_time_reached(tmp
         )
 
     monkeypatch.setattr(runner, "add_issm_dir_to_sys_path", lambda issm_dir=None: None)
+    monkeypatch.setattr(runner, "SupportedModels", _FakeSupportedModels)
     monkeypatch.setattr(runner, "setup_example_directory", lambda issm_dir, example_name: str(tmp_path / "examples"))
     monkeypatch.setattr(runner, "create_distributed_topology", lambda world, spatial_ranks: fake_topology)
     monkeypatch.setattr(runner, "_initialize_rank_server_and_mesh", fake_initialize_rank_server_and_mesh)

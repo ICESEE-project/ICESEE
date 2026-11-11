@@ -142,6 +142,7 @@ from ICESEE.applications.issm_model.issm_utils.matlab2python.mat2py_utils import
     add_issm_dir_to_sys_path,
     setup_example_directory,
 )
+from ICESEE.applications.supported_models import SupportedModels
 from ICESEE.src.EnKF._generate_synthetic_observations import (
     generate_synthetic_observations,
 )
@@ -406,6 +407,9 @@ def run_issm_execution_mode_3(**icesee_kwargs):
         issm_dir=issm_dir,
         issm_examples_dir=issm_examples_dir,
     )
+    icesee_kwargs["model_module"] = SupportedModels(
+        model="issm", comm=world, verbose=icesee_kwargs.get("verbose", False)
+    ).call_model()
     icesee_kwargs.update({
         'icesee_comm': MPI.COMM_SELF,
         'comm': MPI.COMM_SELF,

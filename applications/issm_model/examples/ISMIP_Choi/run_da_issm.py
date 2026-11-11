@@ -258,4 +258,4 @@ try:
 except Exception as e:
     print(f"[run_da_issm] Error running the model: {e}")
     server.kill_matlab_processes()
-    exit()
+    raise
