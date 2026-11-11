@@ -235,7 +235,8 @@ class InstrumentedInactiveMemberStore:
             raise TypeError("store-only LETKF requires a file-backed cloneable member store")
         import time
         start = time.perf_counter()
-        clone, byte_count = self._inner.clone_for_analysis(int(timestep))
+        clone = self._inner.clone_for_analysis(int(timestep))
+        byte_count = sum(os.path.getsize(path) for path in clone.file_paths())
         self.stats["clone_count"] += 1
         self.stats["clone_bytes"] += int(byte_count)
         self.stats["clone_time_s"] += time.perf_counter() - start

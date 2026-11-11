@@ -1,5 +1,6 @@
 """Persistent native forecast/LETKF/finalize lifecycle, snapshot small-case path."""
 from dataclasses import dataclass, field
+import os
 import time
 import numpy as np
 from .letkf_runtime import (
@@ -126,7 +127,9 @@ def run_native_letkf_store_cycle(pool, adapter, timestep, requests, *, topology,
             raise ValueError("timestep must be nonnegative")
         if int(icesee_kwargs.get("letkf_target_chunk_size", 1)) < 2:
             raise ValueError("store-backed LETKF requires batched target chunks")
-        if not hasattr(pool, "forecast_streaming") or not hasattr(pool._store, "clone_for_analysis"):
+        backend = getattr(pool._store, "_inner", pool._store)
+        if (not hasattr(pool, "forecast_streaming") or
+                not callable(getattr(backend, "clone_for_analysis", None))):
             raise ValueError("store-backed LETKF requires a cloneable streaming member pool")
         if any(icesee_kwargs.get(key) for key in (
             "_inversion_requested", "inversion_enabled", "inversion_flag"
@@ -149,8 +152,17 @@ def run_native_letkf_store_cycle(pool, adapter, timestep, requests, *, topology,
     analysis_store = None
     if requests:
         start = time.perf_counter()
-        analysis_store = collective_check(
-            topology, lambda: source.clone_for_analysis(int(timestep)))
+        clone_error = None
+        try:
+            analysis_store = source.clone_for_analysis(int(timestep))
+        except Exception as exc:
+            clone_error = f"{type(exc).__name__}: {exc}"
+        clone_errors = topology.world.allgather(clone_error)
+        if any(clone_errors):
+            if analysis_store is not None:
+                _discard_analysis_store(analysis_store)
+            raise ValueError("LETKF forecast clone refused: " +
+                             "; ".join(error for error in clone_errors if error))
         phase_times["forecast_store_clone"] += time.perf_counter() - start
     forecast = StoreForecastRows(pool.layout, pool.member_ids)
     try:
@@ -192,14 +204,7 @@ def run_native_letkf_store_cycle(pool, adapter, timestep, requests, *, topology,
             analysis_store = None
     finally:
         if analysis_store is not None:
-            paths = tuple(analysis_store.file_paths())
-            analysis_store.close()
-            for path in paths:
-                try:
-                    import os
-                    os.unlink(path)
-                except FileNotFoundError:
-                    pass
+            _discard_analysis_store(analysis_store)
     start = time.perf_counter()
     pool.finalize_all_from_store(
         adapter, timestep, topology=topology, icesee_kwargs=icesee_kwargs)
@@ -220,3 +225,13 @@ def run_native_letkf_store_cycle(pool, adapter, timestep, requests, *, topology,
     uses = topology.ensemble_comm.bcast(uses if topology.is_ensemble_root else None, root=0)
     return LETKFCycleResult(None, None, len(requests), uses, checkpoint,
                             phase_times=phase_times)
+
+
+def _discard_analysis_store(store):
+    paths = tuple(store.file_paths())
+    store.close()
+    for path in paths:
+        try:
+            os.unlink(path)
+        except FileNotFoundError:
+            pass

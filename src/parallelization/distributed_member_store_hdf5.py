@@ -118,7 +118,7 @@ class HDF5MemberMajorStore:
     def file_paths(self) -> list[str]:
         return [self._path]
 
-    def clone_for_analysis(self, timestep: int) -> tuple["HDF5MemberMajorStore", int]:
+    def clone_for_analysis(self, timestep: int) -> "HDF5MemberMajorStore":
         """Make a separate immutable-forecast/analysis pair without member arrays.
 
         The source is closed for the file copy so its HDF5 superblock is
@@ -141,9 +141,14 @@ class HDF5MemberMajorStore:
             raise
         finally:
             self._file = h5py.File(self._path, "a")
-        return HDF5MemberMajorStore(
-            os.path.dirname(self._path), self._rank, self._owned_size, run_id=run_id
-        ), os.path.getsize(destination)
+        try:
+            clone = HDF5MemberMajorStore(
+                os.path.dirname(self._path), self._rank, self._owned_size, run_id=run_id
+            )
+        except BaseException:
+            os.unlink(destination)
+            raise
+        return clone
 
 
 class HDF5Chunked2DStore:

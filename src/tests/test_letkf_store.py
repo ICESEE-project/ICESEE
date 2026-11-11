@@ -69,8 +69,8 @@ def test_file_backed_letkf_matches_snapshot_and_commits_without_snapshot(tmp_pat
 def test_analysis_clone_preserves_forecast_rows(tmp_path):
     source = HDF5MemberMajorStore(str(tmp_path), 0, 4)
     source.put(0, np.array([1., 2., 3., 4.]))
-    analysis, copied_bytes = source.clone_for_analysis(7)
-    assert copied_bytes > 0
+    analysis = source.clone_for_analysis(7)
+    assert __import__("os").path.getsize(analysis.file_paths()[0]) > 0
     analysis.put_rows(0, slice(1, 3), np.array([20., 30.]))
     np.testing.assert_array_equal(source.get_rows(0, slice(0, 4)), [1., 2., 3., 4.])
     np.testing.assert_array_equal(analysis.get_rows(0, slice(0, 4)), [1., 20., 30., 4.])

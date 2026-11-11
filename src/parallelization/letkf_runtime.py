@@ -1,8 +1,9 @@
-"""Small-case Mode-3 LETKF with streamed exact sufficient statistics.
+"""Shared owned-row LETKF for snapshot and file-backed mode-3 cycles.
 
-One target at a time, scheduled across spatial owners. This deliberately trades
-latency for a bounded workspace; it is not a continental-performance backend.
-Input snapshots/metadata are additional to the incremental analysis budget.
+Co-located targets share a batched transform and owner-local observation
+anomalies. The file-backed path keeps complete member arrays off the analysis
+heap, while the snapshot path preserves its existing small-case interface.
+Observation metadata/cache and MPI buffers remain subject to a checked budget.
 """
 import hashlib
 import json
@@ -102,6 +103,8 @@ def apply_letkf_local(forecast, target, observations, values, variances,
     read_observations(rows) returns local member-keyed H(x) columns for those
     owner-local observation positions, from the immutable forecast. All spatial
     owners contribute G/g jointly, with no observation-row replies or gathering.
+    Optional state-row callbacks write to a separate analysis store while the
+    forecast source stays immutable; they select the same batched transform.
     """
     n = int(icesee_kwargs["Nens"])
     q = int(observation_chunk_size)
@@ -256,7 +259,8 @@ def _apply_letkf_batched(forecast, target, observations, values, variances,
     max_rows_per_coordinate = int(np.diff(offsets).max()) if len(unique_coords) else 0
     # This reserve covers cache, tree/index, grouping, products, transforms,
     # temporary neighbor IDs and state-row slabs. Forecast/output snapshots
-    # and model/MPI process memory are separate, as in the small-case contract.
+    # (snapshot path), working files (store path), and native/MPI process
+    # memory are accounted for separately.
     reserve = (m * (8 * n + 8 + 64) + len(target.local_rows) * (64 + 8 * dimension)
                + 8 * q * (4 * n + 4)
                + 8 * target_chunk_size * (8 * n * n + 8 * n
