@@ -30,7 +30,7 @@ import os
 from pathlib import Path
 import re
 import shutil
-from typing import Any, Iterable, Mapping
+from typing import Any, Iterable, Mapping, Protocol, runtime_checkable
 
 import h5py
 import numpy as np
@@ -94,6 +94,82 @@ class DistributedCheckpoint:
     metadata: Mapping[str, Any]
 
 
+@runtime_checkable
+class LocalMemberRowSource(Protocol):
+    """A rank's packed member rows, readable without a member-sized array.
+
+    Slices use the compact local ordering of ``layout``. The source must stay
+    immutable until the collective checkpoint commit finishes.
+    """
+
+    layout: DistributedStateLayout | DistributedBlockStateLayout
+    member_ids: tuple[int, ...]
+    dtype: np.dtype
+    row_chunk_size: int
+
+    def read_rows(self, member_id: int, row_slice: slice) -> np.ndarray: ...
+
+
+@dataclass(frozen=True)
+class StoredMemberRowSource:
+    """Expose an inactive-member store to the checkpoint writer by rows."""
+
+    layout: DistributedStateLayout | DistributedBlockStateLayout
+    member_ids: tuple[int, ...]
+    store: Any
+    dtype: np.dtype = np.dtype(np.float64)
+    row_chunk_size: int = 4096
+
+    def read_rows(self, member_id: int, row_slice: slice) -> np.ndarray:
+        return self.store.get_rows(member_id, row_slice)
+
+
+def _member_dtype(source: LocalMemberEnsemble | LocalMemberRowSource) -> str | None:
+    if isinstance(source, LocalMemberEnsemble):
+        dtypes = {
+            np.asarray(source.members[member_id]).dtype.str
+            for member_id in source.member_ids
+        }
+        if len(dtypes) > 1:
+            raise TypeError("checkpoint members on one rank must share a dtype")
+        return next(iter(dtypes), None)
+    if not isinstance(source, LocalMemberRowSource):
+        raise TypeError("checkpoint source must be a local ensemble or row source")
+    if int(source.row_chunk_size) <= 0:
+        raise ValueError("checkpoint row_chunk_size must be positive")
+    return np.dtype(source.dtype).str if source.member_ids else None
+
+
+def _write_member_rows(
+    group: h5py.Group,
+    name: str,
+    source: LocalMemberEnsemble | LocalMemberRowSource,
+    member_id: int,
+    local_slice: slice,
+) -> None:
+    """Write one member/block in bounded slabs when backed by a row source."""
+
+    if isinstance(source, LocalMemberEnsemble):
+        group.create_dataset(
+            name,
+            data=np.asarray(source.members[member_id])[local_slice],
+            compression=None,
+        )
+        return
+    dtype = np.dtype(source.dtype)
+    size = int(local_slice.stop - local_slice.start)
+    dataset = group.create_dataset(name, shape=(size,), dtype=dtype, compression=None)
+    chunk_rows = int(source.row_chunk_size)
+    for start in range(0, size, chunk_rows):
+        stop = min(size, start + chunk_rows)
+        values = np.asarray(
+            source.read_rows(member_id, slice(local_slice.start + start, local_slice.start + stop))
+        )
+        if values.shape != (stop - start,) or values.dtype != dtype:
+            raise ValueError("checkpoint row source returned incompatible rows or dtype")
+        dataset[start:stop] = values
+
+
 def latest_complete_distributed_checkpoint(
     checkpoint_root: str | os.PathLike[str],
     *,
@@ -115,7 +191,7 @@ def latest_complete_distributed_checkpoint(
 def save_distributed_checkpoint(
     checkpoint_root: str | os.PathLike[str],
     timestep: int,
-    local_ensemble: LocalMemberEnsemble,
+    local_ensemble: LocalMemberEnsemble | LocalMemberRowSource,
     topology: Any,
     *,
     run_id: str,
@@ -123,6 +199,9 @@ def save_distributed_checkpoint(
     layout_fingerprint: str | None = None,
 ) -> DistributedCheckpoint:
     """Atomically save distributed state without reconstructing any member.
+
+    A ``LocalMemberRowSource`` writes bounded local slabs directly from a
+    member store. Its storage is read-only throughout this collective call.
 
     ``metadata`` is the model-agnostic sidecar for random-stream keys,
     observation-cycle state, inflation/localization settings, and inversion
@@ -183,12 +262,7 @@ def save_distributed_checkpoint(
     descriptor = None
     local_write_error = None
     try:
-        local_dtypes = {
-            np.asarray(local_ensemble.members[member_id]).dtype.str
-            for member_id in local_ensemble.member_ids
-        }
-        if len(local_dtypes) > 1:
-            raise TypeError("checkpoint members on one rank must share a dtype")
+        local_dtype = _member_dtype(local_ensemble)
         with h5py.File(shard_tmp, "w") as handle:
             handle.attrs["format"] = _FORMAT
             handle.attrs["run_id"] = run_id
@@ -198,10 +272,9 @@ def save_distributed_checkpoint(
             handle.attrs["owned_start"] = layout.owned_start
             handle.attrs["owned_stop"] = layout.owned_stop
             for member_id in local_ensemble.member_ids:
-                handle.create_dataset(
-                    f"member_{member_id}",
-                    data=np.asarray(local_ensemble.members[member_id]),
-                    compression=None,
+                _write_member_rows(
+                    handle, f"member_{member_id}", local_ensemble, member_id,
+                    slice(0, layout.owned_size),
                 )
             handle.flush()
         _fsync_path(shard_tmp)
@@ -212,7 +285,7 @@ def save_distributed_checkpoint(
             "owned_start": layout.owned_start,
             "owned_stop": layout.owned_stop,
             "member_ids": list(local_ensemble.member_ids),
-            "dtype": next(iter(local_dtypes), None),
+            "dtype": local_dtype,
             "nbytes": shard_bytes,
         }
         if layout_fingerprint is not None:
@@ -296,7 +369,7 @@ def save_distributed_checkpoint(
 def _save_distributed_block_checkpoint(
     root: Path,
     timestep: int,
-    local_ensemble: LocalMemberEnsemble,
+    local_ensemble: LocalMemberEnsemble | LocalMemberRowSource,
     topology: Any,
     *,
     run_id: str,
@@ -343,12 +416,7 @@ def _save_distributed_block_checkpoint(
         for block in layout.blocks
     ]
     try:
-        local_dtypes = {
-            np.asarray(local_ensemble.members[member_id]).dtype.str
-            for member_id in local_ensemble.member_ids
-        }
-        if len(local_dtypes) > 1:
-            raise TypeError("checkpoint members on one rank must share a dtype")
+        local_dtype = _member_dtype(local_ensemble)
         with h5py.File(shard_tmp, "w") as handle:
             handle.attrs["format"] = _BLOCK_FORMAT
             handle.attrs["run_id"] = run_id
@@ -357,12 +425,10 @@ def _save_distributed_block_checkpoint(
             handle.attrs["global_size"] = layout.global_size
             for member_id in local_ensemble.member_ids:
                 group = handle.create_group(f"member_{member_id}")
-                member = np.asarray(local_ensemble.members[member_id])
                 for block in layout.blocks:
-                    group.create_dataset(
-                        block.name,
-                        data=member[layout.local_slice(block.name)],
-                        compression=None,
+                    _write_member_rows(
+                        group, block.name, local_ensemble, member_id,
+                        layout.local_slice(block.name),
                     )
             handle.flush()
         _fsync_path(shard_tmp)
@@ -372,7 +438,7 @@ def _save_distributed_block_checkpoint(
             "file": shard_name,
             "member_ids": list(local_ensemble.member_ids),
             "blocks": block_descriptors,
-            "dtype": next(iter(local_dtypes), None),
+            "dtype": local_dtype,
             "nbytes": shard_bytes,
         }
         if layout_fingerprint is not None:
@@ -654,6 +720,114 @@ def _load_distributed_block_checkpoint(
         metadata=dict(manifest.get("metadata", {})),
     )
     return LocalMemberEnsemble(layout=layout, members=local_members), checkpoint
+
+
+def restore_distributed_checkpoint_to_store(
+    checkpoint_path: str | os.PathLike[str],
+    layout: DistributedStateLayout | DistributedBlockStateLayout,
+    topology: Any,
+    store: Any,
+    *,
+    number_of_members: int,
+    expected_run_id: str | None = None,
+    expected_layout_fingerprint: str | None = None,
+    row_chunk_size: int = 4096,
+) -> DistributedCheckpoint:
+    """Restore target-local checkpoint rows directly into an initialized store.
+
+    The caller must have created one entry per assigned member. Only one
+    bounded slab is resident per read. The manifest and every shard are
+    validated before any store entry is changed.
+    """
+
+    if int(row_chunk_size) <= 0:
+        raise ValueError("checkpoint row_chunk_size must be positive")
+    if not callable(getattr(store, "put_rows", None)):
+        raise TypeError("checkpoint restore store needs put_rows")
+    path = Path(checkpoint_path)
+    manifest = validate_distributed_checkpoint(
+        path, expected_run_id=expected_run_id,
+        number_of_members=number_of_members, deep=True,
+    )
+    _check_layout_fingerprint(manifest, layout, expected_layout_fingerprint, topology)
+    if int(manifest["global_size"]) != layout.global_size:
+        raise ValueError("checkpoint global state size is incompatible")
+    if str(manifest["layout_id"]) != layout.layout_id:
+        raise ValueError("checkpoint state layout_id is incompatible")
+    is_block = isinstance(layout, DistributedBlockStateLayout)
+    if (manifest["format"] == _BLOCK_FORMAT) != is_block:
+        raise ValueError("checkpoint state layout format is incompatible")
+    if is_block:
+        expected_blocks = [
+            {"name": block.name, "global_offset": block.global_offset,
+             "global_size": block.global_size}
+            for block in layout.blocks
+        ]
+        if manifest["blocks"] != expected_blocks:
+            raise ValueError("checkpoint state block definitions are incompatible")
+        intervals = [
+            (block.name, block.owned_start, block.owned_stop,
+             layout.local_slice(block.name).start)
+            for block in layout.blocks
+        ]
+    else:
+        intervals = [(None, layout.owned_start, layout.owned_stop, 0)]
+    member_ids = members_for_ensemble_slot(
+        int(number_of_members), topology.ensemble_groups, topology.ensemble_slot
+    )
+    for member_id in member_ids:
+        if not store.has(member_id):
+            raise ValueError(f"checkpoint restore store lacks member {member_id}")
+
+    for member_id in member_ids:
+        for block_name, target_start, target_stop, local_offset in intervals:
+            spans = []
+            for shard in manifest["shards"]:
+                if member_id not in [int(value) for value in shard["member_ids"]]:
+                    continue
+                if block_name is None:
+                    source_start = int(shard["owned_start"])
+                    source_stop = int(shard["owned_stop"])
+                    dataset_name = f"member_{member_id}"
+                else:
+                    source = next(
+                        entry for entry in shard["blocks"]
+                        if entry["name"] == block_name
+                    )
+                    source_start = int(source["owned_start"])
+                    source_stop = int(source["owned_stop"])
+                    dataset_name = f"member_{member_id}/{block_name}"
+                start = max(target_start, source_start)
+                stop = min(target_stop, source_stop)
+                if stop > start:
+                    spans.append((start, stop, source_start, shard["file"], dataset_name))
+            spans.sort(key=lambda item: item[0])
+            cursor = target_start
+            for start, stop, _source_start, _file, _dataset in spans:
+                if start != cursor:
+                    raise ValueError("checkpoint state shards do not tile target rows")
+                cursor = stop
+            if cursor != target_stop:
+                raise ValueError("checkpoint state shards do not cover target rows")
+            for start, stop, source_start, shard_file, dataset_name in spans:
+                with h5py.File(path / shard_file, "r") as handle:
+                    dataset = handle[dataset_name]
+                    for position in range(start, stop, int(row_chunk_size)):
+                        end = min(stop, position + int(row_chunk_size))
+                        values = np.asarray(
+                            dataset[position - source_start : end - source_start]
+                        )
+                        store.put_rows(
+                            member_id,
+                            slice(local_offset + position - target_start,
+                                  local_offset + end - target_start),
+                            values,
+                        )
+    return DistributedCheckpoint(
+        path=path, timestep=int(manifest["timestep"]),
+        run_id=str(manifest["run_id"]),
+        metadata=dict(manifest.get("metadata", {})),
+    )
 
 
 def _owned_signature(layout_or_shard: Any) -> tuple[Any, ...]:

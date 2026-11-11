@@ -485,7 +485,7 @@ def run_icepack_execution_mode_3(**icesee_kwargs):
     # 0 (see module docstring for the checkpoint directory layout). A
     # resumed run keeps the one its original run wrote. ---
     # Checkpoint write counters for the performance summary; bytes are the
-    # owned state arrays handed to the checkpoint writer.
+    # owned state rows handed to the checkpoint writer.
     checkpoint_io = {"bytes_written": 0.0, "write_time_s": 0.0, "writes": 0}
     register_io_provider("checkpoint", lambda: checkpoint_io)
 
@@ -494,6 +494,11 @@ def run_icepack_execution_mode_3(**icesee_kwargs):
         if isinstance(members, dict):
             checkpoint_io["bytes_written"] += sum(
                 getattr(array, "nbytes", 0) for array in members.values()
+            )
+        elif hasattr(snapshot, "read_rows"):
+            checkpoint_io["bytes_written"] += (
+                snapshot.layout.owned_size * len(snapshot.member_ids)
+                * np.dtype(snapshot.dtype).itemsize
             )
         checkpoint_io["write_time_s"] += seconds
         checkpoint_io["writes"] += 1
@@ -506,8 +511,19 @@ def run_icepack_execution_mode_3(**icesee_kwargs):
     )
 
     init_file_time = 0.0
+    store_only = bool(icesee_kwargs.get("use_store_streaming_analysis"))
+    if store_only and is_letkf:
+        raise NotImplementedError(
+            "store-streaming LETKF analysis requires the row-access LETKF engine"
+        )
+    if store_only and not hasattr(pool, "checkpoint_row_source"):
+        raise ValueError(
+            "store-streaming analysis requires a streaming native member pool"
+        )
     if not plan.resumed:
-        _initial_snapshot = pool.snapshot_owned()
+        _initial_snapshot = (
+            pool.checkpoint_row_source() if store_only else pool.snapshot_owned()
+        )
         _t = MPI.Wtime()
         checkpoints.write_initial(
             _initial_snapshot, extra={
@@ -574,6 +590,8 @@ def run_icepack_execution_mode_3(**icesee_kwargs):
                     global_nodes=global_nodes, owned_node_start=owned_start,
                     radius=icesee_kwargs["localization_radius"])]
             extra_analysis["letkf_requests"] = requests
+        elif store_only:
+            extra_analysis["return_snapshot"] = False
         result = cycle_fn(
             pool,
             adapter,
@@ -599,14 +617,16 @@ def run_icepack_execution_mode_3(**icesee_kwargs):
             km += 1
             analyses_this_run += 1
 
-        # Restart checkpoint of the state after cycle k. idealized_pig has no
-        # state-modifying analysis finalizer, so result.local_analysis is
-        # exactly the pool's live state. Retention prunes older rolling
-        # checkpoints only after this one has committed.
+        # Restart checkpoint of the state after cycle k. The store-only path
+        # reads bounded rows from the finalized pool; retention runs only
+        # after the new checkpoint commits.
+        checkpoint_state = (
+            pool.checkpoint_row_source() if store_only else result.local_analysis
+        )
         _t = MPI.Wtime()
         _written = checkpoints.commit_step(
             k,
-            result.local_analysis,
+            checkpoint_state,
             did_analysis=do_analysis,
             analyses_completed=km,
             extra={"observation_rows": result.observation_rows, "error_mode": error_mode},
@@ -614,7 +634,7 @@ def run_icepack_execution_mode_3(**icesee_kwargs):
         if _written is not None:
             _checkpoint_s = MPI.Wtime() - _t
             time_forecast_file_writing += _checkpoint_s
-            _record_checkpoint(result.local_analysis, _checkpoint_s)
+            _record_checkpoint(checkpoint_state, _checkpoint_s)
 
     world.Barrier()
 

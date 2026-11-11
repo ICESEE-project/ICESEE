@@ -11,7 +11,9 @@ from src.parallelization.distributed_adapter import (
 from src.parallelization.distributed_checkpoint import (
     latest_complete_distributed_checkpoint,
     load_distributed_checkpoint,
+    restore_distributed_checkpoint_to_store,
     save_distributed_checkpoint,
+    StoredMemberRowSource,
 )
 from src.parallelization.distributed_runtime import LocalMemberEnsemble
 
@@ -65,6 +67,141 @@ def test_checkpoint_roundtrip(tmp_path: Path):
     assert checkpoint.metadata["analysis_cycle"] == 3
     for member in range(4):
         np.testing.assert_array_equal(loaded.members[member], ensemble.members[member])
+
+
+@pytest.mark.parametrize("block_layout", [False, True])
+def test_checkpoint_reads_bounded_store_rows_without_whole_member_get(
+    tmp_path: Path, block_layout: bool
+):
+    layout = (
+        _block_layout((0, 6), (0, 4))
+        if block_layout else DistributedStateLayout(10, 0, 10, layout_id="state")
+    )
+    values = {
+        member: np.arange(10, dtype=np.float64) + 100 * member
+        for member in range(3)
+    }
+
+    class RowsOnlyStore:
+        def __init__(self):
+            self.reads = []
+
+        def get(self, member_id):
+            raise AssertionError("whole member get is forbidden")
+
+        def get_rows(self, member_id, row_slice):
+            self.reads.append((member_id, row_slice.start, row_slice.stop))
+            assert row_slice.stop - row_slice.start <= 3
+            return values[member_id][row_slice].copy()
+
+    store = RowsOnlyStore()
+    source = StoredMemberRowSource(
+        layout, tuple(values), store, np.dtype(np.float64), row_chunk_size=3
+    )
+    saved = save_distributed_checkpoint(
+        tmp_path, 5, source, _Topology(), run_id="rows",
+        metadata={"Nens": 3},
+    )
+    assert len(store.reads) >= 12
+    loaded, _ = load_distributed_checkpoint(
+        saved.path, layout, _Topology(), number_of_members=3
+    )
+    for member_id, expected in values.items():
+        np.testing.assert_array_equal(loaded.members[member_id], expected)
+
+
+def test_checkpoint_refuses_bad_row_source_without_publishing(tmp_path: Path):
+    layout = DistributedStateLayout(5, 0, 5, layout_id="state")
+
+    class ShortStore:
+        def get_rows(self, member_id, row_slice):
+            return np.zeros(1, dtype=np.float64)
+
+    source = StoredMemberRowSource(
+        layout, (0,), ShortStore(), row_chunk_size=2
+    )
+    with pytest.raises(RuntimeError, match="cannot commit distributed checkpoint"):
+        save_distributed_checkpoint(
+            tmp_path, 2, source, _Topology(), run_id="bad-rows",
+            metadata={"Nens": 1},
+        )
+    assert latest_complete_distributed_checkpoint(tmp_path) is None
+
+
+@pytest.mark.parametrize("block_layout", [False, True])
+def test_restore_checkpoint_refills_store_in_bounded_rows(
+    tmp_path: Path, block_layout: bool
+):
+    if block_layout:
+        source_layout = _block_layout((0, 6), (0, 4))
+        target_layout = _block_layout((2, 5), (1, 4))
+        selected = np.array([2, 3, 4, 7, 8, 9])
+    else:
+        source_layout = DistributedStateLayout(10, 0, 10, layout_id="state")
+        target_layout = DistributedStateLayout(10, 3, 8, layout_id="state")
+        selected = np.arange(3, 8)
+    source = LocalMemberEnsemble(
+        source_layout,
+        {member: np.arange(10, dtype=np.float64) + 100 * member
+         for member in range(4)},
+    )
+    saved = save_distributed_checkpoint(
+        tmp_path, 6, source, _Topology(), run_id="streaming-restore",
+        metadata={"Nens": 4},
+    )
+
+    class RowSink:
+        def __init__(self):
+            self.states = {
+                member: np.full(target_layout.owned_size, -1.0)
+                for member in (1, 3)
+            }
+            self.writes = []
+
+        def has(self, member_id):
+            return member_id in self.states
+
+        def put_rows(self, member_id, row_slice, values):
+            assert row_slice.stop - row_slice.start <= 2
+            self.writes.append((member_id, row_slice.start, row_slice.stop))
+            self.states[member_id][row_slice] = values
+
+        def get(self, member_id):
+            raise AssertionError("whole-member restore is forbidden")
+
+    sink = RowSink()
+    checkpoint = restore_distributed_checkpoint_to_store(
+        saved.path, target_layout, _Topology(ensemble_groups=2, ensemble_slot=1),
+        sink, number_of_members=4, expected_run_id="streaming-restore",
+        row_chunk_size=2,
+    )
+    assert checkpoint.timestep == 6
+    assert sink.writes
+    for member in (1, 3):
+        np.testing.assert_array_equal(sink.states[member], selected + 100 * member)
+
+
+def test_store_restore_checks_shards_before_changing_state(tmp_path: Path):
+    layout = DistributedStateLayout(4, 0, 4, layout_id="state")
+    saved = save_distributed_checkpoint(
+        tmp_path, 1,
+        LocalMemberEnsemble(layout, {0: np.arange(4, dtype=np.float64)}),
+        _Topology(), run_id="damaged", metadata={"Nens": 1},
+    )
+    (saved.path / "shard_00000000.h5").unlink()
+
+    class UnchangedStore:
+        def has(self, member_id):
+            return True
+
+        def put_rows(self, member_id, row_slice, values):
+            raise AssertionError("invalid checkpoint changed stored state")
+
+    with pytest.raises(ValueError, match="shard"):
+        restore_distributed_checkpoint_to_store(
+            saved.path, layout, _Topology(), UnchangedStore(),
+            number_of_members=1,
+        )
 
 
 def test_checkpoint_loads_only_new_local_slab_and_member_assignment(tmp_path: Path):

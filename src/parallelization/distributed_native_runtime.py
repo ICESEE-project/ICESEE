@@ -553,7 +553,9 @@ def restore_native_member_pool(
     slot under the *current* topology.  Returns ``(pool, checkpoint)``.
     """
 
-    from .distributed_checkpoint import load_distributed_checkpoint
+    from .distributed_checkpoint import (
+        load_distributed_checkpoint, restore_distributed_checkpoint_to_store,
+    )
 
     validate_native_distributed_adapter(adapter)
     number_of_members = int(icesee_kwargs.get("Nens", 1))
@@ -608,17 +610,25 @@ def restore_native_member_pool(
     else:  # pragma: no cover - registry construction already guarantees this
         raise TypeError("native member returned an unsupported distributed layout")
 
-    local_ensemble, checkpoint = load_distributed_checkpoint(
-        checkpoint_path,
-        pool.layout,
-        topology,
-        expected_run_id=expected_run_id,
-        number_of_members=number_of_members,
-        expected_layout_fingerprint=native_layout_fingerprint(
-            adapter, topology, icesee_kwargs
-        ),
-    )
-    pool.restore_owned(local_ensemble)
+    layout_fingerprint = native_layout_fingerprint(adapter, topology, icesee_kwargs)
+    if hasattr(pool, "checkpoint_row_source"):
+        checkpoint = restore_distributed_checkpoint_to_store(
+            checkpoint_path, pool.layout, topology, pool._store,
+            expected_run_id=expected_run_id,
+            number_of_members=number_of_members,
+            expected_layout_fingerprint=layout_fingerprint,
+            row_chunk_size=int(icesee_kwargs.get("checkpoint_row_chunk_size", 4096)),
+        )
+    else:
+        local_ensemble, checkpoint = load_distributed_checkpoint(
+            checkpoint_path,
+            pool.layout,
+            topology,
+            expected_run_id=expected_run_id,
+            number_of_members=number_of_members,
+            expected_layout_fingerprint=layout_fingerprint,
+        )
+        pool.restore_owned(local_ensemble)
     restore = getattr(adapter, "restore_native_checkpoint", None)
     if callable(restore) and isinstance(pool, NativeDistributedMemberPool):
         for member_id in pool.member_ids:

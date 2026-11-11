@@ -96,10 +96,14 @@ class NativeCheckpointRequest:
 
 @dataclass(frozen=True)
 class NativeCycleResult:
-    """Bounded local products returned by one native forecast-analysis cycle."""
+    """Local products from one native forecast-analysis cycle.
 
-    local_forecast: LocalMemberEnsemble
-    local_analysis: LocalMemberEnsemble
+    The opt-in store-only cycle may omit snapshots; its committed state then
+    remains in the pool's row-access member store.
+    """
+
+    local_forecast: LocalMemberEnsemble | None
+    local_analysis: LocalMemberEnsemble | None
     transform: np.ndarray
     observation_rows: int
     checkpoint: DistributedCheckpoint | None = None

@@ -18,13 +18,16 @@ import pytest
 from ICESEE.src.parallelization.distributed_fields import DistributedFieldRegistry
 from ICESEE.src.parallelization.distributed_member_store import MemoryInactiveMemberStore
 from ICESEE.src.parallelization.distributed_native_cycle import (
+    NativeCheckpointRequest,
     NativeObservationBatch,
     run_native_global_analysis_cycle,
 )
+from ICESEE.src.parallelization.distributed_checkpoint import load_distributed_checkpoint
 from ICESEE.src.parallelization.distributed_native_runtime import NativeDistributedMember
 from ICESEE.src.parallelization.distributed_streaming_runtime import (
     StreamingNativeDistributedMemberPool,
     extract_rows_from_packed,
+    extract_rows_from_store,
     partition_owned_rows_from_layout,
     run_native_store_streaming_analysis_cycle,
 )
@@ -149,6 +152,31 @@ def test_pool_observe_does_not_reactivate():
     np.testing.assert_array_equal(observed[1], [2.0, 2.0])
 
 
+def test_store_observations_use_bounded_rows_and_keep_requested_order():
+    adapter = _FakeAdapter(size=9)
+    pool = StreamingNativeDistributedMemberPool(adapter, _topology(), {}, (0,))
+    layout = pool.layout
+
+    class RowsOnlyStore:
+        def __init__(self):
+            self.reads = []
+
+        def get(self, member_id):
+            raise AssertionError("whole member read is forbidden")
+
+        def get_rows(self, member_id, row_slice):
+            self.reads.append((row_slice.start, row_slice.stop))
+            assert row_slice.stop - row_slice.start <= 3
+            return np.arange(9.0)[row_slice]
+
+    store = RowsOnlyStore()
+    actual = extract_rows_from_store(
+        layout, store, 0, np.array([8, 1, 8, 4, 0]), row_chunk_size=3
+    )
+    np.testing.assert_array_equal(actual, [8, 1, 8, 4, 0])
+    assert store.reads == [(0, 3), (3, 6), (6, 9)]
+
+
 def test_pool_restore_and_finalize_updates_stored_state():
     adapter = _FakeAdapter()
     pool = StreamingNativeDistributedMemberPool(adapter, _topology(), {}, (0, 1))
@@ -208,6 +236,12 @@ class _Comm:
 
     def bcast(self, value, root=0):
         return value
+
+    def gather(self, value, root=0):
+        return [value]
+
+    def Barrier(self):
+        return None
 
     def Allreduce(self, source, target):
         target[...] = source
@@ -284,6 +318,39 @@ def test_store_streaming_cycle_matches_original_cycle_bit_for_bit():
     # And directly from each pool's own store, post-cycle.
     np.testing.assert_array_equal(pool_old.snapshot_owned().members[0], pool_new.snapshot_owned().members[0])
     np.testing.assert_array_equal(pool_old.snapshot_owned().members[1], pool_new.snapshot_owned().members[1])
+
+
+def test_store_only_cycle_checkpoints_without_member_snapshot(tmp_path):
+    adapter = _CycleFakeAdapter()
+    topology = _single_rank_topology()
+    kwargs = {"Nens": 2}
+    pool = StreamingNativeDistributedMemberPool(adapter, topology, kwargs, (0, 1))
+
+    def forbidden_snapshot(*args, **kwargs):
+        raise AssertionError("store-only cycle requested a full member snapshot")
+
+    pool.snapshot_owned = forbidden_snapshot
+    result = run_native_store_streaming_analysis_cycle(
+        pool, adapter, 1,
+        [NativeObservationBatch(np.array([0, 4]), np.array([2.0, 7.0]))],
+        number_of_batches=1, topology=topology, icesee_kwargs=kwargs,
+        error_mode="legacy_prior_anomalies", state_row_chunk_size=2,
+        checkpoint_request=NativeCheckpointRequest(
+            root=tmp_path, run_id="store-cycle", metadata={"Nens": 2}
+        ),
+        return_snapshot=False,
+    )
+    assert result.local_analysis is None
+    assert result.local_forecast is None
+    assert result.checkpoint is not None
+    loaded, _ = load_distributed_checkpoint(
+        result.checkpoint.path, pool.layout, topology, number_of_members=2
+    )
+    for member_id in (0, 1):
+        np.testing.assert_array_equal(
+            loaded.members[member_id],
+            pool.checkpoint_row_source().read_rows(member_id, slice(0, 5)),
+        )
 
 
 def test_store_streaming_cycle_skips_transform_pass_when_no_batches_scheduled():
