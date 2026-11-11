@@ -117,12 +117,22 @@ def generate_true_state(**icesee_kwargs):
     # -- call the icesee_get_index function to get the index of the state vector
     vecs, indx_map, dim_per_proc = icesee_get_index(**icesee_kwargs)
 
+    # ISSM's transient output starts at the first advanced time.  The state
+    # grid's column zero is the unadvanced reference model written by
+    # initialize_model; observations at t[k] must read column k.
+    if not initial_state_only:
+        initial_filename = f'{icesee_path}/{data_path}/ensemble_init_{ens_id}.h5'
+        with h5py.File(initial_filename, 'r') as f:
+            for key in vec_inputs:
+                statevec_true[indx_map[key], 0] = np.asarray(f[key]).ravel()
+
     # get the data extracted from the matlab output file
     input_filename = f'{icesee_path}/{data_path}/ensemble_true_state_{ens_id}.h5'
     with h5py.File(input_filename, 'r') as f:
         # -- fetch state variables
         output_count = 1 if initial_state_only else icesee_kwargs.get('nt')
         for k in range(1, output_count + 1):
+            state_column = k - 1 if initial_state_only else k
             key_Thickness=f'Thickness_{k}'
             # key_base = f'Base_{k}'
             key_surface = f'Surface_{k}'
@@ -130,13 +140,13 @@ def generate_true_state(**icesee_kwargs):
             key_v  = f'Vy_{k}'
             key_bed = f'bed_{k}'
             key_coefficient = f'coefficient_{k}'
-            statevec_true[indx_map['Thickness'], k-1] = f[key_Thickness][0]
+            statevec_true[indx_map['Thickness'], state_column] = np.asarray(f[key_Thickness]).ravel()
             # statevec_true[indx_map['Base'], k-1] = f[key_base][0]
-            statevec_true[indx_map['Surface'], k-1] = f[key_surface][0]
-            statevec_true[indx_map['Vx'], k-1] = f[key_u][0]
-            statevec_true[indx_map['Vy'], k-1] = f[key_v][0]
-            statevec_true[indx_map['bed'], k-1] = f[key_bed][0]
-            statevec_true[indx_map['coefficient'], k-1] = f[key_coefficient][0]
+            statevec_true[indx_map['Surface'], state_column] = np.asarray(f[key_surface]).ravel()
+            statevec_true[indx_map['Vx'], state_column] = np.asarray(f[key_u]).ravel()
+            statevec_true[indx_map['Vy'], state_column] = np.asarray(f[key_v]).ravel()
+            statevec_true[indx_map['bed'], state_column] = np.asarray(f[key_bed]).ravel()
+            statevec_true[indx_map['coefficient'], state_column] = np.asarray(f[key_coefficient]).ravel()
 
     # In fully-parallel mode ``statevec_true`` is the on-disk HDF5 target.
     # Re-slicing every variable here would materialize the complete trajectory

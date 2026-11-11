@@ -34,7 +34,7 @@ enkf-parameters:
   obs_max_time: 0.4
   generate_synthetic_obs: 1
   generate_true_state: 1
-  generate_nurged_state: 1
+  generate_nurged_state: 0
   generate_bed_kriging: true
   initialize_ensemble: 1
   initial_spread_factor: 1.0

@@ -51,6 +51,7 @@ from mpi4py import MPI
 # style, so import them here the same way to see the same registry.
 from ICESEE.src.parallelization.distributed_mode3_registry import get_execution_mode_3
 from ICESEE.src.parallelization.distributed_native_cycle import NativeCycleResult
+from ICESEE.applications.issm_model.examples.ISMIP_Choi import _issm_enkf as issm_enkf
 
 
 def test_issm_registers_its_mode3_runner():
@@ -150,6 +151,43 @@ def test_bed_prior_follows_successful_truth_and_precedes_nurged(tmp_path, monkey
     assert calls == ["truth", "bed_prior", "nurged"]
     assert result["generate_true_state"] is True
     assert result["generate_nurged_state"] is True
+
+
+def test_issm_truth_columns_match_physical_time_grid(tmp_path, monkeypatch):
+    output = tmp_path / "output"
+    output.mkdir()
+    fields = ["Thickness", "Surface", "Vx", "Vy", "bed", "coefficient"]
+    indices = {name: slice(2 * i, 2 * i + 2) for i, name in enumerate(fields)}
+    with h5py.File(output / "ensemble_init_0.h5", "w") as initial:
+        for i, name in enumerate(fields):
+            initial[name] = np.array([[10 * i + 1, 10 * i + 2]])
+
+    def fake_solve(**kwargs):
+        assert kwargs["fname"] == "true_state.mat"
+        with h5py.File(output / "ensemble_true_state_0.h5", "w") as forecast:
+            for i, name in enumerate(fields):
+                for step in (1, 2):
+                    forecast[f"{name}_{step}"] = np.array(
+                        [[10 * i + 1 + step, 10 * i + 2 + step]]
+                    )
+
+    monkeypatch.setattr(issm_enkf, "ISSM_model", fake_solve)
+    monkeypatch.setattr(issm_enkf, "icesee_get_index",
+                        lambda **kwargs: (fields, indices, 2))
+    state = np.zeros((12, 3))
+    previous_cwd = os.getcwd()
+    try:
+        issm_enkf.generate_true_state(
+            statevec_true=state, nt=2, ens_id=0, vec_inputs=fields,
+            icesee_path=str(tmp_path), issm_examples_dir=str(tmp_path),
+            data_path="output", initial_state_only=False, server=None,
+        )
+    finally:
+        os.chdir(previous_cwd)
+    for i, name in enumerate(fields):
+        assert np.array_equal(state[indices[name], 0], [10 * i + 1, 10 * i + 2])
+        assert np.array_equal(state[indices[name], 1], [10 * i + 2, 10 * i + 3])
+        assert np.array_equal(state[indices[name], 2], [10 * i + 3, 10 * i + 4])
 
 
 class _FakePool:

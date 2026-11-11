@@ -203,7 +203,7 @@ def _generate_references_and_bed_prior(icesee_kwargs: dict) -> dict:
     truth_path = os.path.join(icesee_path, data_path, "true_nurged_states.h5")
     mesh_path = os.path.join(icesee_path, data_path, "mesh_idxy_0.h5")
     with h5py.File(mesh_path, "r") as mesh, h5py.File(truth_path, "r") as truth:
-        nodes = len(mesh["fric_x"])
+        nodes = mesh["fric_x"].size
         state = truth["true_state"]
         if state.shape[0] != nodes * 6 or state.shape[1] < 1:
             raise ValueError(

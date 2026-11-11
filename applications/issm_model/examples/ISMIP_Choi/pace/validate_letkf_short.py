@@ -101,6 +101,29 @@ def validate(run_dir: Path) -> dict:
             float(coords[:, 1].max()) <= float(config["physical-parameters"]["Ly"]) + 1e-6,
             "ISSM physical mesh leaves the declared meter-scale domain")
 
+    case_dir = run_dir / "work/applications/issm_model/examples/ISMIP_Choi"
+    with (h5py.File(output / "ensemble_init_0.h5", "r") as initial,
+          h5py.File(output / "ensemble_true_state_0.h5", "r") as forecast,
+          h5py.File(output / "true_nurged_states.h5", "r") as truth):
+        state = truth["true_state"]
+        require(state.shape == (len(coords) * len(fields), 3),
+                "truth trajectory has the wrong state/time layout")
+        for i, name in enumerate(fields):
+            rows = slice(i * len(coords), (i + 1) * len(coords))
+            require(np.array_equal(state[rows, 0], np.asarray(initial[name]).ravel()),
+                    f"{name} truth time zero differs from the initialized reference")
+            for step in (1, 2):
+                require(np.array_equal(state[rows, step],
+                                       np.asarray(forecast[f"{name}_{step}"]).ravel()),
+                        f"{name} truth column {step} differs from ISSM step {step}")
+    with h5py.File(case_dir / "bed_kriging_results.h5", "r") as prior:
+        bed_ens = prior["bed_ens"][:]
+        require(bed_ens.shape == (len(coords), members) and
+                bool(np.isfinite(bed_ens).all()),
+                "bed prior is incomplete or nonfinite")
+        require(float(np.std(bed_ens, axis=1).mean()) > 0.0,
+                "bed prior has zero ensemble spread")
+
     root = output / "_mode3_state_history"
     initial = summarize_checkpoint(root / "initial_condition/checkpoint_00000000", fields, members)
     steps = [summarize_checkpoint(root / f"steps/checkpoint_{k:08d}", fields, members)
@@ -147,6 +170,7 @@ def validate(run_dir: Path) -> dict:
     return dict(source_commit=(run_dir / "source-commit.txt").read_text().strip(),
                 issm_source_commit=(run_dir / "issm-source-commit.txt").read_text().strip(),
                 node_count=len(coords), observation_counts=observation_counts,
+                truth_time_columns_verified=True,
                 final_fields=steps[-1]["fields"],
                 process_names=process_names,
                 peak_process_tree_rss_bytes=f0["measured_command"]["process_tree_peak_rss_bytes"],
