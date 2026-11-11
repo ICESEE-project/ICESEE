@@ -211,16 +211,32 @@ def run(bundle_roots: tuple[Path, Path], output: Path, *, worker_binary: Path,
     if manifests[0]["physical_time_years"] != manifests[1]["physical_time_years"]:
         raise ValueError("prepared members have different time grids")
     times = manifests[0]["physical_time_years"]
-    mesh = Path(manifests[0]["source_run"]) / (
-        "work/applications/issm_model/examples/ISMIP_Choi/output/mesh_idxy_0.h5")
-    if _sha(mesh) != manifests[0]["mesh_sha256"]:
-        raise ValueError("physical mesh coordinates differ from prepared bundle")
-    with h5py.File(mesh) as file:
-        ids = np.asarray(file["fric_idx"]).ravel().astype(int) - 1
-        xy = np.column_stack([np.asarray(file["fric_x"]).ravel(),
-                              np.asarray(file["fric_y"]).ravel()])
-    if not np.array_equal(ids, np.arange(manifests[0]["layout"]["nodes"])) or not np.isfinite(xy).all():
-        raise ValueError("mesh coordinates do not align with native vertex PIds")
+    if all("mesh_coordinates" in manifest for manifest in manifests):
+        records = [manifest["mesh_coordinates"] for manifest in manifests]
+        if records[0] != records[1] or records[0].get("units") != "m" or records[0].get("vertex_pid_base") != 0:
+            raise ValueError("prepared members have incompatible physical coordinates")
+        path = bundle_roots[0] / records[0]["file"]
+        if path.stat().st_size != records[0]["bytes"] or _sha(path) != records[0]["sha256"]:
+            raise ValueError("portable physical coordinate asset hash mismatch")
+        xy = np.load(path, allow_pickle=False)
+        if xy.shape != tuple(records[0]["shape"]):
+            raise ValueError("portable physical coordinate shape mismatch")
+    else:
+        # Legacy probe bundles predate the portable mesh asset.
+        mesh = Path(manifests[0]["source_run"]) / (
+            "work/applications/issm_model/examples/ISMIP_Choi/output/mesh_idxy_0.h5")
+        if _sha(mesh) != manifests[0]["mesh_sha256"]:
+            raise ValueError("physical mesh coordinates differ from prepared bundle")
+        with h5py.File(mesh) as file:
+            ids = np.asarray(file["fric_idx"]).ravel().astype(int) - 1
+            native_xy = np.column_stack([np.asarray(file["fric_x"]).ravel(),
+                                         np.asarray(file["fric_y"]).ravel()])
+        if not np.array_equal(np.sort(ids), np.arange(manifests[0]["layout"]["nodes"])):
+            raise ValueError("legacy mesh coordinates do not cover native vertex PIds")
+        xy = np.empty_like(native_xy)
+        xy[ids] = native_xy
+    if xy.shape != (manifests[0]["layout"]["nodes"], 2) or not np.isfinite(xy).all():
+        raise ValueError("physical mesh coordinates do not align with native vertex PIds")
     output.mkdir(parents=True, exist_ok=False)
     def stage(member: int, stage_name: str) -> Path:
         name = f"color_{member}"

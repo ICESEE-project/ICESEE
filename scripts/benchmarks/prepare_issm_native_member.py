@@ -18,6 +18,7 @@ import shutil
 import subprocess
 
 import h5py
+import numpy as np
 
 
 FIELDS = ("Thickness", "Surface", "Vx", "Vy", "bed", "coefficient")
@@ -114,7 +115,17 @@ def prepare(source_run: Path, destination: Path, *, member: int, step: int,
             "bytes": staged.stat().st_size, "sha256": digest(staged)
         }
     with h5py.File(mesh, "r") as file:
-        nodes = file["fric_x"].size
+        ids = np.asarray(file["fric_idx"]).ravel().astype(np.int64) - 1
+        native_xy = np.column_stack((np.asarray(file["fric_x"]).ravel(),
+                                     np.asarray(file["fric_y"]).ravel()))
+    nodes = native_xy.shape[0]
+    if (not np.array_equal(np.sort(ids), np.arange(nodes)) or
+            not np.isfinite(native_xy).all()):
+        raise ValueError("mesh coordinates do not cover stable native vertex PIds")
+    xy = np.empty_like(native_xy, dtype="<f8")
+    xy[ids] = native_xy
+    coordinates_file = bundle / "mesh_xy_m.npy"
+    np.save(coordinates_file, xy, allow_pickle=False)
     with h5py.File(state_input, "r") as file:
         if tuple(file.keys()) != tuple(FIELDS):
             if set(file.keys()) != set(FIELDS):
@@ -138,6 +149,11 @@ def prepare(source_run: Path, destination: Path, *, member: int, step: int,
         "layout": {"nodes": nodes, "field_order": list(FIELDS),
                    "units": dict(zip(FIELDS, UNITS))},
         "mesh_sha256": digest(mesh),
+        "mesh_coordinates": {
+            "file": coordinates_file.name, "bytes": coordinates_file.stat().st_size,
+            "sha256": digest(coordinates_file), "shape": [nodes, 2],
+            "vertex_pid_base": 0, "units": "m",
+        },
         "source_inputs": {
             "member_model_sha256": digest(member_model),
             "realized_fields_sha256": digest(state_input),
