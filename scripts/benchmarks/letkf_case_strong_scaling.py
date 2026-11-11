@@ -60,7 +60,7 @@ def _paths(case: str, run: Path) -> tuple[Path, Path, Path]:
             base / "output/_mode3_state_history/steps/checkpoint_00000001")
 
 
-def _pig_coordinates(settings: dict, comm, source_run: Path) -> tuple[np.ndarray, list[tuple[int, int]]] | None:
+def _pig_coordinates(settings: dict, comm) -> tuple[np.ndarray, list[tuple[int, int]]] | None:
     root = Path(__file__).resolve().parents[2]
     pig_root = root / "applications/icepack_model/examples/idealized_pig"
     # The historical PIG model imports its modelfunc package by its top-level
@@ -72,7 +72,7 @@ def _pig_coordinates(settings: dict, comm, source_run: Path) -> tuple[np.ndarray
 
     original = Path.cwd()
     try:
-        os.chdir(source_run)
+        os.chdir(pig_root)
         # Match initializeMesh without importing the model runner, whose
         # legacy module-level CLI parser interprets this benchmark's command.
         checkpoint_mesh = modelfunc.getMeshFromCheckPoint(settings["initFile"], {"comm": comm})
@@ -122,7 +122,7 @@ def prepare(case: str, source_run: Path, output: Path, comm) -> None:
     if (case == "pig" and comm.size != 2) or (case == "issm" and comm.size != 1):
         raise ValueError("PIG preparation needs two ranks; ISSM preparation needs one")
     if case == "pig":
-        prepared_coordinates = _pig_coordinates(settings, comm, source_run)
+        prepared_coordinates = _pig_coordinates(settings, comm)
         coordinates, coordinate_intervals = prepared_coordinates if comm.rank == 0 else (None, None)
     else:
         coordinates, coordinate_intervals = _issm_coordinates(source_run), None

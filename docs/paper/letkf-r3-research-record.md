@@ -96,8 +96,9 @@ Run directories are retained under the PACE continuation checkout; they are igno
 | Early ISSM bridge, `15482885` | Persistence fallback and nonpositive analyzed friction. | Added physical controls and accepted only `15483934` after deep validation. |
 | Concurrent worker launch, `15488141` | Second Slurm step waited while the first held the step memory reservation. | Explicitly reserved 4 GB per worker step; `15488289` ran two workers concurrently. |
 | First full-model restart, `15488465` | Snapshot restored its fields, then output attempted the discarded prior solver directory. | Rebound ISSM file-path parameters after `Restart`; `15488535` and two-member recoveries passed. |
-| First PIG scaling replay preparation, `15491066` | The historical model imported `modelfunc` by its top-level name before its example directory was importable. | Preparation now puts the example directory on the import path and opens source-run-relative mesh data. No dataset or timing from the failed job enters the paper. |
+| First PIG scaling replay preparation, `15491066` | The historical model imported `modelfunc` by its top-level name before its example directory was importable. | Preparation now puts the example directory on the import path. No dataset or timing from the failed job enters the paper. |
 | Second PIG scaling replay preparation, `15492110` | Importing the historical model runner invoked its module-level CLI parser on the benchmark's `prepare` command. | Preparation reconstructs the identical checkpoint mesh and scalar function space through the PIG mesh utilities directly. No dataset or timing from the failed job enters the paper. |
+| Third PIG scaling replay preparation, `15492252` | The initialization file is retained under the PIG example's input directory, not the generated output run. | Preparation resolves the same mesh inputs from the example directory as the real PIG runner. No dataset or timing from the failed job enters the paper. |
 
 Failed runs are retained as engineering evidence and excluded from positive scientific claims.
 
