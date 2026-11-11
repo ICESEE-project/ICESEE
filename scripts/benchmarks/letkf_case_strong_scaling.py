@@ -66,17 +66,23 @@ def _pig_coordinates(settings: dict, comm, source_run: Path) -> tuple[np.ndarray
     # The historical PIG model imports its modelfunc package by its top-level
     # name, so its example directory must be importable before loading it.
     sys.path.insert(0, str(pig_root))
-    from firedrake import Function
-    from ICESEE.applications.icepack_model.examples.idealized_pig._icepack_model import initializeMesh
-    from ICESEE.applications.icepack_model.examples.idealized_pig._icepack_native import node_coordinates
+    from firedrake import Function, SpatialCoordinate
+    from ICESEE.applications.icepack_model.examples.idealized_pig import modelfunc
     from ICESEE.applications.icepack_model.icepack_utils._distributed_fields import scalar_ownership
 
     original = Path.cwd()
     try:
         os.chdir(source_run)
-        _, _, Q, _ = initializeMesh(**{**settings, "comm": comm})
+        # Match initializeMesh without importing the model runner, whose
+        # legacy module-level CLI parser interprets this benchmark's command.
+        checkpoint_mesh = modelfunc.getMeshFromCheckPoint(settings["initFile"], {"comm": comm})
+        mesh, Q, _, _ = modelfunc.setupMesh(
+            settings["meshFile"], degree=1, meshOversample=2,
+            newMesh=checkpoint_mesh, comm=comm)
         ownership = scalar_ownership(Function(Q))
-        local = node_coordinates(Q)
+        x, y = SpatialCoordinate(mesh)
+        local = np.stack((np.asarray(Function(Q).interpolate(x).dat.data_ro),
+                          np.asarray(Function(Q).interpolate(y).dat.data_ro)), axis=1)
     finally:
         os.chdir(original)
     pieces = comm.gather((ownership.owned_start, ownership.owned_stop, local), root=0)
