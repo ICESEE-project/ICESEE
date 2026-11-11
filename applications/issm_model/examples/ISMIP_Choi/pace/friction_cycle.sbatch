@@ -37,9 +37,17 @@ bash "$source_root/native/issm_worker/build.sh" "$outdir/issm_worker" > "$outdir
 # to the controller and both compiled ISSM workers during the measured loop.
 export PATH=/usr/bin:/bin
 [[ -z "$(command -v matlab || true)" ]] || exit 2
+extra=()
+if [[ -n "${ICESEE_RESTART_AFTER_CYCLE:-}" ]]; then
+  extra+=("--restart-after-cycle=$ICESEE_RESTART_AFTER_CYCLE")
+fi
+if [[ -n "${ICESEE_REFERENCE_CYCLE:-}" ]]; then
+  extra+=("--reference-run=$ICESEE_REFERENCE_CYCLE")
+fi
 "$python_bin" "$source_root/scripts/benchmarks/run_issm_forecast_scaling.py" \
   --measure --sample-interval=0.02 --working-path="$outdir" \
   --output="$outdir/process-measurement.json" -- \
   "$python_bin" "$source_root/native/issm_worker/friction_cycle.py" \
   "$ICESEE_PREPARED_RUN_0/bundle" "$ICESEE_PREPARED_RUN_1/bundle" \
-  "$outdir/cycle" --worker="$outdir/issm_worker" --srun="$srun_bin"
+  "$outdir/cycle" --worker="$outdir/issm_worker" --srun="$srun_bin" \
+  "${extra[@]}"

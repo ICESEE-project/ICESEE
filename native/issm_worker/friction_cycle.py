@@ -62,17 +62,23 @@ def _write_owned(path: Path, source: dict, coefficient: np.ndarray) -> None:
 
 class Worker:
     def __init__(self, *, name: str, executable: Path, solver: Path,
-                 srun: str, output: Path):
+                 srun: str, output: Path, restart: Path | None = None):
         self.name = name
-        self.log = (output / f"{name}.stdout.log").open("w")
-        self.errors = (output / f"{name}.stderr.log").open("w")
+        phase = "restored" if restart else "initial"
+        self.log = (output / f"{name}.{phase}.stdout.log").open("w")
+        self.errors = (output / f"{name}.{phase}.stderr.log").open("w")
         self.messages: queue.Queue[str] = queue.Queue()
+        env = os.environ.copy()
+        if restart:
+            env["ICESEE_ISSM_WORKER_RESTART"] = str(restart)
+        else:
+            env.pop("ICESEE_ISSM_WORKER_RESTART", None)
         self.process = subprocess.Popen(
             [srun, "--mpi=pmix", "--exact", "--exclusive", "--ntasks=1",
              "--cpus-per-task=2", "--mem=4G", "--cpu-bind=cores", str(executable),
              "TransientSolution", str(solver), name],
             stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=self.errors,
-            text=True, bufsize=1,
+            text=True, bufsize=1, env=env,
         )
         self.reader = threading.Thread(target=self._read, daemon=True)
         self.reader.start()
@@ -180,11 +186,14 @@ def _analysis(shards: list[dict], xy: np.ndarray, *, radius: float) -> tuple[lis
 
 
 def run(bundle_roots: tuple[Path, Path], output: Path, *, worker_binary: Path,
-        srun: str, radius: float) -> dict:
+        srun: str, radius: float, restart_after_cycle: int | None = None,
+        reference_run: Path | None = None) -> dict:
     if shutil.which("matlab") is not None:
         raise RuntimeError("MATLAB must be absent from PATH during the worker cycle")
     if not os.environ.get("SLURM_JOB_ID"):
         raise RuntimeError("native worker cycle requires a PACE compute allocation")
+    if restart_after_cycle not in (None, 1, 2):
+        raise ValueError("restart cycle must be the first or second analysis")
     manifests = [json.loads((root / "manifest.json").read_text()) for root in bundle_roots]
     for member, manifest in enumerate(manifests):
         if manifest["member_id"] != member or manifest["layout"]["field_order"] != list(FIELDS):
@@ -210,19 +219,21 @@ def run(bundle_roots: tuple[Path, Path], output: Path, *, worker_binary: Path,
     if not np.array_equal(ids, np.arange(manifests[0]["layout"]["nodes"])) or not np.isfinite(xy).all():
         raise ValueError("mesh coordinates do not align with native vertex PIds")
     output.mkdir(parents=True, exist_ok=False)
-    solvers = []
-    for member, root in enumerate(bundle_roots):
+    def stage(member: int, stage_name: str) -> Path:
         name = f"color_{member}"
-        solver = output / name
+        root = bundle_roots[member]
+        solver = output / stage_name
         solver.mkdir()
         for filename, record in manifests[member]["native_files"].items():
             source = root / name / filename
             if _sha(source) != record["sha256"] or source.stat().st_size != record["bytes"]:
                 raise ValueError(f"prepared member {member} input hash mismatch")
             shutil.copyfile(source, solver / filename)
-        solvers.append(solver)
+        return solver
+    solvers = [stage(member, f"color_{member}") for member in range(2)]
     workers: list[Worker] = []
     cycles = []
+    restart_report = None
     try:
         for member, solver in enumerate(solvers):
             workers.append(Worker(name=f"color_{member}", executable=worker_binary,
@@ -259,6 +270,60 @@ def run(bundle_roots: tuple[Path, Path], output: Path, *, worker_binary: Path,
                         if not np.array_equal(check["fields"][field][2], expected):
                             raise ValueError(f"native {field} did not match the analyzed import")
                 cycles.append(report)
+                if restart_after_cycle == n:
+                    durable = output / f"checkpoint_{n}"
+                    durable.mkdir()
+                    records = []
+                    for member, worker in enumerate(workers):
+                        checkpoint = durable / f"color_{member}.ckpt"
+                        worker.command(f"CHECKPOINT {checkpoint}", "CHECKPOINTED")
+                        if not checkpoint.is_file() or checkpoint.stat().st_size == 0:
+                            raise ValueError("native member checkpoint is missing or empty")
+                        records.append({"member_id": member, "file": checkpoint.name,
+                                        "bytes": checkpoint.stat().st_size,
+                                        "sha256": _sha(checkpoint)})
+                    restart_report = {
+                        "format": "icesee-issm-two-member-native-checkpoint-probe-v1",
+                        "committed_analysis_cycle": n,
+                        "physical_time_years": expected_time,
+                        "worker_sha256": _sha(worker_binary),
+                        "prepared_bundle_sha256": [_sha(root / "manifest.json") for root in bundle_roots],
+                        "analysis": report,
+                        "partitions": records,
+                    }
+                    temporary = durable / "manifest.json.part"
+                    with temporary.open("w") as stream:
+                        json.dump(restart_report, stream, indent=2, sort_keys=True)
+                        stream.write("\n")
+                        stream.flush()
+                        os.fsync(stream.fileno())
+                    os.replace(temporary, durable / "manifest.json")
+                    for worker in workers:
+                        worker.stop()
+                    workers.clear()
+                    for solver in solvers:
+                        shutil.rmtree(solver)
+                    solvers = [stage(member, f"restarted_color_{member}") for member in range(2)]
+                    for record in records:
+                        checkpoint = durable / record["file"]
+                        if checkpoint.stat().st_size != record["bytes"] or _sha(checkpoint) != record["sha256"]:
+                            raise ValueError("committed native checkpoint partition is incompatible")
+                    for member, solver in enumerate(solvers):
+                        workers.append(Worker(name=f"color_{member}", executable=worker_binary,
+                                              solver=solver, srun=srun, output=output,
+                                              restart=durable / f"color_{member}.ckpt"))
+                    for member, worker in enumerate(workers):
+                        restored = worker.expect("RESTORED")
+                        if abs(float(restored.split()[-1]) - expected_time) > 1e-12:
+                            raise ValueError("fresh worker restored the wrong physical time")
+                        worker.expect("READY")
+                        restored_prefix = output / f"restored_{n}_member_{member}"
+                        worker.command(f"EXPORT {restored_prefix}", "EXPORTED")
+                        before = Path(str(output / f"postanalysis_{n}_member_{member}") + ".rank000000.icesee")
+                        after = Path(str(restored_prefix) + ".rank000000.icesee")
+                        if _sha(before) != _sha(after):
+                            raise ValueError("fresh worker did not restore all exported analyzed fields exactly")
+                    restart_report["fresh_worker_owned_fields_exact"] = True
         for worker in workers:
             worker.stop()
         workers.clear()
@@ -268,6 +333,12 @@ def run(bundle_roots: tuple[Path, Path], output: Path, *, worker_binary: Path,
         raise
     final_reports = [validate(prefix, expected_time=times["end"])
                      for prefix in [output / "forecast_3_member_0", output / "forecast_3_member_1"]]
+    if reference_run:
+        for member in range(2):
+            reference = reference_run / f"forecast_3_member_{member}.rank000000.icesee"
+            actual = output / f"forecast_3_member_{member}.rank000000.icesee"
+            if _sha(actual) != _sha(reference):
+                raise ValueError(f"restarted member {member} diverged from the uninterrupted cycle")
     result = {
         "format": "icesee-issm-friction-cycle-probe-v1",
         "scope": "engineering; synthetic observation; friction-only, two members, one native rank each",
@@ -276,6 +347,8 @@ def run(bundle_roots: tuple[Path, Path], output: Path, *, worker_binary: Path,
         "prepared_manifests": [str(root / "manifest.json") for root in bundle_roots],
         "worker_sha256": _sha(worker_binary),
         "cycles": cycles,
+        "restart": restart_report,
+        "uninterrupted_reference_owned_fields_exact": bool(reference_run),
         "final_fields": final_reports,
         "final_outbin_sha256": [_sha(solver / f"color_{n}.outbin") for n, solver in enumerate(solvers)],
     }
@@ -291,10 +364,14 @@ def main() -> None:
     parser.add_argument("--worker", type=Path, required=True)
     parser.add_argument("--srun", default="/usr/bin/srun")
     parser.add_argument("--radius-m", type=float, default=20000.0)
+    parser.add_argument("--restart-after-cycle", type=int, choices=(1, 2))
+    parser.add_argument("--reference-run", type=Path)
     args = parser.parse_args()
     print(json.dumps(run((args.bundle0, args.bundle1), args.output,
                          worker_binary=args.worker, srun=args.srun,
-                         radius=args.radius_m), indent=2, sort_keys=True))
+                         radius=args.radius_m,
+                         restart_after_cycle=args.restart_after_cycle,
+                         reference_run=args.reference_run), indent=2, sort_keys=True))
 
 
 if __name__ == "__main__":

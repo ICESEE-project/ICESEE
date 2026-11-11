@@ -223,10 +223,18 @@ static std::string collective_command(int rank) {
     return std::string(line);
 }
 
-static void set_restart_path(FemModel* model, const std::string& path) {
+static void set_string_parameter(FemModel* model, int field, const std::string& path) {
     std::vector<char> mutable_path(path.begin(), path.end());
     mutable_path.push_back('\0');
-    model->parameters->AddObject(new StringParam(RestartFileNameEnum, mutable_path.data()));
+    model->parameters->AddObject(new StringParam(field, mutable_path.data()));
+}
+
+static std::string get_string_parameter(FemModel* model, int field) {
+    char* value = NULL;
+    model->parameters->FindParam(&value, field);
+    const std::string path(value);
+    xDelete<char>(value);
+    return path;
 }
 
 static void require_supported(FemModel* model) {
@@ -301,12 +309,19 @@ int main(int argc, char** argv) {
     const char* restart_path = std::getenv("ICESEE_ISSM_WORKER_RESTART");
     if (restart_path && restart_path[0]) {
         if (nranks != 1) throw std::runtime_error("worker-v1 restart currently requires one ISSM rank");
+        const int paths[] = {RootPathEnum, InputFileNameEnum, ToolkitsFileNameEnum,
+                             OutputFileNameEnum, LockFileNameEnum};
+        std::vector<std::string> new_paths;
+        for (const int field : paths) new_paths.push_back(get_string_parameter(model, field));
         std::ifstream checkpoint(restart_path, std::ios::binary | std::ios::ate);
         if (!checkpoint || checkpoint.tellg() <= 0) {
             throw std::runtime_error("native checkpoint is missing or empty");
         }
-        set_restart_path(model, restart_path);
+        set_string_parameter(model, RestartFileNameEnum, restart_path);
         model->Restart(1);
+        for (std::size_t i = 0; i < new_paths.size(); ++i) {
+            set_string_parameter(model, paths[i], new_paths[i]);
+        }
         IssmDouble restored_time = 0.0;
         IssmDouble restored_yts = 0.0;
         model->parameters->FindParam(&restored_time, TimeEnum);
@@ -353,7 +368,7 @@ int main(int argc, char** argv) {
             if (path.empty() || path[0] != '/') {
                 throw std::runtime_error("worker-v1 checkpoint requires an absolute path");
             }
-            set_restart_path(model, path);
+            set_string_parameter(model, RestartFileNameEnum, path);
             model->CheckPoint();
             if (rank == 0) std::cout << "ICESEE_ISSM_WORKER 1 CHECKPOINTED " << path << std::endl;
             continue;
