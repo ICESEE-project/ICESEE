@@ -123,6 +123,9 @@ def prepare(source_run: Path, destination: Path, *, member: int, step: int,
                 raise ValueError(f"{field} does not match the native mesh")
     manifest = {
         "format": "icesee-issm-native-input-v1",
+        "preparation_code_commit": subprocess.check_output(
+            ["git", "-C", str(repo), "rev-parse", "HEAD"], text=True
+        ).strip(),
         "source_run": str(source_run),
         "source_commit": (source_run / "source-commit.txt").read_text().strip(),
         "issm_source_commit": (source_run / "issm-source-commit.txt").read_text().strip(),
