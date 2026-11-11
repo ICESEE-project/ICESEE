@@ -44,6 +44,9 @@ fi
 if [[ -n "${ICESEE_REFERENCE_CYCLE:-}" ]]; then
   extra+=("--reference-run=$ICESEE_REFERENCE_CYCLE")
 fi
+if [[ -n "${ICESEE_RESUME_MANIFEST:-}" ]]; then
+  extra+=("--resume-manifest=$ICESEE_RESUME_MANIFEST")
+fi
 "$python_bin" "$source_root/scripts/benchmarks/run_issm_forecast_scaling.py" \
   --measure --sample-interval=0.02 --working-path="$outdir" \
   --output="$outdir/process-measurement.json" -- \

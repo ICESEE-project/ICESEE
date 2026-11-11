@@ -187,13 +187,16 @@ def _analysis(shards: list[dict], xy: np.ndarray, *, radius: float) -> tuple[lis
 
 def run(bundle_roots: tuple[Path, Path], output: Path, *, worker_binary: Path,
         srun: str, radius: float, restart_after_cycle: int | None = None,
-        reference_run: Path | None = None) -> dict:
+        reference_run: Path | None = None,
+        resume_manifest: Path | None = None) -> dict:
     if shutil.which("matlab") is not None:
         raise RuntimeError("MATLAB must be absent from PATH during the worker cycle")
     if not os.environ.get("SLURM_JOB_ID"):
         raise RuntimeError("native worker cycle requires a PACE compute allocation")
     if restart_after_cycle not in (None, 1, 2):
         raise ValueError("restart cycle must be the first or second analysis")
+    if restart_after_cycle and resume_manifest:
+        raise ValueError("select in-job restart or a published prior checkpoint")
     manifests = [json.loads((root / "manifest.json").read_text()) for root in bundle_roots]
     for member, manifest in enumerate(manifests):
         if manifest["member_id"] != member or manifest["layout"]["field_order"] != list(FIELDS):
@@ -234,13 +237,56 @@ def run(bundle_roots: tuple[Path, Path], output: Path, *, worker_binary: Path,
     workers: list[Worker] = []
     cycles = []
     restart_report = None
+    start_cycle = 1
+    restart_paths = None
+    if resume_manifest:
+        checkpoint = json.loads(resume_manifest.read_text())
+        if checkpoint.get("format") != "icesee-issm-two-member-native-checkpoint-probe-v1":
+            raise ValueError("unsupported published native ensemble checkpoint")
+        prior_cycle = checkpoint["committed_analysis_cycle"]
+        if prior_cycle not in (1, 2):
+            raise ValueError("published native checkpoint has the wrong analysis cycle")
+        expected_time = times["start"] + prior_cycle * times["step"]
+        if abs(checkpoint["physical_time_years"] - expected_time) > 1e-12:
+            raise ValueError("published native checkpoint has the wrong physical time")
+        if checkpoint["worker_sha256"] != _sha(worker_binary):
+            raise ValueError("published native checkpoint has a different worker build")
+        if checkpoint["prepared_bundle_sha256"] != [_sha(root / "manifest.json") for root in bundle_roots]:
+            raise ValueError("published native checkpoint has different prepared inputs")
+        records = checkpoint["partitions"]
+        if len(records) != 2 or [record["member_id"] for record in records] != [0, 1]:
+            raise ValueError("published native checkpoint lacks a member partition")
+        restart_paths = []
+        for record in records:
+            partition = resume_manifest.parent / record["file"]
+            if partition.stat().st_size != record["bytes"] or _sha(partition) != record["sha256"]:
+                raise ValueError("published native checkpoint partition is stale or corrupt")
+            restart_paths.append(partition)
+        start_cycle = prior_cycle + 1
+        restart_report = checkpoint.copy()
+        restart_report["source_manifest"] = str(resume_manifest)
     try:
         for member, solver in enumerate(solvers):
             workers.append(Worker(name=f"color_{member}", executable=worker_binary,
-                                  solver=solver, srun=srun, output=output))
-        for worker in workers:
+                                  solver=solver, srun=srun, output=output,
+                                  restart=restart_paths[member] if restart_paths else None))
+        for member, worker in enumerate(workers):
+            if restart_paths:
+                restored = worker.expect("RESTORED")
+                if abs(float(restored.split()[-1]) - checkpoint["physical_time_years"]) > 1e-12:
+                    raise ValueError("new allocation restored the wrong physical time")
             worker.expect("READY")
-        for n in range(1, 4):
+            if restart_paths:
+                restored_prefix = output / f"resumed_start_member_{member}"
+                worker.command(f"EXPORT {restored_prefix}", "EXPORTED")
+                before = (resume_manifest.parent.parent /
+                          f"postanalysis_{checkpoint['committed_analysis_cycle']}_member_{member}.rank000000.icesee")
+                after = Path(str(restored_prefix) + ".rank000000.icesee")
+                if _sha(before) != _sha(after):
+                    raise ValueError("new allocation did not restore analyzed owner fields exactly")
+        if restart_report and restart_paths:
+            restart_report["cross_allocation_owned_fields_exact"] = True
+        for n in range(start_cycle, 4):
             expected_time = times["start"] + n * times["step"]
             for worker in workers:
                 if n == 3:
@@ -366,12 +412,14 @@ def main() -> None:
     parser.add_argument("--radius-m", type=float, default=20000.0)
     parser.add_argument("--restart-after-cycle", type=int, choices=(1, 2))
     parser.add_argument("--reference-run", type=Path)
+    parser.add_argument("--resume-manifest", type=Path)
     args = parser.parse_args()
     print(json.dumps(run((args.bundle0, args.bundle1), args.output,
                          worker_binary=args.worker, srun=args.srun,
                          radius=args.radius_m,
                          restart_after_cycle=args.restart_after_cycle,
-                         reference_run=args.reference_run), indent=2, sort_keys=True))
+                         reference_run=args.reference_run,
+                         resume_manifest=args.resume_manifest), indent=2, sort_keys=True))
 
 
 if __name__ == "__main__":
