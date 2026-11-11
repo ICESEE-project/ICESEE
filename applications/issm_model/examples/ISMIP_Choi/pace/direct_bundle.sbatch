@@ -21,6 +21,7 @@ source_root="$(cd "$source_root" && pwd -P)"
 spack_root="${ICESEE_SPACK_ROOT:-$(dirname "$(dirname "$source_root")")}" 
 source "$spack_root/scripts/activate.sh"
 python_bin="$(command -v python)"
+srun_bin="$(command -v srun)"
 solver="${ISSM_DIR:?}/bin/issm.exe"
 export OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1
 # This job has no MATLAB server. Remove its executable from PATH before the
@@ -35,4 +36,5 @@ mkdir -p "$outdir"
   --measure --sample-interval=0.02 --working-path="$outdir" \
   --output="$outdir/process-measurement.json" -- \
   "$python_bin" "$source_root/scripts/benchmarks/replay_issm_native_input.py" \
-  "$bundle" "$outdir/solver" --solver="$solver" --ranks=1 --require-no-matlab
+  "$bundle" "$outdir/solver" --solver="$solver" --ranks=1 \
+  --launcher="$srun_bin" --require-no-matlab

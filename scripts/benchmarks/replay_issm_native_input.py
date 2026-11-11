@@ -27,7 +27,8 @@ def digest(path: Path) -> str:
 
 def replay(source: Path, destination: Path, *, solver: Path, ranks: int,
            reference_outbin: Path | None = None,
-           require_no_matlab: bool = False) -> dict:
+           require_no_matlab: bool = False,
+           launcher: str = "srun") -> dict:
     source = source.resolve(strict=True)
     solver = solver.resolve(strict=True)
     if not solver.is_file() or not os.access(solver, os.X_OK):
@@ -69,7 +70,7 @@ def replay(source: Path, destination: Path, *, solver: Path, ranks: int,
         if declared["issm_solver"]["sha256"] != digest(solver):
             raise ValueError("direct solver differs from the pinned native bundle build")
 
-    command = ["srun", "--mpi=pmix", "--exact", f"--ntasks={int(ranks)}",
+    command = [launcher, "--mpi=pmix", "--exact", f"--ntasks={int(ranks)}",
                "--cpus-per-task=1", "--cpu-bind=cores", str(solver),
                "TransientSolution", str(destination), name]
     started = time.monotonic()
@@ -117,10 +118,13 @@ def main() -> None:
     parser.add_argument("--reference-outbin", type=Path,
                         help="optional bridge result made from the same input")
     parser.add_argument("--require-no-matlab", action="store_true")
+    parser.add_argument("--launcher", default="srun",
+                        help="absolute Slurm launcher path when PATH is restricted")
     args = parser.parse_args()
     report = replay(args.source, args.destination, solver=args.solver,
                     ranks=args.ranks, reference_outbin=args.reference_outbin,
-                    require_no_matlab=args.require_no_matlab)
+                    require_no_matlab=args.require_no_matlab,
+                    launcher=args.launcher)
     print(json.dumps(report, indent=2, sort_keys=True))
     if report["byte_identical"] is False:
         raise SystemExit("direct output differs from the same-input bridge output")
