@@ -1,0 +1,80 @@
+# ICESEE LETKF revision 3: research record
+
+Updated 11 November 2026. This is the living methods and evidence record for a future paper. A result enters the paper only after its inputs, source revision, environment, run command, raw output, and validator are retained. The implementation status remains in [`../letkf-r3-implementation-tracker.md`](../letkf-r3-implementation-tracker.md); the full target design is the revision 3 blueprint.
+
+## Research questions and claim boundaries
+
+1. Can one deterministic, model-independent localized ensemble transform run with distributed owned rows while reproducing independently checked Kalman and MPI results?
+2. Can it complete short real Icepack/PIG and ISSM forecasts and analyses with physical coordinates, observation variances, and controlled model states?
+3. Can ISSM forecasting leave MATLAB after preparation, retain a compiled model context across analyses, and recover on a different compute node?
+4. How do complete memory, I/O, throughput, and scientific scores change under controlled strong and weak scaling? **Unanswered.**
+
+The current native ISSM analysis is a two-member engineering experiment: one explicitly synthetic velocity observation per cycle updates friction only. Its success demonstrates process coupling and recovery, not a validated ice-sheet assimilation experiment. No current timings establish a speedup because the bridge and native experiments have different scopes and allocations.
+
+## Methods that can already be described
+
+### Ensemble analysis
+
+The shared LETKF kernel uses unnormalised member anomalies and exact ensemble-space sufficient statistics accumulated in observation chunks. Observation error is an explicit positive *physical* diagonal variance. Gaspari–Cohn localization uses the configured radius as the outer zero-weight cutoff. State targets are grouped by co-located physical coordinates and processed in bounded batches. Native observation operators evaluate each immutable forecast member before the transform. Unsupported correlated observation errors and global parameter updates are refused. The small-case mode-3 implementation still holds local member snapshots; a file-backed, store-only row engine for LETKF remains open.
+
+The independent linear Kalman mean/covariance and localization checks are in `src/tests/test_letkf.py`. Mac four- and eight-rank parity and a PACE four-rank MPI run (`15480548`) support the distributed numerical path; maximum reported PACE difference was `8.88e-16` for that fixture. These are numerical tests, not real-model scientific validation.
+
+### Real PIG/Icepack case
+
+The short PIG case uses four MPI ranks on one `cpu-small` node, two spatial ranks per model group, four members, three 0.05-year steps, and analyses at 0.05 and 0.10 years. Its mesh has 54,123 nodes per field and member. The real LETKF job `15480628` completed in 15 min 12 s; the deep checkpoint reader found finite values, positive thickness, and nonzero final spread. Fresh-process job `15481452` resumed from the committed step-1 checkpoint and reproduced all 1,082,460 final member-field values exactly. These runs used a synthetic observation setup; a broader observation and withheld-data evaluation is pending.
+
+A separate real PIG **stochastic EnKF** storage case uses the same short geometric/time-grid shape with file-backed member storage. Job `15488737` completed in 4 min 7 s, with two analyses and a final deep validation. Four ranks recorded 66–68 bounded ensemble-row reads and writes each, and the temporary HDF5 working files were removed after the durable checkpoint committed. The maximum per-rank peak RSS was 1.163 GB and the sum of independent rank peaks was 3.440 GB; this sum is not a simultaneous node peak. Job `15489038` resumed the file-backed run in a fresh process from step 1 and matched all 1,082,460 final values exactly. The LETKF and EnKF runs select different filters and are **not** a runtime comparison.
+
+### Real ISSM compatibility bridge
+
+The short bridge job `15483934` completed two compiled forecasts and two LETKF analyses on the installed ISSM 2026.2 stack. The deep reader checked all six finite fields on 3,347 native vertices per member, positive thickness and friction, observation-time columns, and committed checkpoints. There was no persistence fallback in the accepted run. The instrumented rerun `15486475` completed from source `4e731da96e8f21ac1ab242a5ccfc9a40cf1a3ba0`, used `dt=0.2` year, and is the F0 memory baseline. The same native source is pinned at ISSM commit `b2f25df787b9165c0f95d9d4452f674750c2d579`; installed `issm.exe` SHA-256 begins `7df3b1dd`.
+
+F0 measured a 120.66 s command and 115.73 s application run. The job cgroup kernel peak was 3,948,703,744 bytes; simultaneous sampled process RSS/PSS peaks were 3,375,747,072/2,864,521,216 bytes. The sampler observed `issm.exe` children, counted 50 files totalling 79,900,694 bytes at the end, and recorded 3,777,675,264 read bytes and 3,968,913,408 write bytes from `/proc` counters. The existing application timer includes truth generation (13.11 s), observation generation (0.049 s), and two fused forecast/analysis calls (16.37 s total). MATLAB startup, marshalling, compiled initialization/PDE, field packing, and analysis are not yet independently separated in this accepted F0 run. Commit `3f11aef` adds finer bridge/LETKF timers for a paired rerun.
+
+### Direct and persistent ISSM
+
+F1 prepares a realized member in MATLAB using ISSM's native batch marshalling, exits MATLAB, then runs the installed compiled solver in a separate Slurm job with MATLAB removed from `PATH`. One-step prepare/direct/reference jobs `15485259`, `15485705`, and `15485748` produced byte-identical native inputs and outputs from 0.4 to 0.6 year. The two-step direct job `15487301` reached 0.8 year; a persistent worker without analysis produced byte-identical final output in `15487378` and after same-state native import in `15487704`. Native owned exports cover every vertex. The v2 transport records ISSM's seconds per year (31,536,000); exported Vx/Vy are converted from native m/s to m/yr for comparison, with maximum six-field bridge difference at 0.6 year below `5e-13` in the compared physical arrays.
+
+The first-forecast time-grid bug was corrected in its own commit (`5c6b569`). A separate PACE sequence tested `dt=0.1` year from 0.0 to 0.1 year: preparation `15489037`, MATLAB-free compiled run `15489054`, and bridge reference `15489068` all completed. Prepared versus bridge native input and direct versus bridge output were byte-identical; the bridge result recorded time 0.1 year, with no persistence fallback. Output SHA-256 was `ed13853f272195ccf749e4b1ec350604b4e48df7b8fc091f4ab8be24c8b0fee5`. This is a one-step correctness check, not a sweep of other time grids. The new bundle includes a hashed 3,347-by-2 physical coordinate asset in meters ordered by native vertex PId (SHA-256 `6f7e2024de977cb895f1cfca13086490c6cf6f254688735375aed1695f69cbf8`).
+
+The worker reuses the pinned ISSM `FemModel`, transient pre-core, and transient step in one live MPI/PETSc context. It extracts and injects owner-local `VertexPIdEnum` vectors without the serial-pointer `ToMPISerial` path. It accepts only fixed-grid event times and, for changed analysis state, positive friction increments bounded to 25 native units per vertex and one ISSM rank. Geometry, pressure, constraints, inversion, and forcing/noise control equivalence are not yet ported.
+
+Job `15488289` ran two persistent compiled workers through three forecasts/member and LETKF analyses at 0.6 and 0.8 year. At each event, a single synthetic Vx observation was set to member zero's forecast velocity at native vertex PId 2601; its variance was a stated physical m²/year² value derived from ensemble spread with a positive floor. Gaspari–Cohn radius was 20 km. Each analysis changed 100 friction rows; the largest allowed increment was 20 native units. The import immediately reproduced the analyzed coefficient exactly while leaving the other five fields unchanged. At 1.0 year, both members had finite fields, positive thickness and friction. MATLAB was unavailable on `PATH` throughout the compiled interval. Measured controller command was 6.32 s, simultaneous sampled RSS 315,662,336 bytes, and job cgroup kernel peak 358,400,000 bytes. This is an engineering coupling result, not an F0 speedup or a field-science score.
+
+Native checkpoint probe `15488535` wrote a 9,486,445-byte full-model snapshot, deleted the first mutable solver directory, restored into a fresh worker, and matched both the immediate six-field export and final uninterrupted native trajectory exactly. Two-member job `15488536` checkpointed the post-analysis models in two 9,486,498-byte partitions and published a checksum manifest last. After new workers restored those partitions, the final 1.0-year exports were byte-identical to the uninterrupted `15488289` run. Job `15488621` then resumed the same committed analysis checkpoint in a **different allocation and on a different node** (`atl1-1-02-006-7-2`, versus producer node `atl1-1-02-006-2-1`), matched the analyzed state at restart, completed the second analysis, and again matched both final exports byte for byte. The controller refuses a missing manifest, missing/corrupt member partition, stale physical epoch, wrong worker build, or changed prepared inputs; five focused Mac failure-gate tests pass. A killed-worker/stage-out interruption and last-valid-checkpoint rollback have not yet been exercised end to end.
+
+## Evidence index
+
+| Evidence | PACE job or local test | Primary retained record |
+| --- | --- | --- |
+| Real PIG LETKF | `15480628`; restart `15481452` | `applications/icepack_model/examples/idealized_pig/pace_runs/letkf-short-15480628/validation.json`; `pace_runs/letkf-resume-15481452/validation.json` |
+| Real PIG file-backed EnKF | `15488737`; restart `15489038` | `applications/icepack_model/examples/idealized_pig/pace_runs/store-short-15488737/validation.json`; `pace_runs/store-resume-15489038/validation.json` |
+| Real ISSM bridge | `15483934`; measured `15486475` | `applications/issm_model/examples/ISMIP_Choi/pace_runs/letkf-short-15483934`; `pace_runs/letkf-short-15486475/f0-measurement.json` |
+| F1 same-input direct parity | `15485259`, `15485705`, `15485748` | `applications/issm_model/examples/ISMIP_Choi/pace_runs/bridge-reference-15485748/parity-report.json` |
+| Non-0.2 first-step parity | `15489037`, `15489054`, `15489068` | `applications/issm_model/examples/ISMIP_Choi/pace_runs/bridge-reference-15489068/parity-report.json` |
+| F2 native, continuous | `15488289` | `applications/issm_model/examples/ISMIP_Choi/pace_runs/friction-cycle-15488289/cycle/validation.json` and `process-measurement.json` |
+| F2 fresh and cross-node recovery | `15488535`, `15488536`, `15488621` | `applications/issm_model/examples/ISMIP_Choi/pace_runs/worker-restart-15488535/validation.json`; `pace_runs/friction-cycle-15488536/cycle/validation.json`; `pace_runs/friction-cycle-15488621/cycle/validation.json` |
+| Native checkpoint refusal cases | Five Mac tests | `src/tests/test_issm_worker_checkpoint.py` |
+
+Run directories are retained under the PACE continuation checkout; they are ignored by Git because they contain simulation products. Source code, presets, validators, and this record are committed on `continuation/letkf-r3`. Exact input hashes, source commits, commands, environment details, and raw logs are stored with each run. The published KYANJO transfer branch remains untouched.
+
+## Failed probes and corrections
+
+| Probe | Observation | Correction and interpretation |
+| --- | --- | --- |
+| PIG reference scheduling, `15479869` | Canceled after its first checkpoint; per-target scheduling was too slow. | Co-located sparse batching produced the completed `15480628` run. |
+| Early ISSM bridge, `15482885` | Persistence fallback and nonpositive analyzed friction. | Added physical controls and accepted only `15483934` after deep validation. |
+| Concurrent worker launch, `15488141` | Second Slurm step waited while the first held the step memory reservation. | Explicitly reserved 4 GB per worker step; `15488289` ran two workers concurrently. |
+| First full-model restart, `15488465` | Snapshot restored its fields, then output attempted the discarded prior solver directory. | Rebound ISSM file-path parameters after `Restart`; `15488535` and two-member recoveries passed. |
+
+Failed runs are retained as engineering evidence and excluded from positive scientific claims.
+
+## Pending paper experiments
+
+- Extend the passed one-step `dt=0.1` time check to more event grids and multiple steps.
+- Rerun F0 after the added timers, then instrument MATLAB marshalling, compiled initialization/PDE, result collection, and filesystem metadata separately. Use the same realized inputs and `dt=0.2` for the paired bridge baseline.
+- Complete real native ISSM field/geometry/constraint and inversion policies, multi-rank ABI/transport checks, worker-failure rollback, and observation ingestion without MATLAB.
+- Implement store-only LETKF with immutable forecast access and bounded caches; measure total in-flight communication and native/metadata memory.
+- Run controlled F3 strong/weak scaling and scientific comparisons with aligned ensembles, observations, physics, allocations, seeds, and output policy. Include uncertainty across repeats and equal-ensemble/equal-compute-budget results.
+
+No accuracy, continental memory, or speedup conclusion is available yet.
