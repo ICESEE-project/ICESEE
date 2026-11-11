@@ -540,12 +540,14 @@ def run_issm_execution_mode_3(**icesee_kwargs):
 
     # --- every rank builds its own persistent server and bootstraps the
     # shared mesh setup exactly once (see module docstring). ---
+    _setup_start = MPI.Wtime()
     server, nd = _initialize_rank_server_and_mesh(
         icesee_kwargs,
         icesee_cwd=icesee_cwd,
         issm_examples_dir=issm_examples_dir,
         ensemble_slot=ensemble_slot,
     )
+    matlab_server_and_mesh_setup = MPI.Wtime() - _setup_start
     icesee_kwargs['nd'] = nd
 
     if is_letkf:
@@ -608,7 +610,9 @@ def run_issm_execution_mode_3(**icesee_kwargs):
     icesee_kwargs["error_R"] = error_R
 
     adapter = ISMIP_CHOI_NATIVE_ADAPTER
+    _pool_start = MPI.Wtime()
     pool = initialize_native_member_pool(adapter, topology, icesee_kwargs)
+    ensemble_member_initialization = MPI.Wtime() - _pool_start
 
     obs_indices = np.asarray(
         UtilsFunctions(icesee_kwargs).JObs_indices(nd), dtype=np.int64
@@ -651,6 +655,7 @@ def run_issm_execution_mode_3(**icesee_kwargs):
 
     obs_index = icesee_kwargs["obs_index"]
     m_obs = icesee_kwargs["number_obs_instants"]
+    letkf_phase_times = {}
 
     for k in range(nt):
         icesee_kwargs.update({"k": k, "km": km})
@@ -731,6 +736,9 @@ def run_issm_execution_mode_3(**icesee_kwargs):
             apply_inversion=apply_inversion,
             **extra_analysis,
         )
+        if is_letkf:
+            for name, seconds in result.phase_times.items():
+                letkf_phase_times[name] = letkf_phase_times.get(name, 0.0) + seconds
         time_forecast_step += MPI.Wtime() - _t
         if do_analysis:
             km += 1
@@ -777,10 +785,12 @@ def run_issm_execution_mode_3(**icesee_kwargs):
         )
         analysis_file_time = MPI.Wtime() - _t
 
+    _shutdown_start = MPI.Wtime()
     try:
         server.shutdown()
     except Exception:
         pass
+    matlab_server_shutdown = MPI.Wtime() - _shutdown_start
 
     # ─────────────────────────────────────────────────────────────
     #  End Timer and Aggregate Elapsed Time Across Ranks
@@ -794,12 +804,24 @@ def run_issm_execution_mode_3(**icesee_kwargs):
         analysis_events=km,
     )
     register_topology_run_metadata(topology, Nens)
-    # Analyses are fused into the forecast step, so there is no separate
-    # analysis timer: not measured when analyses ran, no events otherwise.
+    # Detailed LETKF phases are nested inside the forecast-step wall timer.
+    # The bridge call still includes MATLAB marshalling, compiled launch/PDE,
+    # and result collection; those need an ISSM-side trace to separate.
+    phases = {"true_wrong_state": true_wrong_time,
+              "observation_generation": observation_time,
+              "forecast_step": time_forecast_step,
+              "init_file_io": init_file_time,
+              "forecast_file_io": time_forecast_file_writing,
+              "analysis_file_io": analysis_file_time,
+              "matlab_server_and_mesh_setup": matlab_server_and_mesh_setup,
+              "ensemble_member_initialization": ensemble_member_initialization,
+              "matlab_server_shutdown": matlab_server_shutdown,
+              "analysis_step": None if km else 0.0}
+    phases.update(letkf_phase_times)
     emit_performance_report(
         world,
         elapsed_s=global_elapsed_time,
-        phases={"true_wrong_state": true_wrong_time, "observation_generation": observation_time, "forecast_step": time_forecast_step, "init_file_io": init_file_time, "forecast_file_io": time_forecast_file_writing, "analysis_file_io": analysis_file_time, "analysis_step": None if km else 0.0},
+        phases=phases,
         counts={"forecast_step": nt, "analysis_step": km},
         output_dir=_modelrun_datasets,
     )
