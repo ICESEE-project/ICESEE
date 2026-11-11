@@ -24,6 +24,8 @@ function run_model(data_fname, ens_id, rank, nprocs, k, dt, tinitial, tfinal)
     abs_vel_weight = double(icesee_kwargs.abs_vel_weight);
     rel_vel_weight = double(icesee_kwargs.rel_vel_weight);
     tikhonov_regularization_weight = double(icesee_kwargs.tikhonov_regularization_weight);
+    prepare_native_only = isfield(icesee_kwargs, 'prepare_native_only') && ...
+                          logical(icesee_kwargs.prepare_native_only);
 
 
     % Get the current working directory
@@ -652,6 +654,15 @@ function run_model(data_fname, ens_id, rank, nprocs, k, dt, tinitial, tfinal)
             accepted_vx = md.initialization.vx;
             accepted_vy = md.initialization.vy;
 
+            % F1 uses the bridge's exact forecast assembly and ISSM's batch
+            % marshalling path, without launching the compiled solver here.
+            if prepare_native_only
+                md = solve(md, 'Transient', 'runtimename', false, 'batch', 'yes');
+                fprintf('[ICESEE] Prepared native member %d at t=%.6g yr\n', ...
+                        ens_id, tinitial);
+                return;
+            end
+
             % % Solve transient
             md = solve(md, 'Transient','runtimename',false); %TODO: instead of solving just take th initial solution
 
@@ -833,6 +844,13 @@ function run_model(data_fname, ens_id, rank, nprocs, k, dt, tinitial, tfinal)
             accepted_surface = md.geometry.surface;
             accepted_vx = md.initialization.vx;
             accepted_vy = md.initialization.vy;
+
+            if prepare_native_only
+                md = solve(md, 'Transient', 'runtimename', false, 'batch', 'yes');
+                fprintf('[ICESEE] Prepared native member %d at t=%.6g yr\n', ...
+                        ens_id, tinitial);
+                return;
+            end
 
             % Solve transient
             md = solve(md, 'Transient','runtimename',false);
