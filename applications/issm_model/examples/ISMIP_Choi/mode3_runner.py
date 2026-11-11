@@ -426,6 +426,30 @@ def run_issm_execution_mode_3(**icesee_kwargs):
     )
     icesee_kwargs['nd'] = nd
 
+    if is_letkf:
+        from ICESEE.applications.issm_model.issm_utils._coordinates import (
+            get_issm_node_coordinates,
+        )
+
+        def resolve_coordinates():
+            coordinates = icesee_kwargs.get("letkf_node_coordinates")
+            if coordinates is None:
+                coordinates = get_issm_node_coordinates(icesee_kwargs)
+            coordinates = np.asarray(coordinates, dtype=np.float64)
+            nodes = nd // int(icesee_kwargs["total_state_param_vars"])
+            if coordinates.shape != (nodes, 2) or not np.isfinite(coordinates).all():
+                raise ValueError(
+                    "ISSM LETKF coordinates must be finite physical (x,y) "
+                    f"meters in native vertex order with shape ({nodes}, 2)"
+                )
+            return coordinates
+
+        # initialize_model writes mesh_idxy_0.h5 from md.mesh.x/y. Its
+        # setup_ensemble_data barrier has completed before any rank loads it.
+        icesee_kwargs["letkf_node_coordinates"] = collective_check(
+            SimpleNamespace(world=world), resolve_coordinates
+        )
+
     Nens = int(icesee_kwargs["Nens"])
     nt = int(icesee_kwargs["nt"])
 
@@ -514,7 +538,11 @@ def run_issm_execution_mode_3(**icesee_kwargs):
             y_full = np.asarray(hu_obs[:, km], dtype=np.float64).copy()
             if not is_letkf:
                 y_full[np.isnan(y_full)] = 0.0
-            d = y_full[obs_indices]
+            active_ids = (
+                obs_indices[np.isfinite(y_full[obs_indices])]
+                if is_letkf else obs_indices
+            )
+            d = y_full[active_ids]
             member_errors = None
             if error_mode == "stochastic_r" and not is_letkf:
                 sigma = active_observation_std(icesee_kwargs, km, obs_indices)
@@ -527,7 +555,7 @@ def run_issm_execution_mode_3(**icesee_kwargs):
                 }
             batches.append(
                 NativeObservationBatch(
-                    observation_ids=obs_indices,
+                    observation_ids=active_ids,
                     values=d,
                     member_errors=member_errors,
                 )
@@ -562,8 +590,8 @@ def run_issm_execution_mode_3(**icesee_kwargs):
             requests = []
             if do_analysis:
                 requests = [nodal_request(
-                    pool.layout, icesee_kwargs["letkf_node_coordinates"], obs_indices, d,
-                    active_observation_std(icesee_kwargs, km, obs_indices),
+                    pool.layout, icesee_kwargs["letkf_node_coordinates"], active_ids, d,
+                    active_observation_std(icesee_kwargs, km, active_ids),
                     global_nodes=nd // int(icesee_kwargs["total_state_param_vars"]),
                     owned_node_start=0, radius=icesee_kwargs["localization_radius"])]
             extra_analysis["letkf_requests"] = requests

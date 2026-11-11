@@ -15,12 +15,17 @@ def get_issm_node_coordinates(icesee_kwargs):
     with h5py.File(mesh_path, "r") as mesh_file:
         x_coord = np.asarray(mesh_file["fric_x"][:], dtype=float).ravel()
         y_coord = np.asarray(mesh_file["fric_y"][:], dtype=float).ravel()
+        native_ids = np.asarray(mesh_file["fric_idx"][:], dtype=np.int64).ravel()
 
     if x_coord.size != y_coord.size:
         raise ValueError(
             f"ISSM coordinate sizes disagree in {mesh_path}: "
             f"x={x_coord.size}, y={y_coord.size}"
         )
+    if not np.array_equal(native_ids, np.arange(1, x_coord.size + 1)):
+        raise ValueError(f"ISSM coordinate rows are not in native vertex order: {mesh_path}")
+    if not np.isfinite(x_coord).all() or not np.isfinite(y_coord).all():
+        raise ValueError(f"ISSM coordinates must be finite: {mesh_path}")
     return np.column_stack((x_coord, y_coord))
 
 

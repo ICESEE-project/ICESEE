@@ -18,8 +18,16 @@ def validate_filter_selection(kwargs):
     import numpy as np
     if not isinstance(radius, (int,float)) or not np.isfinite(radius) or radius <= 0:
         raise ValueError('LETKF requires a positive physical localization_radius')
-    if str(kwargs.get('model_name','')).lower() == 'issm' and kwargs.get('letkf_node_coordinates') is None:
-        raise NotImplementedError('ISSM LETKF requires letkf_node_coordinates in physical native nodal order')
+    if str(kwargs.get('model_name','')).lower() == 'issm':
+        coordinates = kwargs.get('letkf_node_coordinates')
+        source = kwargs.get('letkf_node_coordinates_source')
+        if coordinates is None and source != 'mesh_idxy_0':
+            raise NotImplementedError(
+                'ISSM LETKF requires physical native nodal coordinates: supply '
+                'letkf_node_coordinates or select letkf_node_coordinates_source=mesh_idxy_0'
+            )
+        if coordinates is not None and source is not None:
+            raise ValueError('Choose one ISSM LETKF coordinate source')
     if kwargs.get('issm_forecast_backend', 'matlab') != 'matlab':
         raise NotImplementedError('Native ISSM backend is not qualified in this checkout; no MATLAB fallback')
     if 'enkf_observation_error_mode' in kwargs and str(kwargs['enkf_observation_error_mode']).lower() not in ('legacy_prior_anomalies',):
