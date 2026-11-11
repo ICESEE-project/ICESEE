@@ -717,6 +717,7 @@ def run_issm_execution_mode_3(**icesee_kwargs):
                     global_nodes=nd // int(icesee_kwargs["total_state_param_vars"]),
                     owned_node_start=0, radius=icesee_kwargs["localization_radius"])]
             extra_analysis["letkf_requests"] = requests
+            extra_analysis["analysis_row_controls"] = _apply_issm_letkf_controls
         result = run_native_global_analysis_cycle(
             pool,
             adapter,
@@ -727,7 +728,6 @@ def run_issm_execution_mode_3(**icesee_kwargs):
             icesee_kwargs=icesee_kwargs,
             error_mode=error_mode,
             apply_inversion=apply_inversion,
-            analysis_row_controls=_apply_issm_letkf_controls if is_letkf else None,
             **extra_analysis,
         )
         time_forecast_step += MPI.Wtime() - _t
