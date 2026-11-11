@@ -1,0 +1,36 @@
+{
+  "scope": "F0 inventory only; no PDE/phase/memory/I/O benchmark performed",
+  "python": "3.12.14",
+  "host": "56a2c8b3b811",
+  "issm_dir": null,
+  "executable_pins": {
+    "mpiexec": {
+      "path": "/usr/bin/mpirun.openmpi",
+      "sha256": "96ab74bcbe60c8b6a750cd3b726ce6b2360991bcbc2a16635525a1979fc252ff"
+    }
+  },
+  "missing": [
+    "matlab",
+    "issm.exe",
+    "darshan-parser"
+  ],
+  "mpi": {
+    "returncode": 0,
+    "stdout": "mpiexec (Open MPI) 5.0.7\n\nReport bugs to https://www.open-mpi.org/community/help/",
+    "stderr": ""
+  },
+  "filesystem": {
+    "returncode": 0,
+    "stdout": "{\n   \"filesystems\": [\n      {\n         \"target\": \"/workspace\",\n         \"source\": \"overlay[/workspace]\",\n         \"fstype\": \"overlay\",\n         \"options\": \"rw,nosuid,nodev,relatime,lowerdir=/run/kata-containers/erofs-multi-layer/13a5a33497084f33a36b731d673037d7/lower-0,upperdir=/run/kata-containers/erofs-multi-layer/13a5a33497084f33a36b731d673037d7/upper/upper,workdir=/run/kata-containers/erofs-multi-layer/13a5a33497084f33a36b731d673037d7/upper/work,fsync=volatile\"\n      }\n   ]\n}",
+    "stderr": ""
+  },
+  "filesystem_tuning_applied": false,
+  "unmeasured": [
+    "installed ISSM source/build/MPI ABI",
+    "MATLAB release/license",
+    "solver phase times",
+    "simultaneous process-tree PSS/node cgroup peak",
+    "filesystem metadata operations and byte traffic",
+    "same realized prior and dt=0.2 performance baseline"
+  ]
+}

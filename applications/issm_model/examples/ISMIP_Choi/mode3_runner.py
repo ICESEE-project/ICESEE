@@ -381,6 +381,12 @@ def run_issm_execution_mode_3(**icesee_kwargs):
 
     world = MPI.COMM_WORLD
     world_rank = int(world.Get_rank())
+    from ICESEE.src.utils.filter_policy import validate_filter_selection
+    from ICESEE.src.parallelization.letkf_runtime import collective_check
+    from ICESEE.src.parallelization.letkf_bindings import nodal_request
+    from types import SimpleNamespace
+    collective_check(SimpleNamespace(world=world), lambda: validate_filter_selection(icesee_kwargs))
+    is_letkf = icesee_kwargs.get("filter_type") == "LETKF"
 
     global_start_time = MPI.Wtime()
     time_forecast_step = 0.0
@@ -477,6 +483,9 @@ def run_issm_execution_mode_3(**icesee_kwargs):
     km = 0
 
     run_id = str(icesee_kwargs.get("run_id", _DEFAULT_RUN_ID))
+    if is_letkf:
+        from ICESEE.src.parallelization.letkf_runtime import letkf_identity
+        run_id += ":LETKF:" + letkf_identity(icesee_kwargs)
     history_root = os.path.join(_modelrun_datasets, "_mode3_state_history")
     initial_root = os.path.join(history_root, "initial_condition")
     steps_root = os.path.join(history_root, "steps")
@@ -503,10 +512,11 @@ def run_issm_execution_mode_3(**icesee_kwargs):
         apply_inversion = False
         if do_analysis:
             y_full = np.asarray(hu_obs[:, km], dtype=np.float64).copy()
-            y_full[np.isnan(y_full)] = 0.0
+            if not is_letkf:
+                y_full[np.isnan(y_full)] = 0.0
             d = y_full[obs_indices]
             member_errors = None
-            if error_mode == "stochastic_r":
+            if error_mode == "stochastic_r" and not is_letkf:
                 sigma = active_observation_std(icesee_kwargs, km, obs_indices)
                 obs_seed = base_seed + 1000003 * (km + 1)
                 rng = np.random.default_rng(obs_seed)
@@ -546,6 +556,17 @@ def run_issm_execution_mode_3(**icesee_kwargs):
                 )
 
         _t = MPI.Wtime()
+
+        extra_analysis = {}
+        if is_letkf:
+            requests = []
+            if do_analysis:
+                requests = [nodal_request(
+                    pool.layout, icesee_kwargs["letkf_node_coordinates"], obs_indices, d,
+                    active_observation_std(icesee_kwargs, km, obs_indices),
+                    global_nodes=nd // int(icesee_kwargs["total_state_param_vars"]),
+                    owned_node_start=0, radius=icesee_kwargs["localization_radius"])]
+            extra_analysis["letkf_requests"] = requests
         result = run_native_global_analysis_cycle(
             pool,
             adapter,
@@ -556,6 +577,7 @@ def run_issm_execution_mode_3(**icesee_kwargs):
             icesee_kwargs=icesee_kwargs,
             error_mode=error_mode,
             apply_inversion=apply_inversion,
+            **extra_analysis,
         )
         time_forecast_step += MPI.Wtime() - _t
         if do_analysis:

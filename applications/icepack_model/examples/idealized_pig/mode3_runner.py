@@ -217,6 +217,12 @@ def run_icepack_execution_mode_3(**icesee_kwargs):
 
     world = MPI.COMM_WORLD
     world_rank = int(world.Get_rank())
+    from ICESEE.src.parallelization.letkf_runtime import collective_check, validate_letkf_config, letkf_identity
+    from ICESEE.src.parallelization.letkf_bindings import nodal_request
+    from types import SimpleNamespace
+    is_letkf = str(icesee_kwargs.get("filter_type", "EnKF")).upper() == "LETKF"
+    if is_letkf:
+        collective_check(SimpleNamespace(world=world), lambda: validate_letkf_config(icesee_kwargs))
 
     global_start_time = MPI.Wtime()
     time_forecast_step = 0.0
@@ -348,6 +354,8 @@ def run_icepack_execution_mode_3(**icesee_kwargs):
     )
 
     run_id = str(icesee_kwargs.get("run_id", _DEFAULT_RUN_ID)) + ":time-grid-v2:native-controls-v1:" + canonical_noise_identity(icesee_kwargs)
+    if is_letkf:
+        run_id += ":LETKF:" + letkf_identity(icesee_kwargs)
     checkpoints = Mode3CheckpointManager(
         os.path.join(_modelrun_datasets, HISTORY_DIRNAME),
         run_id=run_id,
@@ -527,10 +535,11 @@ def run_icepack_execution_mode_3(**icesee_kwargs):
             # owned observations (`obs_positions`/`obs_local_indices`,
             # routed once above).
             y_full = np.asarray(hu_obs[:, km], dtype=np.float64).copy()
-            y_full[np.isnan(y_full)] = 0.0
+            if not is_letkf:
+                y_full[np.isnan(y_full)] = 0.0
             d = y_full[obs_indices][obs_positions]
             member_errors = None
-            if error_mode == "stochastic_r":
+            if error_mode == "stochastic_r" and not is_letkf:
                 sigma = active_observation_std(icesee_kwargs, km, obs_indices)
                 obs_seed = base_seed + 1000003 * (km + 1)
                 rng = np.random.default_rng(obs_seed)
@@ -555,6 +564,16 @@ def run_icepack_execution_mode_3(**icesee_kwargs):
             if icesee_kwargs.get("use_store_streaming_analysis")
             else run_native_global_analysis_cycle
         )
+        extra_analysis = {}
+        if is_letkf:
+            requests = []
+            if do_analysis:
+                sigma = active_observation_std(icesee_kwargs, km, obs_indices)[obs_positions]
+                requests = [nodal_request(
+                    pool.layout, owned_coords, obs_local_indices, d, sigma,
+                    global_nodes=global_nodes, owned_node_start=owned_start,
+                    radius=icesee_kwargs["localization_radius"])]
+            extra_analysis["letkf_requests"] = requests
         result = cycle_fn(
             pool,
             adapter,
@@ -565,6 +584,7 @@ def run_icepack_execution_mode_3(**icesee_kwargs):
             icesee_kwargs=icesee_kwargs,
             error_mode=error_mode,
             analysis_row_controls=apply_analysis_controls_local,
+            **extra_analysis,
         )
         _step_wall = MPI.Wtime() - _t
         time_forecast_step += _step_wall

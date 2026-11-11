@@ -537,6 +537,16 @@ if not flag_jupyter:
         'execution_mode': int(args.execution_mode) if args.execution_mode is not None else int(_enkf_section.get('execution_mode', 1)),
     })
 
+    # Validate raw filter requests including generic CLI overrides BEFORE cleanup.
+    from ICESEE.src.utils.filter_policy import validate_filter_selection
+    _filter_preflight = dict(icesee_kwargs)
+    for _key, _value in _parse_generic_cli_overrides(_cli_extra_argv).items():
+        _filter_preflight[_key] = yaml.safe_load(_value) if isinstance(_value, str) else _value
+    if str(_filter_preflight.get('filter_type', 'EnKF')).upper() == 'LETKF':
+        if 'enkf_observation_error_mode' in _enkf_section or 'enkf_observation_error_mode' in _parse_generic_cli_overrides(_cli_extra_argv):
+            raise ValueError('Remove explicit enkf_observation_error_mode for LETKF; supply physical diagonal variances')
+    validate_filter_selection(_filter_preflight)
+
     # Start a new run from a clean data_path (a resume keeps it, below):
     # stale files left behind by a previous run (e.g. a different ensemble
     # size, an old dense/compact observation layout) must never leak into a

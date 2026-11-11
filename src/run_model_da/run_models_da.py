@@ -67,6 +67,8 @@ def icesee_model_data_assimilation(**icesee_kwargs):
     # silently ignored for the whole run.
     verify_cli_overrides_respected(icesee_kwargs)
     icesee_kwargs = normalize_icesee_kwargs(icesee_kwargs)
+    from ICESEE.src.utils.filter_policy import validate_filter_selection
+    validate_filter_selection(icesee_kwargs)
     mode = _resolve_mode(icesee_kwargs)
     mode_number = icesee_kwargs["execution_mode"]
 

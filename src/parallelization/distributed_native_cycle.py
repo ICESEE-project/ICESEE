@@ -263,6 +263,7 @@ def run_native_global_analysis_cycle(
     checkpoint_request: NativeCheckpointRequest | None = None,
     apply_inversion: bool = False,
     analysis_row_controls=None,
+    letkf_requests=None,
 ) -> NativeCycleResult:
     """Advance, analyze, finalize, and optionally checkpoint native members.
 
@@ -272,6 +273,15 @@ def run_native_global_analysis_cycle(
     spatially reduces observation products, avoiding duplicate observations;
     the resulting small transform is broadcast across ensemble slots.
     """
+
+    if str(icesee_kwargs.get("filter_type", "EnKF")).upper() == "LETKF":
+        from .letkf_cycle import run_native_letkf_analysis_cycle
+        if letkf_requests is None:
+            raise ValueError("LETKF requires explicit physical observation/target metadata; no EnKF fallback")
+        return run_native_letkf_analysis_cycle(
+            pool, adapter, timestep, letkf_requests, topology=topology,
+            icesee_kwargs=icesee_kwargs, checkpoint_request=checkpoint_request,
+            apply_inversion=apply_inversion, analysis_row_controls=analysis_row_controls)
 
     timestep = int(timestep)
     if timestep < 0:
