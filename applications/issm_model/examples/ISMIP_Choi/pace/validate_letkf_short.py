@@ -151,13 +151,13 @@ def validate(run_dir: Path) -> dict:
     with h5py.File(output / "synthetic_obs.h5", "r") as f:
         observed = f["hu_obs"]
         sigma = f["R"]
-        require(observed.shape[1] == 2 and sigma.shape == observed.shape,
+        require(observed.shape[1] == 2 and sigma.shape == observed.shape[::-1],
                 "observation time/variance layout differs from the two-cycle preset")
         for cycle in range(2):
             count = 0
             for start in range(0, observed.shape[0], 4096):
                 values = observed[start:start+4096, cycle]
-                errors = sigma[start:start+4096, cycle]
+                errors = sigma[cycle, start:start+4096]
                 valid = np.isfinite(values)
                 require(bool((np.isfinite(errors[valid]) & (errors[valid] > 0)).all()),
                         "accepted ISSM observations lack positive physical standard deviations")
