@@ -48,16 +48,23 @@ for filename, record in manifest['native_files'].items():
     digest = hashlib.sha256((target / filename).read_bytes()).hexdigest()
     if digest != record['sha256']:
         raise SystemExit(f'native worker input hash mismatch: {filename}')
+times = manifest['physical_time_years']
+commands = [
+    f"ADVANCE {times['start'] + n * times['step']:.17g}"
+    for n in range(1, times.get('horizon_steps', 1))
+]
+commands += ['ADVANCE_FINAL', 'STOP']
+(target.parent / 'commands.txt').write_text('\n'.join(commands) + '\n')
 PY
 
 # The controller is absent during this interval. The worker receives only
 # versioned commands over stdin; all model state stays in one compiled process.
 export PATH=/usr/bin:/bin
 [[ -z "$(command -v matlab || true)" ]] || exit 2
-printf 'ADVANCE_FINAL\nSTOP\n' | "$srun_bin" --mpi=pmix --exact --ntasks=1 \
+"$srun_bin" --mpi=pmix --exact --ntasks=1 \
   --cpus-per-task=1 --cpu-bind=cores \
   "$outdir/issm_worker" TransientSolution "$outdir/solver" "$name" \
-  > "$outdir/worker.stdout.log" 2> "$outdir/worker.stderr.log"
+  < "$outdir/commands.txt" > "$outdir/worker.stdout.log" 2> "$outdir/worker.stderr.log"
 grep -q 'ICESEE_ISSM_WORKER 1 READY' "$outdir/worker.stdout.log"
 grep -q 'ICESEE_ISSM_WORKER 1 ADVANCED' "$outdir/worker.stdout.log"
 cmp -- "$outdir/solver/$name.outbin" "$reference"

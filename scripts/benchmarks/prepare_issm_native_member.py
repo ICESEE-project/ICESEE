@@ -37,7 +37,7 @@ def matlab_string(value: object) -> str:
 
 
 def prepare(source_run: Path, destination: Path, *, member: int, step: int,
-            start_time: float, dt: float) -> dict:
+            start_time: float, dt: float, horizon_steps: int = 1) -> dict:
     source_run = source_run.resolve(strict=True)
     if (source_run / "exit-status").read_text().strip() != "0":
         raise ValueError("source bridge run must have completed successfully")
@@ -45,8 +45,9 @@ def prepare(source_run: Path, destination: Path, *, member: int, step: int,
         raise FileExistsError(f"preparation must use a fresh directory: {destination}")
     if not os.environ.get("SLURM_JOB_ID"):
         raise RuntimeError("native ISSM preparation requires a Slurm allocation")
-    if member < 0 or step < 1 or dt <= 0 or start_time < 0:
+    if member < 0 or step < 1 or dt <= 0 or start_time < 0 or horizon_steps < 1:
         raise ValueError("member, step and physical time must be valid")
+    end_time = start_time + dt * horizon_steps
     source_example = source_run / "issm_example"
     source_case = (source_run / "work/applications/issm_model/examples/ISMIP_Choi")
     member_model = source_example / f"Models/ens_id_{member}/enkf_state.mat"
@@ -82,7 +83,7 @@ def prepare(source_run: Path, destination: Path, *, member: int, step: int,
         "cfg.prepare_native_only = true;\n"
         f"save('icesee_kwargs_{member}.mat', '-struct', 'cfg', '-v7.3');\n"
         f"run_model('enkf_state.mat', {member}, 0, 1, {step}, "
-        f"{dt:.17g}, {start_time:.17g}, {start_time + dt:.17g});\n"
+        f"{dt:.17g}, {start_time:.17g}, {end_time:.17g});\n"
     )
     with (destination / "matlab.stdout.log").open("wb") as stdout, \
          (destination / "matlab.stderr.log").open("wb") as stderr:
@@ -132,8 +133,8 @@ def prepare(source_run: Path, destination: Path, *, member: int, step: int,
         "issm_solver": {"sha256": digest(solver), "path_at_preparation": str(solver)},
         "member_id": member,
         "forecast_step": step,
-        "physical_time_years": {"start": start_time, "end": start_time + dt,
-                                "step": dt},
+        "physical_time_years": {"start": start_time, "end": end_time,
+                                "step": dt, "horizon_steps": horizon_steps},
         "layout": {"nodes": nodes, "field_order": list(FIELDS),
                    "units": dict(zip(FIELDS, UNITS))},
         "mesh_sha256": digest(mesh),
@@ -159,10 +160,12 @@ def main() -> None:
     parser.add_argument("--step", type=int, required=True)
     parser.add_argument("--start-time", type=float, required=True)
     parser.add_argument("--dt", type=float, required=True)
+    parser.add_argument("--horizon-steps", type=int, default=1)
     args = parser.parse_args()
     print(json.dumps(prepare(args.source_run, args.destination,
                              member=args.member, step=args.step,
-                             start_time=args.start_time, dt=args.dt),
+                             start_time=args.start_time, dt=args.dt,
+                             horizon_steps=args.horizon_steps),
                      indent=2, sort_keys=True))
 
 
