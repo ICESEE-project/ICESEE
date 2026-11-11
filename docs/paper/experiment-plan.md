@@ -2,6 +2,8 @@
 
 This plan fixes comparison rules before the F3 campaign. The evidence ledger is [`letkf-r3-research-record.md`](letkf-r3-research-record.md). Current short-run results establish correctness and feasibility; they are not entries in a controlled speedup or scientific-score figure.
 
+The [LETKF strong-scaling protocol](letkf-strong-scaling.md) adds separate fixed-input analysis tests for Icepack and ISSM. Their analysis-only efficiency must be reported separately from end-to-end backend efficiency and numerical/scientific accuracy.
+
 ## Comparisons
 
 | Question | Hold fixed | Change | Primary result |

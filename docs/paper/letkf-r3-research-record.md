@@ -2,6 +2,8 @@
 
 Updated 11 November 2026. This is the living methods and evidence record for a future paper. A result enters the paper only after its inputs, source revision, environment, run command, raw output, and validator are retained. The [experiment plan](experiment-plan.md) fixes the F3 comparison rules. The implementation status remains in [`../letkf-r3-implementation-tracker.md`](../letkf-r3-implementation-tracker.md); the full target design is the revision 3 blueprint.
 
+The additional [LETKF strong-scaling protocol](letkf-strong-scaling.md) fixes Icepack and ISSM analysis-only rank sweeps on real retained states. Its parallel-efficiency figure will be distinct from the numerical and scientific accuracy evidence.
+
 ## Research questions and claim boundaries
 
 1. Can one deterministic, model-independent localized ensemble transform run with distributed owned rows while reproducing independently checked Kalman and MPI results?
@@ -24,6 +26,8 @@ The independent linear Kalman mean/covariance and localization checks are in `sr
 The short PIG case uses four MPI ranks on one `cpu-small` node, two spatial ranks per model group, four members, three 0.05-year steps, and analyses at 0.05 and 0.10 years. Its mesh has 54,123 nodes per field and member. The real LETKF job `15480628` completed in 15 min 12 s; the deep checkpoint reader found finite values, positive thickness, and nonzero final spread. Fresh-process job `15481452` resumed from the committed step-1 checkpoint and reproduced all 1,082,460 final member-field values exactly. These runs used a synthetic observation setup; a broader observation and withheld-data evaluation is pending.
 
 A separate real PIG **stochastic EnKF** storage case uses the same short geometric/time-grid shape with file-backed member storage. Job `15488737` completed in 4 min 7 s, with two analyses and a final deep validation. Four ranks recorded 66–68 bounded ensemble-row reads and writes each, and the temporary HDF5 working files were removed after the durable checkpoint committed. The maximum per-rank peak RSS was 1.163 GB and the sum of independent rank peaks was 3.440 GB; this sum is not a simultaneous node peak. Job `15489038` resumed the file-backed run in a fresh process from step 1 and matched all 1,082,460 final values exactly. The LETKF and EnKF runs select different filters and are **not** a runtime comparison.
+
+The first real PIG **file-backed LETKF** run, `15490092` (source `270de11`), completed three forecast steps and two analyses on four ranks. Its deep reader found 54,123 finite nodes for every one of five fields/member, final thickness at least 30 m, nonzero spread, both expected observation times and committed rolling checkpoints. Every rank made two immutable forecast-file clones; no temporary store file remained after exit. The application reported 989.57 s elapsed, maximum individual rank peak RSS 1,169,219,584 bytes, and 247.89 MB logical member-store reads plus 95.27 MB logical writes summed over ranks. The store recorded 223,548–228,006 bulk reads and 223,480–227,940 bulk writes **per rank**, revealing scattered target order as an I/O cost. A subsequent source change orders co-located targets by their first owned-row occurrence and solves each transform only on its target owner; that change still needs a real-model rerun before any performance inference. Fresh-process restart and exact state comparison with the earlier snapshot LETKF run are pending. The two single runs cannot establish a storage-policy speedup.
 
 ### Real ISSM compatibility bridge
 
@@ -67,6 +71,7 @@ Native checkpoint probe `15488535` wrote a 9,486,445-byte full-model snapshot, d
 | --- | --- | --- |
 | Real PIG LETKF | `15480628`; restart `15481452` | `applications/icepack_model/examples/idealized_pig/pace_runs/letkf-short-15480628/validation.json`; `pace_runs/letkf-resume-15481452/validation.json` |
 | Real PIG file-backed EnKF | `15488737`; restart `15489038` | `applications/icepack_model/examples/idealized_pig/pace_runs/store-short-15488737/validation.json`; `pace_runs/store-resume-15489038/validation.json` |
+| Real PIG file-backed LETKF | `15490092` | `applications/icepack_model/examples/idealized_pig/pace_runs/letkf-store-short-15490092/validation.json`, `data/performance.json`, and `stdout.log` |
 | Real ISSM bridge | `15483934`; measured `15486475` | `applications/issm_model/examples/ISMIP_Choi/pace_runs/letkf-short-15483934`; `pace_runs/letkf-short-15486475/f0-measurement.json` |
 | Instrumented F0 with same-input state parity | `15489291` versus `15486475` | `applications/issm_model/examples/ISMIP_Choi/pace_runs/letkf-short-15489291/validation.json`, `f0-parity.json`, `work/applications/issm_model/examples/ISMIP_Choi/output/performance.json`, and `f0-measurement.json` |
 | F1 same-input direct parity | `15485259`, `15485705`, `15485748` | `applications/issm_model/examples/ISMIP_Choi/pace_runs/bridge-reference-15485748/parity-report.json` |
