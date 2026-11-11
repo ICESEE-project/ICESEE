@@ -2,9 +2,9 @@
  *
  * One FemModel and one MPI/PETSc environment remain live between versioned
  * commands. This worker accepts advance, owned-field export, byte-identical
- * import and shutdown. It refuses features whose transient-core side effects
- * are not reproduced here. Analyzed increments and native checkpointing
- * remain F2 gates.
+ * import, bounded friction-only analysis updates and shutdown. It refuses
+ * features whose transient-core side effects are not reproduced here. General
+ * analyzed state injection and native checkpointing remain F2 gates.
  */
 
 #include <issm.h>
@@ -58,8 +58,9 @@ struct ImportedSlab {
     std::vector<IssmDouble> values;
 };
 
-static void import_identical_fields(FemModel* model, const std::string& prefix,
-                                    int rank, int nranks, IssmDouble yts) {
+static void import_fields(FemModel* model, const std::string& prefix,
+                          int rank, int nranks, IssmDouble yts,
+                          bool friction_only) {
     char suffix[32] = {};
     std::snprintf(suffix, sizeof(suffix), ".rank%06d.icesee", rank);
     std::ifstream stream(prefix + suffix, std::ios::binary);
@@ -117,25 +118,38 @@ static void import_identical_fields(FemModel* model, const std::string& prefix,
         IssmDouble* current_values = NULL;
         int* current_indices = NULL;
         current->GetLocalVector(&current_values, &current_indices);
-        bool identical = true;
+        bool valid = true;
         for (std::uint32_t i = 0; i < local_size; ++i) {
-            if (slab.indices[i] != current_indices[i] ||
-                std::memcmp(&slab.values[i], &current_values[i], sizeof(IssmDouble)) != 0) {
-                identical = false;
+            if (slab.indices[i] != current_indices[i] || !std::isfinite(slab.values[i])) {
+                valid = false;
+                break;
+            }
+            if (friction_only && field.input_enum == FrictionCoefficientEnum) {
+                if (slab.values[i] <= 0.0 ||
+                    std::abs(slab.values[i] - current_values[i]) > 25.0) {
+                    valid = false;
+                    break;
+                }
+            } else if (std::memcmp(&slab.values[i], &current_values[i],
+                                   sizeof(IssmDouble)) != 0) {
+                valid = false;
                 break;
             }
         }
         xDelete<int>(current_indices);
         xDelete<IssmDouble>(current_values);
         delete current;
-        if (!identical) {
+        if (!valid) {
             throw std::runtime_error(
-                "worker-v1 import accepts identical fields only; analyzed increments need geometry controls");
+                friction_only
+                ? "worker-v1 friction import changed layout, another field, or exceeded the bounded increment"
+                : "worker-v1 identical import changed a live field");
         }
         slabs.push_back(std::move(slab));
     }
     if (stream.peek() != EOF) throw std::runtime_error("trailing owned-field import bytes");
     for (std::size_t i = 0; i < slabs.size(); ++i) {
+        if (friction_only && kFields[i].input_enum != FrictionCoefficientEnum) continue;
         ImportedSlab& slab = slabs[i];
         Vector<IssmDouble> updated(slab.global_size);
         if (!slab.indices.empty()) {
@@ -245,12 +259,17 @@ static void advance(FemModel* model, IssmDouble target, IssmDouble finaltime,
     if (output_frequency <= 0 || dt <= 0) {
         throw std::runtime_error("worker-v1 requires positive step and output frequency");
     }
+    const IssmDouble steps = (target - time) / dt;
+    if (std::abs(steps - std::round(steps)) > 1e-9) {
+        throw std::runtime_error("worker-v1 advance target must be on the prepared fixed-step grid");
+    }
+    const IssmDouble prepared_dt = dt;
     while (time < target - yts * DBL_EPSILON) {
-        model->parameters->FindParam(&dt, TimesteppingTimeStepEnum);
-        if (time + dt > target) dt = target - time;
-        model->parameters->SetParam(dt, TimesteppingTimeStepEnum);
+        IssmDouble step_dt = prepared_dt;
+        if (time + step_dt > target) step_dt = target - time;
+        model->parameters->SetParam(step_dt, TimesteppingTimeStepEnum);
         ++step;
-        time += dt;
+        time += step_dt;
         model->parameters->SetParam(time, TimeEnum);
         model->parameters->SetParam(step, StepEnum);
         const bool save_results =
@@ -260,6 +279,7 @@ static void advance(FemModel* model, IssmDouble target, IssmDouble finaltime,
         transient_step(model);
         if (save_results) OutputResultsx(model);
     }
+    model->parameters->SetParam(prepared_dt, TimesteppingTimeStepEnum);
 }
 
 int main(int argc, char** argv) {
@@ -290,9 +310,17 @@ int main(int argc, char** argv) {
             continue;
         }
         if (line.compare(0, 17, "IMPORT_IDENTICAL ") == 0) {
-            import_identical_fields(model, line.substr(17), rank, nranks, yts);
+            if (nranks != 1) throw std::runtime_error("worker-v1 import currently requires one ISSM rank");
+            import_fields(model, line.substr(17), rank, nranks, yts, false);
             if (rank == 0) std::cout << "ICESEE_ISSM_WORKER 1 IMPORTED_IDENTICAL "
                                      << line.substr(17) << std::endl;
+            continue;
+        }
+        if (line.compare(0, 16, "IMPORT_FRICTION ") == 0) {
+            if (nranks != 1) throw std::runtime_error("worker-v1 import currently requires one ISSM rank");
+            import_fields(model, line.substr(16), rank, nranks, yts, true);
+            if (rank == 0) std::cout << "ICESEE_ISSM_WORKER 1 IMPORTED_FRICTION "
+                                     << line.substr(16) << std::endl;
             continue;
         }
         if (line == "ADVANCE_FINAL") {
