@@ -15,6 +15,7 @@
 #include <cfloat>
 #include <cstdint>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <fstream>
 #include <iomanip>
@@ -222,6 +223,12 @@ static std::string collective_command(int rank) {
     return std::string(line);
 }
 
+static void set_restart_path(FemModel* model, const std::string& path) {
+    std::vector<char> mutable_path(path.begin(), path.end());
+    mutable_path.push_back('\0');
+    model->parameters->AddObject(new StringParam(RestartFileNameEnum, mutable_path.data()));
+}
+
 static void require_supported(FemModel* model) {
     int checkpoint_frequency = 0;
     int amr_frequency = 0;
@@ -291,6 +298,23 @@ int main(int argc, char** argv) {
     MPI_Comm_size(MPI_COMM_WORLD, &nranks);
     FemModel* model = new FemModel(argc, argv, comm);
     model->parameters->AddObject(new IntParam(IsSlcCouplingEnum, 0));
+    const char* restart_path = std::getenv("ICESEE_ISSM_WORKER_RESTART");
+    if (restart_path && restart_path[0]) {
+        if (nranks != 1) throw std::runtime_error("worker-v1 restart currently requires one ISSM rank");
+        std::ifstream checkpoint(restart_path, std::ios::binary | std::ios::ate);
+        if (!checkpoint || checkpoint.tellg() <= 0) {
+            throw std::runtime_error("native checkpoint is missing or empty");
+        }
+        set_restart_path(model, restart_path);
+        model->Restart(1);
+        IssmDouble restored_time = 0.0;
+        IssmDouble restored_yts = 0.0;
+        model->parameters->FindParam(&restored_time, TimeEnum);
+        model->parameters->FindParam(&restored_yts, ConstantsYtsEnum);
+        if (rank == 0) std::cout << "ICESEE_ISSM_WORKER 1 RESTORED "
+                                 << std::setprecision(17) << restored_time / restored_yts
+                                 << std::endl;
+    }
     require_supported(model);
     IssmDouble finaltime = 0.0;
     IssmDouble yts = 0.0;
@@ -321,6 +345,17 @@ int main(int argc, char** argv) {
             import_fields(model, line.substr(16), rank, nranks, yts, true);
             if (rank == 0) std::cout << "ICESEE_ISSM_WORKER 1 IMPORTED_FRICTION "
                                      << line.substr(16) << std::endl;
+            continue;
+        }
+        if (line.compare(0, 11, "CHECKPOINT ") == 0) {
+            if (nranks != 1) throw std::runtime_error("worker-v1 checkpoint currently requires one ISSM rank");
+            const std::string path = line.substr(11);
+            if (path.empty() || path[0] != '/') {
+                throw std::runtime_error("worker-v1 checkpoint requires an absolute path");
+            }
+            set_restart_path(model, path);
+            model->CheckPoint();
+            if (rank == 0) std::cout << "ICESEE_ISSM_WORKER 1 CHECKPOINTED " << path << std::endl;
             continue;
         }
         if (line == "ADVANCE_FINAL") {
