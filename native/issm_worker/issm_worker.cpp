@@ -1,9 +1,9 @@
 /* Persistent ISSM transient-step probe for the pinned PACE build.
  *
  * One FemModel and one MPI/PETSc environment remain live between versioned
- * commands. This first worker accepts advance and shutdown only. It refuses
- * features whose transient-core side effects are not reproduced here. Owned
- * field export/import and native checkpointing are separate F2 gates.
+ * commands. This first worker accepts advance, owned-field export and
+ * shutdown. It refuses features whose transient-core side effects are not
+ * reproduced here. Field import and native checkpointing remain F2 gates.
  */
 
 #include <issm.h>
@@ -12,7 +12,10 @@
 
 #include <cmath>
 #include <cfloat>
+#include <cstdint>
+#include <cstdio>
 #include <cstring>
+#include <fstream>
 #include <iomanip>
 #include <iostream>
 #include <sstream>
@@ -21,6 +24,71 @@
 
 /* The pinned ISSM transient core exports this symbol but not its declaration. */
 void transient_step(FemModel* femmodel);
+
+struct OwnedField {
+    const char* name;
+    int input_enum;
+};
+
+static const OwnedField kFields[] = {
+    {"Thickness", ThicknessEnum}, {"Surface", SurfaceEnum},
+    {"Vx", VxEnum}, {"Vy", VyEnum}, {"bed", BedEnum},
+    {"coefficient", FrictionCoefficientEnum},
+};
+
+template <class T>
+static void write_scalar(std::ofstream& stream, const T& value) {
+    stream.write(reinterpret_cast<const char*>(&value), sizeof(T));
+}
+
+static void export_owned_fields(FemModel* model, const std::string& prefix,
+                                int rank, int nranks, IssmDouble yts) {
+    static_assert(sizeof(int) == sizeof(std::int32_t), "ISSM vertex IDs need 32-bit int");
+    static_assert(sizeof(IssmDouble) == sizeof(double), "worker-v1 needs double state");
+    const std::uint16_t one = 1;
+    if (*reinterpret_cast<const std::uint8_t*>(&one) != 1) {
+        throw std::runtime_error("worker-v1 field transport requires little endian");
+    }
+    char suffix[32] = {};
+    std::snprintf(suffix, sizeof(suffix), ".rank%06d.icesee", rank);
+    std::ofstream stream(prefix + suffix, std::ios::binary | std::ios::trunc);
+    if (!stream) throw std::runtime_error("cannot open owned-field export");
+    stream.write("ICEROW01", 8);
+    write_scalar(stream, std::uint32_t(1));
+    write_scalar(stream, std::uint32_t(rank));
+    write_scalar(stream, std::uint32_t(nranks));
+    write_scalar(stream, std::uint32_t(sizeof(kFields) / sizeof(kFields[0])));
+    IssmDouble time = 0.0;
+    model->parameters->FindParam(&time, TimeEnum);
+    write_scalar(stream, double(time / yts));
+    for (const OwnedField& field : kFields) {
+        Vector<IssmDouble>* vector = NULL;
+        GetVectorFromInputsx(&vector, model, field.input_enum, VertexPIdEnum);
+        int global_size = 0;
+        int local_size = 0;
+        vector->GetSize(&global_size);
+        vector->GetLocalSize(&local_size);
+        IssmDouble* values = NULL;
+        int* indices = NULL;
+        vector->GetLocalVector(&values, &indices);
+        char name[24] = {};
+        std::strncpy(name, field.name, sizeof(name) - 1);
+        stream.write(name, sizeof(name));
+        write_scalar(stream, std::uint32_t(global_size));
+        write_scalar(stream, std::uint32_t(local_size));
+        if (local_size) {
+            stream.write(reinterpret_cast<const char*>(indices),
+                         sizeof(std::int32_t) * local_size);
+            stream.write(reinterpret_cast<const char*>(values),
+                         sizeof(double) * local_size);
+        }
+        xDelete<int>(indices);
+        xDelete<IssmDouble>(values);
+        delete vector;
+    }
+    stream.flush();
+    if (!stream) throw std::runtime_error("owned-field export failed");
+}
 
 static std::string collective_command(int rank) {
     char line[256] = {};
@@ -91,7 +159,9 @@ int main(int argc, char** argv) {
     ExceptionTrapBegin();
     ISSM_MPI_Comm comm = EnvironmentInit(argc, argv);
     int rank = 0;
+    int nranks = 0;
     MPI_Comm_rank(MPI_COMM_WORLD, &rank);
+    MPI_Comm_size(MPI_COMM_WORLD, &nranks);
     FemModel* model = new FemModel(argc, argv, comm);
     model->parameters->AddObject(new IntParam(IsSlcCouplingEnum, 0));
     require_supported(model);
@@ -106,6 +176,12 @@ int main(int argc, char** argv) {
     for (;;) {
         const std::string line = collective_command(rank);
         if (line == "STOP") break;
+        if (line.compare(0, 7, "EXPORT ") == 0) {
+            export_owned_fields(model, line.substr(7), rank, nranks, yts);
+            if (rank == 0) std::cout << "ICESEE_ISSM_WORKER 1 EXPORTED "
+                                     << line.substr(7) << std::endl;
+            continue;
+        }
         if (line == "ADVANCE_FINAL") {
             advance(model, finaltime, finaltime, yts);
         } else if (line.compare(0, 8, "ADVANCE ") == 0) {

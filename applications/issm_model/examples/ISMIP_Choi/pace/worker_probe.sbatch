@@ -50,10 +50,16 @@ for filename, record in manifest['native_files'].items():
         raise SystemExit(f'native worker input hash mismatch: {filename}')
 times = manifest['physical_time_years']
 commands = [
-    f"ADVANCE {times['start'] + n * times['step']:.17g}"
+    command
     for n in range(1, times.get('horizon_steps', 1))
+    for command in (
+        f"ADVANCE {times['start'] + n * times['step']:.17g}",
+        f"EXPORT {target.parent / ('state_' + str(n))}",
+    )
 ]
-commands += ['ADVANCE_FINAL', 'STOP']
+commands += ['ADVANCE_FINAL',
+             f"EXPORT {target.parent / ('state_' + str(times.get('horizon_steps', 1)))}",
+             'STOP']
 (target.parent / 'commands.txt').write_text('\n'.join(commands) + '\n')
 PY
 
@@ -69,4 +75,23 @@ grep -q 'ICESEE_ISSM_WORKER 1 READY' "$outdir/worker.stdout.log"
 grep -q 'ICESEE_ISSM_WORKER 1 ADVANCED' "$outdir/worker.stdout.log"
 cmp -- "$outdir/solver/$name.outbin" "$reference"
 sha256sum "$outdir/solver/$name.outbin" "$reference" > "$outdir/parity-hashes.txt"
-echo "Persistent worker one-step output matched the direct compiled solver: $outdir"
+export ICESEE_WORKER_SOURCE_ROOT="$source_root" ICESEE_WORKER_OUTDIR="$outdir"
+"$python_bin" - <<'PY'
+import json, os, pathlib, sys
+sys.path.insert(0, os.environ['ICESEE_WORKER_SOURCE_ROOT'])
+from native.issm_worker.read_owned_fields import validate
+outdir = pathlib.Path(os.environ['ICESEE_WORKER_OUTDIR'])
+bundle = pathlib.Path(os.environ['ICESEE_WORKER_BUNDLE'])
+times = json.loads((bundle.parent / 'manifest.json').read_text())['physical_time_years']
+reports = []
+for n in range(1, times.get('horizon_steps', 1) + 1):
+    reports.append(validate(
+        outdir / f'state_{n}',
+        expected_time=times['start'] + n * times['step'],
+    ))
+(outdir / 'owned-fields-validation.json').write_text(
+    json.dumps(reports, indent=2, sort_keys=True) + '\n'
+)
+print(f'validated {len(reports)} native owned-field exports')
+PY
+echo "Persistent worker output matched the direct compiled solver: $outdir"
