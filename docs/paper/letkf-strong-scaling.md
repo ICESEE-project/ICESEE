@@ -49,7 +49,7 @@ All 20 analyzed outputs pass `rtol=1e-10, atol=1e-8` against the one-rank refere
 
 ### Exclusive-node ISSM paper series, 11 November 2026
 
-Allocations `15493105`, `15493404`, and `15493405` each reserved one entire 24-core Xeon Gold 6226 node in `cpu-small`, confirmed by `AllocCPUS=24` in the retained `letkf-strong-summary-exclusive-allocation.txt`. Within each allocation, the benchmark activated 1, 2, 4, and 8 bound spatial ranks in varied order. Source revision `1906c91`, replay hash, observations, ensemble, batch sizes and timed scope match the shared-node series. The 12 outputs pass the state-parity gate. `applications/issm_model/examples/ISMIP_Choi/pace_runs/letkf-strong-summary-exclusive.json` is the primary retained data.
+Allocations `15493105`, `15493404`, and `15493405` each reserved one entire 24-core Xeon Gold 6226 node in `cpu-small`, confirmed by `AllocCPUS=24` in the [allocation record](evidence/issm-letkf-strong-scaling-allocation.txt). Within each allocation, the benchmark activated 1, 2, 4, and 8 bound spatial ranks in varied order. Source revision `1906c91`, replay hash, observations, ensemble, batch sizes and timed scope match the shared-node series. The 12 outputs pass the state-parity gate. The [committed summary](evidence/issm-letkf-strong-scaling.json) and its PACE source at `applications/issm_model/examples/ISMIP_Choi/pace_runs/letkf-strong-summary-exclusive.json` retain the primary data.
 
 | Spatial ranks | Median analysis (s) | Job-median range (s) | Speedup | Efficiency |
 | ---: | ---: | ---: | ---: | ---: |
