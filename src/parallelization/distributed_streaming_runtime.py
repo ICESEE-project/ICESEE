@@ -529,12 +529,25 @@ class StreamingNativeDistributedMemberPool:
         rows = np.asarray(observation_rows, dtype=np.int64).ravel()
         observed: dict[int, np.ndarray] = {}
         self._deactivate()
+        store_observer = getattr(adapter, "observe_stored_member_rows", None)
+        if not callable(store_observer) and not getattr(
+            adapter, "store_identity_observation", False
+        ):
+            raise NotImplementedError(
+                "store-backed observations require an explicit identity "
+                "capability or a bounded observe_stored_member_rows callback"
+            )
         chunk_rows = int(self._icesee_kwargs.get("observation_store_row_chunk_size", 4096))
         for member_id in self._member_ids:
-            values = extract_rows_from_store(
-                self._layout, self._store, member_id, rows,
-                row_chunk_size=chunk_rows,
-            )
+            if callable(store_observer):
+                values = np.asarray(store_observer(
+                    member_id, rows, layout=self._layout, store=self._store,
+                    topology=topology, icesee_kwargs=icesee_kwargs))
+            else:
+                values = extract_rows_from_store(
+                    self._layout, self._store, member_id, rows,
+                    row_chunk_size=chunk_rows,
+                )
             if values.size != rows.size:
                 raise ValueError(
                     "native observation callback must return one value per "

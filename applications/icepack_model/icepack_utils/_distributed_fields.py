@@ -320,6 +320,10 @@ class IcepackNativeAdapter:
         self._initialize_member = initialize_member
         self._forecast_member = forecast_member
         self._observe_member = observe_member
+        # Store-backed analysis reads identity observations directly from
+        # packed owned rows. A custom member operator needs its own bounded
+        # store-row callback before that path can be selected.
+        self.store_identity_observation = observe_member is None
         self._finalize_analysis = finalize_analysis
         # Optional protocols exist only when the application supplies them, so
         # capability validation cannot confuse a placeholder with a working

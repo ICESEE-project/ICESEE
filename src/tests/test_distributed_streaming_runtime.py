@@ -57,6 +57,8 @@ def _topology():
 
 
 class _FakeAdapter:
+    store_identity_observation = True
+
     def __init__(self, size=3):
         self.size = size
         self.init_calls = []
@@ -259,6 +261,8 @@ def _single_rank_topology():
 class _CycleFakeAdapter:
     """Fake adapter exercising a full analysis cycle: deterministic
     forecast (add timestep), identity observation, no-op finalize."""
+
+    store_identity_observation = True
 
     def initialize_native_member(self, member_id, *, topology, icesee_kwargs):
         field = _FakeField(np.arange(5.0) + 10.0 * member_id)
