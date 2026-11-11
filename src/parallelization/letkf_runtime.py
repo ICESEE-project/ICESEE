@@ -7,6 +7,7 @@ Input snapshots/metadata are additional to the incremental analysis budget.
 import hashlib
 import json
 import numpy as np
+from scipy.spatial import cKDTree
 from ..EnKF.letkf import LETKFProducts, taper_weights
 from .distributed_analysis import assemble_selected_ensemble_rows
 from .distributed_runtime import LocalMemberEnsemble
@@ -78,6 +79,8 @@ def apply_letkf_local(forecast, target, observations, values, variances,
             raise ValueError("target leaves owned slab")
         if observations.coordinates.shape[1] != target.coordinates.shape[1]:
             raise ValueError("observation/target dimensions disagree")
+        if not np.isfinite(observations.coordinates).all() or not np.isfinite(target.coordinates).all():
+            raise ValueError("LETKF physical coordinates must be finite")
         if np.asarray(values).shape != observations.observation_ids.shape or np.asarray(variances).shape != np.asarray(values).shape:
             raise ValueError("observation metadata/variances misaligned")
         if np.any(~np.isfinite(values)) or np.any(~np.isfinite(variances)) or np.any(np.asarray(variances) <= 0):
@@ -94,7 +97,9 @@ def apply_letkf_local(forecast, target, observations, values, variances,
         if required > budget:
             raise MemoryError(f"LETKF workspace reserve {required} exceeds budget {budget}")
     collective_check(topology, preflight)
-    descriptor = (letkf_identity(icesee_kwargs), radius, q, n)
+    target_chunk_size = int(icesee_kwargs.get("letkf_target_chunk_size", 1))
+    collective_check(topology, lambda: _require(target_chunk_size > 0, "LETKF target chunk size must be positive"))
+    descriptor = (letkf_identity(icesee_kwargs), radius, q, n, target_chunk_size)
     if len(set(topology.world.allgather(descriptor))) != 1:
         raise ValueError("LETKF ranks disagree on policy/batch configuration")
     fingerprint = hashlib.sha256()
@@ -114,6 +119,13 @@ def apply_letkf_local(forecast, target, observations, values, variances,
     collective_check(topology, lambda: _require(
         sorted(m for ids in owners for m in ids) == list(range(n)),
         "stable member ownership must cover each ID exactly once"))
+    if target_chunk_size > 1:
+        return _apply_letkf_batched(
+            forecast, target, observations, np.asarray(values), np.asarray(variances),
+            read_observations, radius=radius, topology=topology,
+            icesee_kwargs=icesee_kwargs, observation_chunk_size=q,
+            target_chunk_size=target_chunk_size, controls=controls,
+        )
     output = {m: a.copy() for m, a in forecast.members.items()}
     taper = icesee_kwargs.get("letkf_taper", "gaspari_cohn")
     for owner in range(topology.spatial_ranks):
@@ -155,6 +167,137 @@ def apply_letkf_local(forecast, target, observations, values, variances,
             if controls is not None and selected.size:
                 analysis = controls(analysis_vec=analysis, forecast_vec=block,
                                     global_rows=target.global_rows[index:index+1], icesee_kwargs=icesee_kwargs)
+            for member in forecast.member_ids:
+                output[member][selected] = analysis[:, member]
+    return LocalMemberEnsemble(forecast.layout, output)
+
+
+def _apply_letkf_batched(forecast, target, observations, values, variances,
+                         read_observations, *, radius, topology, icesee_kwargs,
+                         observation_chunk_size, target_chunk_size, controls):
+    """Solve co-located targets together from owner-local observation products.
+
+    This remains a snapshot-backed path. It caches only this spatial owner's
+    observation anomalies, within a checked byte budget, and routes target
+    coordinates/products rather than complete observations or member fields.
+    Every spatial rank participates in every scheduled target batch.
+    """
+    n = int(icesee_kwargs["Nens"])
+    q = observation_chunk_size
+    m = len(values)
+    budget = float(icesee_kwargs.get("analysis_memory_budget_mb", 256)) * 1024**2
+    dimension = target.coordinates.shape[1]
+    metadata_reserve = (m * (8 * n + 8 + 64)
+                        + len(target.local_rows) * (64 + 8 * dimension))
+    collective_check(topology, lambda: _require(
+        metadata_reserve <= budget,
+        f"LETKF batched metadata/cache reserve {metadata_reserve} exceeds budget {budget}"))
+    unique_coords, inverse = np.unique(target.coordinates, axis=0, return_inverse=True)
+    order = np.argsort(inverse, kind="stable")
+    offsets = np.concatenate(([0], np.cumsum(np.bincount(inverse, minlength=len(unique_coords)))))
+    max_rows_per_coordinate = int(np.diff(offsets).max()) if len(unique_coords) else 0
+    # This reserve covers cache, tree/index, grouping, products, transforms,
+    # temporary neighbor IDs and state-row slabs. Forecast/output snapshots
+    # and model/MPI process memory are separate, as in the small-case contract.
+    reserve = (m * (8 * n + 8 + 64) + len(target.local_rows) * (64 + 8 * dimension)
+               + 8 * q * (4 * n + 4)
+               + 8 * target_chunk_size * (8 * n * n + 8 * n
+                                          + 4 * dimension + 4 * max_rows_per_coordinate * n))
+    collective_check(topology, lambda: _require(
+        reserve <= budget,
+        f"LETKF batched workspace reserve {reserve} exceeds budget {budget}"))
+
+    # Assemble each owner-local H(x_member) row once from immutable forecasts.
+    # Only ensemble-slot zero keeps the complete member columns for its own
+    # spatial observation shard. Ranks without members/observations join rounds.
+    anomalies = np.empty((m, n), dtype=np.float64) if topology.is_ensemble_root else None
+    innovations = np.empty(m, dtype=np.float64) if topology.is_ensemble_root else None
+    rounds = max(topology.world.allgather((m + q - 1) // q))
+    for batch in range(rounds):
+        start = min(batch * q, m)
+        rows = np.arange(start, min(start + q, m))
+        columns = collective_check(topology, lambda: read_observations(rows))
+        def validate_columns():
+            for array in columns.values():
+                if np.asarray(array).shape != (len(rows),) or not np.isfinite(array).all():
+                    raise ValueError("observation source returned invalid member columns")
+        collective_check(topology, validate_columns)
+        matrix = collective_check(topology, lambda: assemble_selected_ensemble_rows(
+            columns, np.arange(len(rows)), n, topology.ensemble_comm))
+        if topology.is_ensemble_root and len(rows):
+            mean = matrix.mean(axis=1)
+            anomalies[rows] = matrix - mean[:, None]
+            innovations[rows] = values[rows] - mean
+    tree = collective_check(topology, lambda: cKDTree(observations.coordinates)
+                            if topology.is_ensemble_root and m else None)
+    output = {member: array.copy() for member, array in forecast.members.items()}
+    taper = icesee_kwargs.get("letkf_taper", "gaspari_cohn")
+
+    for owner in range(topology.spatial_ranks):
+        count = topology.spatial_comm.bcast(
+            len(unique_coords) if topology.spatial_rank == owner else None, root=owner)
+        for start in range(0, count, target_chunk_size):
+            coords = topology.spatial_comm.bcast(
+                unique_coords[start:start + target_chunk_size]
+                if topology.spatial_rank == owner else None, root=owner)
+            batch_size = len(coords)
+
+            def accumulate_batch():
+                gram = np.zeros((batch_size, n, n), dtype=np.float64)
+                rhs = np.zeros((batch_size, n), dtype=np.float64)
+                hits = np.zeros(batch_size, dtype=np.int64)
+                if topology.is_ensemble_root and tree is not None:
+                    for i, coord in enumerate(coords):
+                        neighbors = np.asarray(tree.query_ball_point(coord, radius), dtype=np.int64)
+                        neighbors.sort()
+                        for k in range(0, len(neighbors), q):
+                            ids = neighbors[k:k + q]
+                            distance = np.linalg.norm(observations.coordinates[ids] - coord, axis=1)
+                            weight = taper_weights(distance, radius, taper)
+                            precision = weight / variances[ids]
+                            b = anomalies[ids]
+                            with np.errstate(over="raise", invalid="raise"):
+                                gram[i] += b.T @ (precision[:, None] * b)
+                                rhs[i] += b.T @ (precision * innovations[ids])
+                            hits[i] += np.count_nonzero(weight)
+                return gram, rhs, hits
+
+            local = collective_check(topology, accumulate_batch)
+            transforms = None
+            if topology.is_ensemble_root:
+                gram = np.empty_like(local[0])
+                rhs = np.empty_like(local[1])
+                hits = np.empty_like(local[2])
+                topology.spatial_comm.Allreduce(local[0], gram)
+                topology.spatial_comm.Allreduce(local[1], rhs)
+                topology.spatial_comm.Allreduce(local[2], hits)
+                transforms = collective_check(topology, lambda: np.stack([
+                    LETKFProducts(gram[i], rhs[i], int(hits[i])).transform()
+                    for i in range(batch_size)]))
+            else:
+                collective_check(topology, lambda: None)
+            transforms = topology.ensemble_comm.bcast(transforms, root=0)
+
+            if topology.spatial_rank == owner:
+                positions = order[offsets[start]:offsets[start + batch_size]]
+                selected = target.local_rows[positions]
+                transform_indices = inverse[positions] - start
+                global_rows = target.global_rows[positions]
+            else:
+                selected = np.empty(0, dtype=np.int64)
+                transform_indices = np.empty(0, dtype=np.int64)
+                global_rows = np.empty(0, dtype=np.int64)
+            block = assemble_selected_ensemble_rows(
+                forecast.members, selected, n, topology.ensemble_comm)
+            def update_rows():
+                if not len(selected):
+                    return np.empty((0, n), dtype=np.float64)
+                analysis = np.einsum("ri,rij->rj", block, transforms[transform_indices])
+                if controls is not None:
+                    analysis = controls(analysis_vec=analysis, forecast_vec=block,
+                                        global_rows=global_rows, icesee_kwargs=icesee_kwargs)
+                return analysis
+            analysis = collective_check(topology, update_rows)
             for member in forecast.member_ids:
                 output[member][selected] = analysis[:, member]
     return LocalMemberEnsemble(forecast.layout, output)

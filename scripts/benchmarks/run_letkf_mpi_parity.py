@@ -12,6 +12,8 @@ from src.EnKF.letkf import analyze, taper_weights
 
 t = create_distributed_topology(MPI.COMM_WORLD, spatial_ranks=2)
 n = int(sys.argv[1]) if len(sys.argv)>1 else 5
+target_chunk_size = int(sys.argv[2]) if len(sys.argv)>2 else 1
+split_observations = bool(int(sys.argv[3])) if len(sys.argv)>3 else False
 rng = np.random.default_rng(79)
 x=rng.normal(size=(5,n)); y=rng.normal(size=(3,n)); d=rng.normal(size=3); v=np.array([.2,1,3])
 # Rank 1 owns no observations and no target rows, but owns two state rows.
@@ -19,10 +21,12 @@ a,b=(0,3) if t.spatial_rank==0 else (3,5)
 members={m:x[a:b,m] for m in range(n) if m%t.ensemble_groups==t.ensemble_slot}
 local=LocalMemberEnsemble(DistributedStateLayout(5,a,b),members)
 rows=np.arange(3) if t.spatial_rank==0 else np.empty(0,dtype=int)
-obsrows=np.arange(3) if t.spatial_rank==0 else np.empty(0,dtype=int)
+obsrows=(np.array([0,2]) if t.spatial_rank==0 else np.array([1])) if split_observations else (
+    np.arange(3) if t.spatial_rank==0 else np.empty(0,dtype=int))
 target=DistributedAnalysisTargets('state',rows,rows,rows[:,None].astype(float),('h',))
 obs=DistributedObservationCoordinates('h',obsrows,obsrows[:,None].astype(float))
-params=dict(Nens=n,observation_error_model='diagonal',letkf_taper='gaspari_cohn')
+params=dict(Nens=n,observation_error_model='diagonal',letkf_taper='gaspari_cohn',
+            letkf_target_chunk_size=target_chunk_size)
 def read(r): return {m:y[obsrows[r],m] for m in members}
 updated=apply_letkf_local(local,target,obs,d[obsrows],v[obsrows],read,radius=3.,topology=t,icesee_kwargs=params,observation_chunk_size=2)
 expected=x[a:b].copy()
