@@ -1,0 +1,117 @@
+
+modeling-parameters:
+
+  # Simulation duration in years.
+  num_years: 0.15
+
+  # Model step length in years; --dt overrides this value.
+  timesteps_per_year: 0.05
+
+  # Configuration-level step count; the driver resolves num_years / dt before running.
+  nt: 3
+
+  # Compact checkpoint of spin-up index 20000; use the full history only when requested.
+  initFile: 'data/extended_beta1000yrs_compact_idx20000.h5'
+  compact_initialization: true
+  paramsFile: 'data/extended_beta1000yrs.yaml' # parameter file
+  meshFile: 'data/PigFull2017GeomFull.exp' # mesh file
+  SMBFile: 'data/OLS_Trend_plus_Resid_9b9.tif' # SMB file
+  water_to_ice: 1.0872410032715376
+  water_density: 1028
+  GLThresh: 41
+  uThresh: 300
+
+  # minimum ice thickness required in a mesh element with ice (meters)
+  hThresh: 30
+  tag: '001'
+
+  # timing (in years) of when to begin a linear increase in BMR (relative to start of simulation)
+  bmr_increase_time: 0
+
+  # Initial state is saved separately; this short run requests no later profiles.
+  save_steps: []
+
+enkf-parameters:
+
+  # Keep rolling restart checkpoints; avoid full ensemble plotting history.
+  checkpoint_every: 1
+  checkpoint_keep_last: 2
+  mode3_export_ensemble_history: false
+  mode3_export_row_chunk_size: 8192
+
+  # Spatial ranks per native model group.
+  model_nprocs: 2
+
+  # Keep one scheduled native member active per model group.
+  use_member_streaming: False
+
+  # Apply bounded store-based analysis; requires use_member_streaming.
+  use_store_streaming_analysis: False
+
+  # Inactive-member backend: memory or hdf5_member_major.
+  member_store_backend: memory
+
+  # File-backed store directory; empty selects <data_path>/_mode3_member_store/<run_id>.
+  member_store_root: ""
+
+
+  Nens: 4                  # two groups of two spatial ranks
+  freq_obs: 0.05           # years, aligned with the model time grid
+
+  # Observation window in model years; frequency is set by freq_obs.
+  obs_max_time: 0.10      # two analysis events before the final state
+  obs_start_time: 0.05
+
+  # Packed state blocks: h, u, v, s and basal_melt_field.
+  num_state_vars: 5      # number of state variables  [h,u,v,s,basal_melt_field]
+  num_param_vars: 0       # number of parameter variables
+  vec_inputs: ['h','u','v', 's', 'basal_melt_field']
+  observed_params: ['s']  # surface elevation
+  random_field_method: graph   # graph (decomposition-invariant) or fft
+
+  generate_synthetic_obs: 1  # Generate synthetic observations for testing
+  generate_true_state:    1  # Generate true state for synthetic observations
+
+  # Optional unassimilated wrong-forcing trajectory for comparison plots.
+  generate_nurged_state:  0
+  initialize_ensemble: 1
+  use_ensemble_pertubations: 1 # Use ensemble perturbations for ensemble state
+  sequential_ensemble_initialization: 0  # Sequential ensemble initialization (True for sequential, False for parallel)
+
+
+  # Statistical parameters (based on the number of state variables)
+  #sig_model: [0.1,0.1,0.1,0.1,0.1] # model error standard deviation
+  sig_obs: [5,0.5,0.1,0.1,0.1]   # observation error standard deviation
+  sig_Q: [0.8,0.4,0.01,0.08,0.1]    # process noise standard deviation
+  length_scale: [96,96,90,80,80]   # length scale for the covariance matrix, can be a list
+
+
+  seed: 1                 # seed for random number generator
+  inflation_factor: 1.0
+  localization_flag: true
+  localization_radius: 50000.0   # metres; Gaspari-Cohn outer cutoff
+  observation_error_model: diagonal
+  letkf_taper: gaspari_cohn
+  observation_row_chunk_size: 512
+  letkf_target_chunk_size: 64
+  analysis_memory_budget_mb: 256
+
+  # estimation flags
+  joint_estimation: 0 # enable joint state/parameter estimation
+  parameter_estimation: False # parameter estimation flag: True, False
+  joint_estimated_params: []  # jointly estimated parameter names
+
+  # Compatibility key; active forcing is selected by BasalMeltRate experiment.
+  wrong_basal_melt_field: 5         # scalar factor formerly used to "nudge" the basal melt rate field
+
+  # enkf model parameters
+  model_name: "icepack"               # name of the model
+  model_solver: "solver_weertman"     # name of the solver
+  filter_type: "LETKF"
+  local_analysis: False               # local analysis flag: True, False, global analysis is default
+  n_modeltasks: 1                     # number of model tasks (for MPI)
+  commandlinerun: "True"              # command line run flag: True, False
+  execution_flag: 0                   #`execution flag: 0 ->default, 1 -> sequntial, 2 -> even_distribution_of_problem size, 3 -> even_distribution_of_problem size with load balancing
+  execution_mode: 3
+  data_path: _letkf_short_requires_fresh_override
+
