@@ -443,6 +443,10 @@ def run_issm_execution_mode_3(**icesee_kwargs):
 
     icesee_kwargs = normalize_icesee_kwargs(icesee_kwargs)
     normalize_execution_mode(icesee_kwargs, expected=3)
+    icesee_kwargs["observed_vars_params"] = list(
+        icesee_kwargs.get("observed_vars", [])
+    ) + list(icesee_kwargs.get("observed_params", []))
+    icesee_kwargs["all_observed"] = icesee_kwargs["observed_vars_params"]
 
     world = MPI.COMM_WORLD
     world_rank = int(world.Get_rank())

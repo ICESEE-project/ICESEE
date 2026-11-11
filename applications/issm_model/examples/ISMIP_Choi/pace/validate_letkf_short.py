@@ -123,6 +123,13 @@ def validate(run_dir: Path) -> dict:
                 "bed prior is incomplete or nonfinite")
         require(float(np.std(bed_ens, axis=1).mean()) > 0.0,
                 "bed prior has zero ensemble spread")
+    native_jobs = sorted((case_dir / "native_execution").glob("color_*/color_*.bin"))
+    require(len(native_jobs) >= members,
+            "compiled ISSM inputs were not kept in this job-private directory")
+    for model_input in native_jobs:
+        require(model_input.with_suffix(".toolkits").is_file() and
+                model_input.with_suffix(".outbin").is_file(),
+                f"compiled ISSM input or output is incomplete: {model_input}")
 
     root = output / "_mode3_state_history"
     initial = summarize_checkpoint(root / "initial_condition/checkpoint_00000000", fields, members)
@@ -171,6 +178,7 @@ def validate(run_dir: Path) -> dict:
                 issm_source_commit=(run_dir / "issm-source-commit.txt").read_text().strip(),
                 node_count=len(coords), observation_counts=observation_counts,
                 truth_time_columns_verified=True,
+                native_jobs=[str(path.relative_to(case_dir)) for path in native_jobs],
                 final_fields=steps[-1]["fields"],
                 process_names=process_names,
                 peak_process_tree_rss_bytes=f0["measured_command"]["process_tree_peak_rss_bytes"],

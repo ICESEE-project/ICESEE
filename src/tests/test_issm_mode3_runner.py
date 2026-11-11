@@ -249,6 +249,7 @@ def test_run_issm_execution_mode_3_orchestration(tmp_path, monkeypatch):
         return kwargs
 
     def fake_generate_synthetic_observations(**kwargs):
+        assert kwargs["all_observed"] == ["Surface", "Vx", "Vy"]
         calls["synth_obs"] += 1
         nd = kwargs["nd"]
         with h5py.File(kwargs["synthetic_obs_file"], "w") as f:
@@ -296,6 +297,7 @@ def test_run_issm_execution_mode_3_orchestration(tmp_path, monkeypatch):
         tmp_path,
         inversion_flag=True,
         inversion_start_time=5.0,
+        observed_vars=["Surface", "Vx", "Vy"],
     )
 
     result = runner.run_issm_execution_mode_3(**icesee_kwargs)
