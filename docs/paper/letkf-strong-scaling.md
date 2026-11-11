@@ -19,4 +19,19 @@ This test establishes **analysis-only** scaling for the current real-case sizes.
 
 ## Evidence ledger
 
-The source run directories remain under each application's PACE `pace_runs`. The replay preparation and rank-sweep launchers are `scripts/benchmarks/letkf_case_strong_scaling.py`, `letkf_strong_prepare.sbatch`, and `letkf_strong_run.sbatch`. Add job IDs, dataset hashes, state-parity results, and efficiency values here only after the PACE jobs complete and their logs are retained.
+The source run directories remain under each application's PACE `pace_runs`. The replay preparation and rank-sweep launchers are `scripts/benchmarks/letkf_case_strong_scaling.py`, `letkf_strong_prepare.sbatch`, and `letkf_strong_run.sbatch`. `summarize_letkf_strong_scaling.py` checks replay and result hashes, fixed work, analyzed-state parity, independent job counts, and the speedup/efficiency equations.
+
+### Preliminary ISSM sweep, 11 November 2026
+
+Replay preparation job `15491067` passed from bridge source `15489291`. Its retained HDF5 SHA-256 is `5975cef8717f0b610a168593efbba9b27cb123c56ae1938c316390a4ae44d883`; the source checkpoint, observation, and configuration hashes are in its `replay/manifest.json`. One job per rank (`15491307`, `15491427`, `15491431`, `15491435`) completed on `cpu-medium`, each timing two analysis repetitions. The independent summary is `applications/issm_model/examples/ISMIP_Choi/pace_runs/letkf-strong-summary-preliminary.json` on PACE.
+
+| Spatial ranks | Median slowest-rank analysis (s) | Speedup | Efficiency |
+| ---: | ---: | ---: | ---: |
+| 1 | 2.111 | 1.000 | 1.000 |
+| 2 | 1.674 | 1.261 | 0.630 |
+| 4 | 1.169 | 1.806 | 0.452 |
+| 8 | 1.122 | 1.881 | 0.235 |
+
+All four analyzed states agree within `rtol=1e-10, atol=1e-8` across 40,164 member-field values. The maximum absolute difference from the one-rank result is `1.09e-11`; the largest RMS difference is `9.47e-13`. These are **preliminary** one-job-per-rank timings, not a paper efficiency figure. For this small case, added ranks provide diminishing gains; the eight-rank run has lower efficiency than the two-rank run. Complete three independent jobs at each rank with the same benchmark revision and retained placement before making the paper claim.
+
+Icepack replay preparation job `15491066` failed before generating a dataset because the historical PIG module requires its example directory on the Python import path. The preparation script now supplies that path and loads mesh data from the validated source run. The failed probe is retained and excluded from the scaling result.

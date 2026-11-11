@@ -43,7 +43,7 @@ def _physical_hashes(run: Path) -> dict[str, str]:
     for line in (run / "input-hashes.txt").read_text().splitlines():
         digest, name = line.split(maxsplit=1)
         basename = Path(name).name
-        if basename == "params.yaml":
+        if basename in {"params.yaml", "letkf_short.yaml"}:
             continue
         if basename in hashes:
             raise ValueError(f"duplicate physical input basename: {basename}")
@@ -69,7 +69,8 @@ def compare(snapshot: Path, stored: Path) -> dict:
         if set(left) != set(right):
             raise ValueError(f"member/field/ownership coverage differs: {name}")
         count = differences = 0
-        max_abs = 0.0
+        max_abs = max_scaled = squared_error = 0.0
+        within_tolerance = True
         for key in sorted(left):
             with h5py.File(left[key][0], "r") as a, h5py.File(right[key][0], "r") as b:
                 x, y = a[left[key][1]], b[right[key][1]]
@@ -82,9 +83,21 @@ def compare(snapshot: Path, stored: Path) -> dict:
                         raise ValueError(f"nonfinite state: {name}/{key}")
                     count += old.size
                     differences += int(np.count_nonzero(old != new))
-                    max_abs = max(max_abs, float(np.max(np.abs(old - new), initial=0.0)))
+                    delta = np.abs(old - new)
+                    max_abs = max(max_abs, float(np.max(delta, initial=0.0)))
+                    max_scaled = max(max_scaled, float(np.max(
+                        delta / np.maximum(np.abs(old), 1.0), initial=0.0)))
+                    squared_error += float(np.dot(delta, delta))
+                    within_tolerance &= bool(np.allclose(
+                        old, new, rtol=1e-10, atol=1e-8))
         results[name] = dict(values_compared=count, different_values=differences,
-                             max_absolute_difference=max_abs, exact=differences == 0)
+                             max_absolute_difference=max_abs,
+                             max_scaled_difference=max_scaled,
+                             scaled_denominator="max(abs(snapshot_reference), 1)",
+                             rms_difference=(squared_error / count) ** 0.5,
+                             numerical_tolerance=dict(rtol=1e-10, atol=1e-8),
+                             within_tolerance=within_tolerance,
+                             exact=differences == 0)
     return {"format": "icesee-pig-letkf-storage-parity-v1",
             "snapshot_run": snapshot.name, "stored_run": stored.name,
             "snapshot_source_commit": (snapshot / "source-commit.txt").read_text().strip(),
@@ -92,7 +105,8 @@ def compare(snapshot: Path, stored: Path) -> dict:
             "physical_input_hashes": hashes,
             "science_config_equal_excluding_storage": True,
             "checkpoints": results,
-            "all_exact": all(item["exact"] for item in results.values())}
+            "all_exact": all(item["exact"] for item in results.values()),
+            "all_within_tolerance": all(item["within_tolerance"] for item in results.values())}
 
 
 if __name__ == "__main__":

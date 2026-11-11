@@ -24,6 +24,7 @@ import os
 from pathlib import Path
 import resource
 import statistics
+import sys
 import time
 from types import SimpleNamespace
 
@@ -59,16 +60,20 @@ def _paths(case: str, run: Path) -> tuple[Path, Path, Path]:
             base / "output/_mode3_state_history/steps/checkpoint_00000001")
 
 
-def _pig_coordinates(settings: dict, comm) -> tuple[np.ndarray, list[tuple[int, int]]] | None:
+def _pig_coordinates(settings: dict, comm, source_run: Path) -> tuple[np.ndarray, list[tuple[int, int]]] | None:
+    root = Path(__file__).resolve().parents[2]
+    pig_root = root / "applications/icepack_model/examples/idealized_pig"
+    # The historical PIG model imports its modelfunc package by its top-level
+    # name, so its example directory must be importable before loading it.
+    sys.path.insert(0, str(pig_root))
     from firedrake import Function
     from ICESEE.applications.icepack_model.examples.idealized_pig._icepack_model import initializeMesh
     from ICESEE.applications.icepack_model.examples.idealized_pig._icepack_native import node_coordinates
     from ICESEE.applications.icepack_model.icepack_utils._distributed_fields import scalar_ownership
 
-    root = Path(__file__).resolve().parents[2]
     original = Path.cwd()
     try:
-        os.chdir(root / "applications/icepack_model/examples/idealized_pig")
+        os.chdir(source_run)
         _, _, Q, _ = initializeMesh(**{**settings, "comm": comm})
         ownership = scalar_ownership(Function(Q))
         local = node_coordinates(Q)
@@ -111,7 +116,7 @@ def prepare(case: str, source_run: Path, output: Path, comm) -> None:
     if (case == "pig" and comm.size != 2) or (case == "issm" and comm.size != 1):
         raise ValueError("PIG preparation needs two ranks; ISSM preparation needs one")
     if case == "pig":
-        prepared_coordinates = _pig_coordinates(settings, comm)
+        prepared_coordinates = _pig_coordinates(settings, comm, source_run)
         coordinates, coordinate_intervals = prepared_coordinates if comm.rank == 0 else (None, None)
     else:
         coordinates, coordinate_intervals = _issm_coordinates(source_run), None
@@ -274,6 +279,7 @@ def run(replay: Path, output: Path, repeats: int, comm) -> None:
     peak = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
     peak_bytes = int(peak) if os.uname().sysname == "Darwin" else int(peak) * 1024
     memory = comm.gather(peak_bytes, root=0)
+    hosts = comm.gather(MPI.Get_processor_name(), root=0)
     gathered = comm.gather(analysis.members, root=0)
     if comm.rank:
         return
@@ -306,6 +312,10 @@ def run(replay: Path, output: Path, repeats: int, comm) -> None:
         "repeat_slowest_rank_s": slowest,
         "median_slowest_rank_s": statistics.median(slowest),
         "rank_peak_rss_bytes": memory,
+        "rank_hosts": hosts,
+        "slurm": {key: os.environ.get(key) for key in (
+            "SLURM_JOB_ID", "SLURM_JOB_PARTITION", "SLURM_JOB_NODELIST",
+            "SLURM_JOB_NUM_NODES", "SLURM_CPUS_PER_TASK", "SLURM_MEM_PER_NODE")},
         "analysis_hdf5_sha256": _sha(result_file),
         "timed_scope": manifest["timed_scope"],
         "source_run": manifest["source_run"],
