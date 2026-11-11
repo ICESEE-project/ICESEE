@@ -1,9 +1,10 @@
 /* Persistent ISSM transient-step probe for the pinned PACE build.
  *
  * One FemModel and one MPI/PETSc environment remain live between versioned
- * commands. This first worker accepts advance, owned-field export and
- * shutdown. It refuses features whose transient-core side effects are not
- * reproduced here. Field import and native checkpointing remain F2 gates.
+ * commands. This worker accepts advance, owned-field export, byte-identical
+ * import and shutdown. It refuses features whose transient-core side effects
+ * are not reproduced here. Analyzed increments and native checkpointing
+ * remain F2 gates.
  */
 
 #include <issm.h>
@@ -21,6 +22,8 @@
 #include <sstream>
 #include <stdexcept>
 #include <string>
+#include <utility>
+#include <vector>
 
 /* The pinned ISSM transient core exports this symbol but not its declaration. */
 void transient_step(FemModel* femmodel);
@@ -41,6 +44,109 @@ static void write_scalar(std::ofstream& stream, const T& value) {
     stream.write(reinterpret_cast<const char*>(&value), sizeof(T));
 }
 
+template <class T>
+static T read_scalar(std::ifstream& stream) {
+    T value = {};
+    stream.read(reinterpret_cast<char*>(&value), sizeof(T));
+    if (!stream) throw std::runtime_error("truncated owned-field import");
+    return value;
+}
+
+struct ImportedSlab {
+    int global_size;
+    std::vector<int> indices;
+    std::vector<IssmDouble> values;
+};
+
+static void import_identical_fields(FemModel* model, const std::string& prefix,
+                                    int rank, int nranks, IssmDouble yts) {
+    char suffix[32] = {};
+    std::snprintf(suffix, sizeof(suffix), ".rank%06d.icesee", rank);
+    std::ifstream stream(prefix + suffix, std::ios::binary);
+    if (!stream) throw std::runtime_error("cannot open owned-field import");
+    char magic[8] = {};
+    stream.read(magic, sizeof(magic));
+    const std::uint32_t version = read_scalar<std::uint32_t>(stream);
+    const std::uint32_t recorded_rank = read_scalar<std::uint32_t>(stream);
+    const std::uint32_t recorded_nranks = read_scalar<std::uint32_t>(stream);
+    const std::uint32_t field_count = read_scalar<std::uint32_t>(stream);
+    const double time_years = read_scalar<double>(stream);
+    const double seconds_per_year = read_scalar<double>(stream);
+    IssmDouble time = 0.0;
+    model->parameters->FindParam(&time, TimeEnum);
+    if (std::memcmp(magic, "ICEROW02", 8) != 0 || version != 2 ||
+        recorded_rank != std::uint32_t(rank) || recorded_nranks != std::uint32_t(nranks) ||
+        field_count != sizeof(kFields) / sizeof(kFields[0]) ||
+        seconds_per_year != double(yts) ||
+        !std::isfinite(time_years) || std::abs(time_years - time / yts) > 1e-12) {
+        throw std::runtime_error("owned-field import header or time is incompatible");
+    }
+    std::vector<ImportedSlab> slabs;
+    slabs.reserve(field_count);
+    for (const OwnedField& field : kFields) {
+        char name[24] = {};
+        stream.read(name, sizeof(name));
+        const std::uint32_t global_size = read_scalar<std::uint32_t>(stream);
+        const std::uint32_t local_size = read_scalar<std::uint32_t>(stream);
+        Vector<IssmDouble>* current = NULL;
+        GetVectorFromInputsx(&current, model, field.input_enum, VertexPIdEnum);
+        int expected_global = 0;
+        int expected_local = 0;
+        current->GetSize(&expected_global);
+        current->GetLocalSize(&expected_local);
+        if (std::strncmp(name, field.name, sizeof(name)) != 0 ||
+            global_size != std::uint32_t(expected_global) ||
+            local_size != std::uint32_t(expected_local)) {
+            delete current;
+            throw std::runtime_error("owned-field import layout differs from live model");
+        }
+        ImportedSlab slab;
+        slab.global_size = expected_global;
+        slab.indices.resize(local_size);
+        slab.values.resize(local_size);
+        if (local_size) {
+            stream.read(reinterpret_cast<char*>(slab.indices.data()),
+                        sizeof(int) * local_size);
+            stream.read(reinterpret_cast<char*>(slab.values.data()),
+                        sizeof(IssmDouble) * local_size);
+        }
+        if (!stream) {
+            delete current;
+            throw std::runtime_error("truncated owned-field import rows");
+        }
+        IssmDouble* current_values = NULL;
+        int* current_indices = NULL;
+        current->GetLocalVector(&current_values, &current_indices);
+        bool identical = true;
+        for (std::uint32_t i = 0; i < local_size; ++i) {
+            if (slab.indices[i] != current_indices[i] ||
+                std::memcmp(&slab.values[i], &current_values[i], sizeof(IssmDouble)) != 0) {
+                identical = false;
+                break;
+            }
+        }
+        xDelete<int>(current_indices);
+        xDelete<IssmDouble>(current_values);
+        delete current;
+        if (!identical) {
+            throw std::runtime_error(
+                "worker-v1 import accepts identical fields only; analyzed increments need geometry controls");
+        }
+        slabs.push_back(std::move(slab));
+    }
+    if (stream.peek() != EOF) throw std::runtime_error("trailing owned-field import bytes");
+    for (std::size_t i = 0; i < slabs.size(); ++i) {
+        ImportedSlab& slab = slabs[i];
+        Vector<IssmDouble> updated(slab.global_size);
+        if (!slab.indices.empty()) {
+            updated.SetValues(int(slab.indices.size()), slab.indices.data(),
+                              slab.values.data(), INS_VAL);
+        }
+        updated.Assemble();
+        InputUpdateFromVectorx(model, &updated, kFields[i].input_enum, VertexPIdEnum);
+    }
+}
+
 static void export_owned_fields(FemModel* model, const std::string& prefix,
                                 int rank, int nranks, IssmDouble yts) {
     static_assert(sizeof(int) == sizeof(std::int32_t), "ISSM vertex IDs need 32-bit int");
@@ -53,14 +159,15 @@ static void export_owned_fields(FemModel* model, const std::string& prefix,
     std::snprintf(suffix, sizeof(suffix), ".rank%06d.icesee", rank);
     std::ofstream stream(prefix + suffix, std::ios::binary | std::ios::trunc);
     if (!stream) throw std::runtime_error("cannot open owned-field export");
-    stream.write("ICEROW01", 8);
-    write_scalar(stream, std::uint32_t(1));
+    stream.write("ICEROW02", 8);
+    write_scalar(stream, std::uint32_t(2));
     write_scalar(stream, std::uint32_t(rank));
     write_scalar(stream, std::uint32_t(nranks));
     write_scalar(stream, std::uint32_t(sizeof(kFields) / sizeof(kFields[0])));
     IssmDouble time = 0.0;
     model->parameters->FindParam(&time, TimeEnum);
     write_scalar(stream, double(time / yts));
+    write_scalar(stream, double(yts));
     for (const OwnedField& field : kFields) {
         Vector<IssmDouble>* vector = NULL;
         GetVectorFromInputsx(&vector, model, field.input_enum, VertexPIdEnum);
@@ -180,6 +287,12 @@ int main(int argc, char** argv) {
             export_owned_fields(model, line.substr(7), rank, nranks, yts);
             if (rank == 0) std::cout << "ICESEE_ISSM_WORKER 1 EXPORTED "
                                      << line.substr(7) << std::endl;
+            continue;
+        }
+        if (line.compare(0, 17, "IMPORT_IDENTICAL ") == 0) {
+            import_identical_fields(model, line.substr(17), rank, nranks, yts);
+            if (rank == 0) std::cout << "ICESEE_ISSM_WORKER 1 IMPORTED_IDENTICAL "
+                                     << line.substr(17) << std::endl;
             continue;
         }
         if (line == "ADVANCE_FINAL") {

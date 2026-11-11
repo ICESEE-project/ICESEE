@@ -55,6 +55,7 @@ commands = [
     for command in (
         f"ADVANCE {times['start'] + n * times['step']:.17g}",
         f"EXPORT {target.parent / ('state_' + str(n))}",
+        f"IMPORT_IDENTICAL {target.parent / ('state_' + str(n))}",
     )
 ]
 commands += ['ADVANCE_FINAL',

@@ -26,8 +26,16 @@ def _read_file(path: Path) -> dict:
         if len(raw) != HEADER.size:
             raise ValueError(f"truncated worker header: {path}")
         magic, version, rank, nranks, count, time_years = HEADER.unpack(raw)
-        if magic != b"ICEROW01" or version != 1 or count != len(FIELDS):
+        if (magic, version) not in ((b"ICEROW01", 1), (b"ICEROW02", 2)) or count != len(FIELDS):
             raise ValueError(f"unsupported worker field format: {path}")
+        seconds_per_year = None
+        if version == 2:
+            raw = stream.read(8)
+            if len(raw) != 8:
+                raise ValueError(f"truncated worker time units: {path}")
+            seconds_per_year = struct.unpack("<d", raw)[0]
+            if not np.isfinite(seconds_per_year) or seconds_per_year <= 0:
+                raise ValueError(f"invalid worker time units: {path}")
         fields = {}
         for expected_name in FIELDS:
             raw = stream.read(FIELD_HEADER.size)
@@ -45,6 +53,7 @@ def _read_file(path: Path) -> dict:
         if stream.read(1):
             raise ValueError(f"trailing bytes in worker export: {path}")
     return {"rank": rank, "nranks": nranks, "time_years": time_years,
+            "seconds_per_year": seconds_per_year,
             "fields": fields}
 
 
@@ -58,12 +67,17 @@ def validate(prefix: Path, *, expected_time: float | None = None,
     if len(shards) != nranks or sorted(shard["rank"] for shard in shards) != list(range(nranks)):
         raise ValueError("worker export is missing or repeats a rank")
     times = [shard["time_years"] for shard in shards]
+    year_units = {shard["seconds_per_year"] for shard in shards}
+    if len(year_units) != 1:
+        raise ValueError("worker ranks disagree on seconds per year")
+    seconds_per_year = year_units.pop()
     if not np.allclose(times, times[0], rtol=0, atol=1e-12):
         raise ValueError("worker ranks disagree on physical time")
     if expected_time is not None and not np.isclose(times[0], expected_time, rtol=0, atol=1e-12):
         raise ValueError("worker export has the wrong physical time")
-    report = {"format": "icesee-issm-owned-fields-validation-v1",
+    report = {"format": "icesee-issm-owned-fields-validation-v2",
               "physical_time_years": times[0], "rank_count": nranks,
+              "seconds_per_year": seconds_per_year,
               "files": [str(path) for path in files], "fields": {}}
     with h5py.File(reference_h5, "r") if reference_h5 else _NullContext() as reference:
         for name in FIELDS:
@@ -85,19 +99,26 @@ def validate(prefix: Path, *, expected_time: float | None = None,
                 covered[indices] = True
             if not covered.all() or not np.isfinite(values).all():
                 raise ValueError(f"{name} is missing or nonfinite")
-            field = {"rows": size, "min": float(values.min()),
-                     "max": float(values.max())}
+            physical = (
+                values * seconds_per_year
+                if name in ("Vx", "Vy") and seconds_per_year is not None
+                else values
+            )
+            field = {"rows": size, "min": float(physical.min()),
+                     "max": float(physical.max()),
+                     "units": "m/yr" if name in ("Vx", "Vy") and seconds_per_year is not None
+                     else "native"}
             if reference is not None:
                 expected = np.asarray(reference[name]).ravel()
-                if expected.shape != values.shape:
+                if expected.shape != physical.shape:
                     raise ValueError(f"{name} reference layout differs")
-                difference = np.abs(values - expected)
+                difference = np.abs(physical - expected)
                 field["max_abs_error"] = float(difference.max())
                 field["max_rel_error"] = float(
                     np.max(difference / np.maximum(np.abs(expected), 1.0))
                 )
                 field["median_ratio_to_reference"] = float(
-                    np.median(values[np.abs(expected) > 1e-12] /
+                    np.median(physical[np.abs(expected) > 1e-12] /
                               expected[np.abs(expected) > 1e-12])
                 )
             report["fields"][name] = field
