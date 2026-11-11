@@ -148,6 +148,14 @@ def validate(run_dir: Path) -> dict:
                 "nonpositive basal friction coefficient")
 
     observation_counts = []
+    observed_fields = list(settings["observed_vars"]) + list(
+        settings.get("observed_params", [])
+    )
+    observed_rows = np.concatenate([
+        np.arange(fields.index(name) * len(coords),
+                  (fields.index(name) + 1) * len(coords), dtype=np.int64)
+        for name in observed_fields
+    ])
     with h5py.File(output / "synthetic_obs.h5", "r") as f:
         observed = f["hu_obs"]
         sigma = f["R"]
@@ -155,9 +163,10 @@ def validate(run_dir: Path) -> dict:
                 "observation time/variance layout differs from the two-cycle preset")
         for cycle in range(2):
             count = 0
-            for start in range(0, observed.shape[0], 4096):
-                values = observed[start:start+4096, cycle]
-                errors = sigma[cycle, start:start+4096]
+            for start in range(0, observed_rows.size, 4096):
+                rows = observed_rows[start:start+4096]
+                values = observed[rows, cycle]
+                errors = sigma[cycle, rows]
                 valid = np.isfinite(values)
                 require(bool((np.isfinite(errors[valid]) & (errors[valid] > 0)).all()),
                         "accepted ISSM observations lack positive physical standard deviations")
