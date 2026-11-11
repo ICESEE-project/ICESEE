@@ -79,14 +79,14 @@ PY
 } > "$outdir/environment.txt"
 
 cd "$case_dir"
-data_dir="$outdir/output"
+data_dir="$case_dir/output"
 [[ ! -e "$data_dir" && ! -L "$data_dir" ]] || {
   echo "Preserving existing output: $data_dir" >&2; exit 2;
 }
 cmd=(srun --mpi=pmix --exact --exclusive --nodes=1 --ntasks=1
      --cpus-per-task=4 --hint=nomultithread --cpu-bind=cores
      python run_da_issm.py --execution_mode=3
-     --force-params="$case_dir/params.yaml" --data_path="$data_dir"
+     --force-params="$case_dir/params.yaml" --data_path=output
      --example_name="$outdir/issm_example")
 printf '%q ' "${cmd[@]}" > "$outdir/command.txt"
 printf '\n' >> "$outdir/command.txt"
