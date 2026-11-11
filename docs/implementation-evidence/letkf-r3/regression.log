@@ -1,0 +1,473 @@
+....FFF....FF..s.FFFFFF............................................      [100%]
+=================================== FAILURES ===================================
+_ test_mode_to_target_entries_are_unchanged_and_importable[serial-ICESEE.src.run_model_da.icesee_da_serial-icesee_model_data_assimilation_serial] _
+
+key = 'serial', module_name = 'ICESEE.src.run_model_da.icesee_da_serial'
+func_name = 'icesee_model_data_assimilation_serial'
+
+    @pytest.mark.parametrize(
+        "key,module_name,func_name",
+        [
+            ("serial", "ICESEE.src.run_model_da.icesee_da_serial", "icesee_model_data_assimilation_serial"),
+            ("partial", "ICESEE.src.run_model_da.icesee_da_partial_parallel", "icesee_model_data_assimilation_partial_parallel"),
+            ("full", "ICESEE.src.run_model_da.icesee_da_full_parallel", "icesee_model_data_assimilation_full_parallel"),
+            ("distributed", "ICESEE.src.run_model_da.icesee_da_distributed", "icesee_model_data_assimilation_distributed"),
+        ],
+    )
+    def test_mode_to_target_entries_are_unchanged_and_importable(key, module_name, func_name):
+        assert _MODE_TO_TARGET[key] == (module_name, func_name)
+>       mod = _import_module_with_safe_argv(module_name)
+              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+src/tests/test_run_models_da_dispatch.py:83: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+src/tests/test_run_models_da_dispatch.py:49: in _import_module_with_safe_argv
+    return importlib.import_module(module_name)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/importlib/__init__.py:90: in import_module
+    return _bootstrap._gcd_import(name[level:], package, level)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+<frozen importlib._bootstrap>:1387: in _gcd_import
+    ???
+<frozen importlib._bootstrap>:1360: in _find_and_load
+    ???
+<frozen importlib._bootstrap>:1331: in _find_and_load_unlocked
+    ???
+<frozen importlib._bootstrap>:935: in _load_unlocked
+    ???
+<frozen importlib._bootstrap_external>:999: in exec_module
+    ???
+<frozen importlib._bootstrap>:488: in _call_with_frames_removed
+    ???
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+    # ==============================================================================
+    # @des: This file contains run functions for any model with data assimilation.
+    #       - contains different options of the EnKF data assimilation schemes.
+    # @date: 2024-11-4
+    # @author: Brian Kyanjo
+    # ==============================================================================
+    
+    # ==== Imports ========================================================
+    from ICESEE.src.utils.timestep_contract import (
+        TIME_GRID_CONTRACT, observation_is_due, observation_cycle_steps, completed_observations,
+        prepare_timestep_contract, format_analysis_event,
+    )
+    import os
+    import sys
+    import gc # garbage collector to free up memory
+    import copy
+    import re
+    import time
+    import h5py
+    import numpy as np
+>   from tqdm import tqdm
+E   ModuleNotFoundError: No module named 'tqdm'
+
+/tmp/icesee-letkf-imports/ICESEE/src/run_model_da/icesee_da_serial.py:21: ModuleNotFoundError
+_ test_mode_to_target_entries_are_unchanged_and_importable[partial-ICESEE.src.run_model_da.icesee_da_partial_parallel-icesee_model_data_assimilation_partial_parallel] _
+
+key = 'partial'
+module_name = 'ICESEE.src.run_model_da.icesee_da_partial_parallel'
+func_name = 'icesee_model_data_assimilation_partial_parallel'
+
+    @pytest.mark.parametrize(
+        "key,module_name,func_name",
+        [
+            ("serial", "ICESEE.src.run_model_da.icesee_da_serial", "icesee_model_data_assimilation_serial"),
+            ("partial", "ICESEE.src.run_model_da.icesee_da_partial_parallel", "icesee_model_data_assimilation_partial_parallel"),
+            ("full", "ICESEE.src.run_model_da.icesee_da_full_parallel", "icesee_model_data_assimilation_full_parallel"),
+            ("distributed", "ICESEE.src.run_model_da.icesee_da_distributed", "icesee_model_data_assimilation_distributed"),
+        ],
+    )
+    def test_mode_to_target_entries_are_unchanged_and_importable(key, module_name, func_name):
+        assert _MODE_TO_TARGET[key] == (module_name, func_name)
+>       mod = _import_module_with_safe_argv(module_name)
+              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+src/tests/test_run_models_da_dispatch.py:83: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+src/tests/test_run_models_da_dispatch.py:49: in _import_module_with_safe_argv
+    return importlib.import_module(module_name)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/importlib/__init__.py:90: in import_module
+    return _bootstrap._gcd_import(name[level:], package, level)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+<frozen importlib._bootstrap>:1387: in _gcd_import
+    ???
+<frozen importlib._bootstrap>:1360: in _find_and_load
+    ???
+<frozen importlib._bootstrap>:1331: in _find_and_load_unlocked
+    ???
+<frozen importlib._bootstrap>:935: in _load_unlocked
+    ???
+<frozen importlib._bootstrap_external>:999: in exec_module
+    ???
+<frozen importlib._bootstrap>:488: in _call_with_frames_removed
+    ???
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+    # ==============================================================================
+    # @des: This file contains run functions for any model with data assimilation.
+    #       - contains different options of the EnKF data assimilation schemes.
+    # @date: 2024-11-4
+    # @author: Brian Kyanjo
+    # ==============================================================================
+    
+    # ==== Imports ========================================================
+    from ICESEE.src.utils.timestep_contract import (
+        TIME_GRID_CONTRACT, observation_is_due, observation_cycle_steps, completed_observations,
+        prepare_timestep_contract, format_analysis_event,
+    )
+    import os
+    import sys
+    import gc # garbage collector to free up memory
+    import copy
+    import re
+    import time
+    import h5py
+    import numpy as np
+>   from tqdm import tqdm
+E   ModuleNotFoundError: No module named 'tqdm'
+
+/tmp/icesee-letkf-imports/ICESEE/src/run_model_da/icesee_da_partial_parallel.py:21: ModuleNotFoundError
+_ test_mode_to_target_entries_are_unchanged_and_importable[full-ICESEE.src.run_model_da.icesee_da_full_parallel-icesee_model_data_assimilation_full_parallel] _
+
+key = 'full', module_name = 'ICESEE.src.run_model_da.icesee_da_full_parallel'
+func_name = 'icesee_model_data_assimilation_full_parallel'
+
+    @pytest.mark.parametrize(
+        "key,module_name,func_name",
+        [
+            ("serial", "ICESEE.src.run_model_da.icesee_da_serial", "icesee_model_data_assimilation_serial"),
+            ("partial", "ICESEE.src.run_model_da.icesee_da_partial_parallel", "icesee_model_data_assimilation_partial_parallel"),
+            ("full", "ICESEE.src.run_model_da.icesee_da_full_parallel", "icesee_model_data_assimilation_full_parallel"),
+            ("distributed", "ICESEE.src.run_model_da.icesee_da_distributed", "icesee_model_data_assimilation_distributed"),
+        ],
+    )
+    def test_mode_to_target_entries_are_unchanged_and_importable(key, module_name, func_name):
+        assert _MODE_TO_TARGET[key] == (module_name, func_name)
+>       mod = _import_module_with_safe_argv(module_name)
+              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+src/tests/test_run_models_da_dispatch.py:83: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+src/tests/test_run_models_da_dispatch.py:49: in _import_module_with_safe_argv
+    return importlib.import_module(module_name)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/importlib/__init__.py:90: in import_module
+    return _bootstrap._gcd_import(name[level:], package, level)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+<frozen importlib._bootstrap>:1387: in _gcd_import
+    ???
+<frozen importlib._bootstrap>:1360: in _find_and_load
+    ???
+<frozen importlib._bootstrap>:1331: in _find_and_load_unlocked
+    ???
+<frozen importlib._bootstrap>:935: in _load_unlocked
+    ???
+<frozen importlib._bootstrap_external>:999: in exec_module
+    ???
+<frozen importlib._bootstrap>:488: in _call_with_frames_removed
+    ???
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+    # ==============================================================================
+    # @des: This script is for the fully parallelized ICESEE model-data assimilation
+    #       - It uses only the default MPI parallelization strategy.
+    #       - Uses parallel I/O batch I/O via both h5py and Zarr. (see EnKF_parallel_io.py)
+    # @date: 2025-09-8
+    # @author: Brian Kyanjo
+    # ==============================================================================
+    
+    # ==== Imports ========================================================
+    from ICESEE.src.utils.timestep_contract import (
+        TIME_GRID_CONTRACT, observation_is_due, observation_cycle_steps, completed_observations,
+        prepare_timestep_contract, format_analysis_event,
+    )
+    import os
+    import sys
+    import gc # garbage collector to free up memory
+    import copy
+    import re
+    import time
+    import h5py
+>   import zarr
+E   ModuleNotFoundError: No module named 'zarr'
+
+/tmp/icesee-letkf-imports/ICESEE/src/run_model_da/icesee_da_full_parallel.py:21: ModuleNotFoundError
+__ test_icepack_real_bootstrap_self_heals_without_a_prior_mode3_runner_import __
+
+    def test_icepack_real_bootstrap_self_heals_without_a_prior_mode3_runner_import():
+        example_dir = os.path.join(
+            _REPO_ROOT, "applications", "icepack_model", "examples", "idealized_pig",
+        )
+        from ICESEE.src.parallelization.distributed_mode3_registry import get_execution_mode_3
+    
+        with _temporarily_unregistered("icepack"):
+            assert get_execution_mode_3("icepack") is None
+    
+            exc = _real_bootstrap_registers("icepack", example_dir)
+    
+            # The real point of this test: registration must have happened.
+            # What the dispatch raised AFTER that (a downstream error from
+            # calling the real runner with a deliberately minimal
+            # icesee_kwargs, since a full 37GB idealized_pig run is not
+            # appropriate for a unit test) is not itself asserted beyond "it
+            # is not the registration failure".
+            assert not isinstance(exc, NotImplementedError), (
+                f"mode 3 dispatch still failed to register icepack via the real "
+                f"bootstrap path: {exc!r}"
+            )
+>           assert get_execution_mode_3("icepack") is not None
+E           AssertionError: assert None is not None
+E            +  where None = <function get_execution_mode_3 at 0x7fbea659ac00>('icepack')
+
+src/tests/test_run_models_da_dispatch.py:217: AssertionError
+----------------------------- Captured stdout call -----------------------------
+[1794406213.049653] [56a2c8b3b811:5    :f]        vfs_fuse.c:413  UCX  ERROR failed to create VFS socket: Operation not permitted
+----------------------------- Captured stderr call -----------------------------
+hwloc/linux: failed to find sysfs cpu topology directory, aborting linux discovery.
+___ test_issm_real_bootstrap_self_heals_without_a_prior_mode3_runner_import ____
+
+    def test_issm_real_bootstrap_self_heals_without_a_prior_mode3_runner_import():
+        example_dir = os.path.join(
+            _REPO_ROOT, "applications", "issm_model", "examples", "ISMIP_Choi",
+        )
+        from ICESEE.src.parallelization.distributed_mode3_registry import get_execution_mode_3
+    
+        with _temporarily_unregistered("issm"):
+            assert get_execution_mode_3("issm") is None
+    
+            exc = _real_bootstrap_registers("issm", example_dir)
+    
+            assert not isinstance(exc, NotImplementedError), (
+                f"mode 3 dispatch still failed to register issm via the real "
+                f"bootstrap path: {exc!r}"
+            )
+>           assert get_execution_mode_3("issm") is not None
+E           AssertionError: assert None is not None
+E            +  where None = <function get_execution_mode_3 at 0x7fbea659ac00>('issm')
+
+src/tests/test_run_models_da_dispatch.py:235: AssertionError
+___________ test_reviewer_controls_inherit_hybrid_observation_design ___________
+
+    def test_reviewer_controls_inherit_hybrid_observation_design():
+        root = (
+            "applications/issm_model/examples/ISMIP_Choi/"
+            "reviewer_experiments"
+        )
+>       hybrid = load_yaml_to_dict(f"{root}/friction_inversion_hybrid.yaml")[
+                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+            "enkf-parameters"
+        ]
+
+src/tests/test_config_extends.py:22: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+file_path = 'applications/issm_model/examples/ISMIP_Choi/reviewer_experiments/friction_inversion_hybrid.yaml'
+_seen = None
+
+    def load_yaml_to_dict(file_path, _seen=None):
+        """
+        Load a YAML file and store its contents in a dictionary.
+    
+        Parameters:
+            file_path (str): Path to the YAML file.
+    
+        Returns:
+            dict: A dictionary containing the parsed YAML entries.
+        """
+        # Check if the file exists before attempting to read it
+        if not os.path.isfile(file_path):
+>           raise FileNotFoundError(f"Error: The file '{file_path}' was not found.")
+E           FileNotFoundError: Error: The file 'applications/issm_model/examples/ISMIP_Choi/reviewer_experiments/friction_inversion_hybrid.yaml' was not found.
+
+/tmp/icesee-letkf-imports/ICESEE/config/config_loader.py:35: FileNotFoundError
+______ test_tuned_low_prior_hybrid_delays_inversion_and_keeps_bed_sparse _______
+
+    def test_tuned_low_prior_hybrid_delays_inversion_and_keeps_bed_sparse():
+        path = (
+            "applications/issm_model/examples/ISMIP_Choi/"
+            "reviewer_experiments/"
+            "friction_inversion_hybrid_low_prior_tuned.yaml"
+        )
+>       tuned = load_yaml_to_dict(path)["enkf-parameters"]
+                ^^^^^^^^^^^^^^^^^^^^^^^
+
+src/tests/test_config_extends.py:47: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+file_path = 'applications/issm_model/examples/ISMIP_Choi/reviewer_experiments/friction_inversion_hybrid_low_prior_tuned.yaml'
+_seen = None
+
+    def load_yaml_to_dict(file_path, _seen=None):
+        """
+        Load a YAML file and store its contents in a dictionary.
+    
+        Parameters:
+            file_path (str): Path to the YAML file.
+    
+        Returns:
+            dict: A dictionary containing the parsed YAML entries.
+        """
+        # Check if the file exists before attempting to read it
+        if not os.path.isfile(file_path):
+>           raise FileNotFoundError(f"Error: The file '{file_path}' was not found.")
+E           FileNotFoundError: Error: The file 'applications/issm_model/examples/ISMIP_Choi/reviewer_experiments/friction_inversion_hybrid_low_prior_tuned.yaml' was not found.
+
+/tmp/icesee-letkf-imports/ICESEE/config/config_loader.py:35: FileNotFoundError
+_______ test_heterogeneous_hybrid_changes_prior_not_assimilation_design ________
+
+    def test_heterogeneous_hybrid_changes_prior_not_assimilation_design():
+        root = (
+            "applications/issm_model/examples/ISMIP_Choi/"
+            "reviewer_experiments/"
+        )
+>       tuned = load_yaml_to_dict(
+            f"{root}friction_inversion_hybrid_low_prior_tuned.yaml"
+        )["enkf-parameters"]
+
+src/tests/test_config_extends.py:68: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+file_path = 'applications/issm_model/examples/ISMIP_Choi/reviewer_experiments/friction_inversion_hybrid_low_prior_tuned.yaml'
+_seen = None
+
+    def load_yaml_to_dict(file_path, _seen=None):
+        """
+        Load a YAML file and store its contents in a dictionary.
+    
+        Parameters:
+            file_path (str): Path to the YAML file.
+    
+        Returns:
+            dict: A dictionary containing the parsed YAML entries.
+        """
+        # Check if the file exists before attempting to read it
+        if not os.path.isfile(file_path):
+>           raise FileNotFoundError(f"Error: The file '{file_path}' was not found.")
+E           FileNotFoundError: Error: The file 'applications/issm_model/examples/ISMIP_Choi/reviewer_experiments/friction_inversion_hybrid_low_prior_tuned.yaml' was not found.
+
+/tmp/icesee-letkf-imports/ICESEE/config/config_loader.py:35: FileNotFoundError
+____ test_synchronized_ibf_wbf_ebf_profiles_differ_only_in_friction_method _____
+
+    def test_synchronized_ibf_wbf_ebf_profiles_differ_only_in_friction_method():
+        root = (
+            "applications/issm_model/examples/ISMIP_Choi/"
+            "rebutal_experiments/"
+        )
+        common_path = Path(f"{root}param.yaml")
+>       common_raw = yaml.safe_load(common_path.read_text())
+                                    ^^^^^^^^^^^^^^^^^^^^^^^
+
+src/tests/test_config_extends.py:116: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/pathlib.py:1027: in read_text
+    with self.open(mode='r', encoding=encoding, errors=errors) as f:
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = PosixPath('applications/issm_model/examples/ISMIP_Choi/rebutal_experiments/param.yaml')
+mode = 'r', buffering = -1, encoding = 'locale', errors = None, newline = None
+
+    def open(self, mode='r', buffering=-1, encoding=None,
+             errors=None, newline=None):
+        """
+        Open the file pointed to by this path and return a file object, as
+        the built-in open() function does.
+        """
+        if "b" not in mode:
+            encoding = io.text_encoding(encoding)
+>       return io.open(self, mode, buffering, encoding, errors, newline)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       FileNotFoundError: [Errno 2] No such file or directory: 'applications/issm_model/examples/ISMIP_Choi/rebutal_experiments/param.yaml'
+
+/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/pathlib.py:1013: FileNotFoundError
+________ test_seaward_gl_prior_changes_only_the_initial_grounding_zone _________
+
+    def test_seaward_gl_prior_changes_only_the_initial_grounding_zone():
+        root = (
+            "applications/issm_model/examples/ISMIP_Choi/"
+            "rebutal_experiments/seaward_gl_prior/"
+        )
+>       raw = yaml.safe_load(Path(f"{root}param.yaml").read_text())
+                             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+src/tests/test_config_extends.py:209: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/pathlib.py:1027: in read_text
+    with self.open(mode='r', encoding=encoding, errors=errors) as f:
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = PosixPath('applications/issm_model/examples/ISMIP_Choi/rebutal_experiments/seaward_gl_prior/param.yaml')
+mode = 'r', buffering = -1, encoding = 'locale', errors = None, newline = None
+
+    def open(self, mode='r', buffering=-1, encoding=None,
+             errors=None, newline=None):
+        """
+        Open the file pointed to by this path and return a file object, as
+        the built-in open() function does.
+        """
+        if "b" not in mode:
+            encoding = io.text_encoding(encoding)
+>       return io.open(self, mode, buffering, encoding, errors, newline)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       FileNotFoundError: [Errno 2] No such file or directory: 'applications/issm_model/examples/ISMIP_Choi/rebutal_experiments/seaward_gl_prior/param.yaml'
+
+/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/pathlib.py:1013: FileNotFoundError
+_________________ test_matched_40yr_method_comparison_profiles _________________
+
+    def test_matched_40yr_method_comparison_profiles():
+        root = (
+            "applications/issm_model/examples/ISMIP_Choi/"
+            "rebutal_experiments/method_comparison_40yr/"
+        )
+>       common = load_yaml_to_dict(f"{root}param.yaml")
+                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+src/tests/test_config_extends.py:282: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+file_path = 'applications/issm_model/examples/ISMIP_Choi/rebutal_experiments/method_comparison_40yr/param.yaml'
+_seen = None
+
+    def load_yaml_to_dict(file_path, _seen=None):
+        """
+        Load a YAML file and store its contents in a dictionary.
+    
+        Parameters:
+            file_path (str): Path to the YAML file.
+    
+        Returns:
+            dict: A dictionary containing the parsed YAML entries.
+        """
+        # Check if the file exists before attempting to read it
+        if not os.path.isfile(file_path):
+>           raise FileNotFoundError(f"Error: The file '{file_path}' was not found.")
+E           FileNotFoundError: Error: The file 'applications/issm_model/examples/ISMIP_Choi/rebutal_experiments/method_comparison_40yr/param.yaml' was not found.
+
+/tmp/icesee-letkf-imports/ICESEE/config/config_loader.py:35: FileNotFoundError
+=============================== warnings summary ===============================
+../../../../opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/site-packages/anyio/pytest_plugin.py:14
+  /opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/site-packages/anyio/pytest_plugin.py:14: PytestRemovedIn10Warning: _pytest.python.CallSpec2 has been renamed to CallSpec.
+  The CallSpec2 alias will be removed in pytest 10.
+  Update imports to use CallSpec instead.
+  See https://docs.pytest.org/en/stable/deprecations.html#callspec2-renamed
+    from _pytest.python import CallSpec2
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ============================
+FAILED src/tests/test_run_models_da_dispatch.py::test_mode_to_target_entries_are_unchanged_and_importable[serial-ICESEE.src.run_model_da.icesee_da_serial-icesee_model_data_assimilation_serial]
+FAILED src/tests/test_run_models_da_dispatch.py::test_mode_to_target_entries_are_unchanged_and_importable[partial-ICESEE.src.run_model_da.icesee_da_partial_parallel-icesee_model_data_assimilation_partial_parallel]
+FAILED src/tests/test_run_models_da_dispatch.py::test_mode_to_target_entries_are_unchanged_and_importable[full-ICESEE.src.run_model_da.icesee_da_full_parallel-icesee_model_data_assimilation_full_parallel]
+FAILED src/tests/test_run_models_da_dispatch.py::test_icepack_real_bootstrap_self_heals_without_a_prior_mode3_runner_import
+FAILED src/tests/test_run_models_da_dispatch.py::test_issm_real_bootstrap_self_heals_without_a_prior_mode3_runner_import
+FAILED src/tests/test_config_extends.py::test_reviewer_controls_inherit_hybrid_observation_design
+FAILED src/tests/test_config_extends.py::test_tuned_low_prior_hybrid_delays_inversion_and_keeps_bed_sparse
+FAILED src/tests/test_config_extends.py::test_heterogeneous_hybrid_changes_prior_not_assimilation_design
+FAILED src/tests/test_config_extends.py::test_synchronized_ibf_wbf_ebf_profiles_differ_only_in_friction_method
+FAILED src/tests/test_config_extends.py::test_seaward_gl_prior_changes_only_the_initial_grounding_zone
+FAILED src/tests/test_config_extends.py::test_matched_40yr_method_comparison_profiles
+11 failed, 55 passed, 1 skipped, 1 warning in 4.63s

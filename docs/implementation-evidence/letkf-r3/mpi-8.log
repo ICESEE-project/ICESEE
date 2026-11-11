@@ -1,0 +1,10 @@
+hwloc/linux: failed to find sysfs cpu topology directory, aborting linux discovery.
+[1794406204.192427] [56a2c8b3b811:9    :f]        vfs_fuse.c:413  UCX  ERROR failed to create VFS socket: Operation not permitted
+[1794406204.195210] [56a2c8b3b811:16   :f]        vfs_fuse.c:413  UCX  ERROR failed to create VFS socket: Operation not permitted
+[1794406204.234765] [56a2c8b3b811:15   :f]        vfs_fuse.c:413  UCX  ERROR failed to create VFS socket: Operation not permitted
+[1794406204.241395] [56a2c8b3b811:10   :f]        vfs_fuse.c:413  UCX  ERROR failed to create VFS socket: Operation not permitted
+[1794406204.241363] [56a2c8b3b811:11   :f]        vfs_fuse.c:413  UCX  ERROR failed to create VFS socket: Operation not permitted
+[1794406204.244269] [56a2c8b3b811:14   :f]        vfs_fuse.c:413  UCX  ERROR failed to create VFS socket: Operation not permitted
+[1794406204.289980] [56a2c8b3b811:12   :f]        vfs_fuse.c:413  UCX  ERROR failed to create VFS socket: Operation not permitted
+[1794406204.323916] [56a2c8b3b811:13   :f]        vfs_fuse.c:413  UCX  ERROR failed to create VFS socket: Operation not permitted
+PASS LETKF MPI members=2, ranks=8, max_abs_error=0
