@@ -280,6 +280,12 @@ def run(replay: Path, output: Path, repeats: int, comm) -> None:
     peak_bytes = int(peak) if os.uname().sysname == "Darwin" else int(peak) * 1024
     memory = comm.gather(peak_bytes, root=0)
     hosts = comm.gather(MPI.Get_processor_name(), root=0)
+    cpuinfo = Path("/proc/cpuinfo")
+    cpu_model = (next((line.split(":", 1)[1].strip()
+                       for line in cpuinfo.read_text().splitlines()
+                       if line.startswith("model name")), "unknown")
+                 if cpuinfo.is_file() else os.uname().machine)
+    cpu_models = comm.gather(cpu_model, root=0)
     gathered = comm.gather(analysis.members, root=0)
     if comm.rank:
         return
@@ -313,6 +319,8 @@ def run(replay: Path, output: Path, repeats: int, comm) -> None:
         "median_slowest_rank_s": statistics.median(slowest),
         "rank_peak_rss_bytes": memory,
         "rank_hosts": hosts,
+        "rank_cpu_models": cpu_models,
+        "sweep_order": os.environ.get("ICESEE_SCALING_ORDER"),
         "slurm": {key: os.environ.get(key) for key in (
             "SLURM_JOB_ID", "SLURM_JOB_PARTITION", "SLURM_JOB_NODELIST",
             "SLURM_JOB_NUM_NODES", "SLURM_CPUS_PER_TASK", "SLURM_MEM_PER_NODE")},

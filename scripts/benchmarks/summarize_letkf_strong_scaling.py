@@ -110,10 +110,13 @@ def summarize(replay: Path, run_dirs: list[Path]) -> dict:
         peak_rss = [int(value) for value in report["rank_peak_rss_bytes"]]
         if len(peak_rss) != ranks or any(value <= 0 for value in peak_rss):
             raise ValueError(f"invalid per-rank RSS record: {directory}")
+        slurm = report.get("slurm", {})
         jobs.append({
-            "directory": str(directory), "job_id": directory.name.rsplit("-", 1)[-1],
+            "directory": str(directory),
+            "job_id": slurm.get("SLURM_JOB_ID") or directory.name.rsplit("-", 1)[-1],
             "ranks": ranks, "source_commit": (directory / "source-commit.txt").read_text().strip(),
-            "slurm": report.get("slurm", {}), "rank_hosts": report.get("rank_hosts", []),
+            "slurm": slurm, "rank_hosts": report.get("rank_hosts", []),
+            "rank_cpu_models": report.get("rank_cpu_models", []),
             "repeat_slowest_rank_s": repetitions,
             "repetition_count": len(repetitions),
             "median_slowest_rank_s": statistics.median(repetitions),
@@ -153,16 +156,26 @@ def summarize(replay: Path, run_dirs: list[Path]) -> dict:
     source_commits = sorted({job["source_commit"] for job in jobs})
     partitions = sorted({job["slurm"].get("SLURM_JOB_PARTITION")
                          for job in jobs if job["slurm"].get("SLURM_JOB_PARTITION")})
+    cpu_models = sorted({model for job in jobs for model in job["rank_cpu_models"]})
     placement_consistent = all(
-        job["slurm"].get("SLURM_JOB_PARTITION") == "cpu-medium"
+        job["slurm"].get("SLURM_JOB_PARTITION") == "cpu-small"
         and job["slurm"].get("SLURM_JOB_NUM_NODES") == "1"
         and job["slurm"].get("SLURM_CPUS_PER_TASK") == "1"
         and len(job["rank_hosts"]) == job["ranks"]
         and len(set(job["rank_hosts"])) == 1
+        and len(job["rank_cpu_models"]) == job["ranks"]
+        and len(set(job["rank_cpu_models"])) == 1
         and job["repetition_count"] >= 2
-        for job in jobs)
+        for job in jobs) and len(cpu_models) == 1
+    allocations = {}
+    for job in jobs:
+        allocations.setdefault(job["job_id"], []).append(job)
+    complete_sweeps = sorted(job_id for job_id, group in allocations.items()
+                             if sorted(job["ranks"] for job in group) == list(RANKS)
+                             and len({host for job in group for host in job["rank_hosts"]}) == 1)
     all_within_tolerance = all(job["state_parity"]["within_tolerance"] for job in jobs)
-    ready = (all_within_tolerance and all(len(grouped[r]) >= 3 for r in RANKS)
+    ready = (all_within_tolerance and len(complete_sweeps) >= 3
+             and len(complete_sweeps) == len(allocations)
              and len(source_commits) == 1 and placement_consistent)
     for job in jobs:
         del job["analysis_file"]
@@ -178,9 +191,11 @@ def summarize(replay: Path, run_dirs: list[Path]) -> dict:
         "all_within_tolerance": all_within_tolerance,
         "benchmark_source_commits": source_commits,
         "slurm_partitions": partitions,
+        "cpu_models": cpu_models,
         "placement_consistent": placement_consistent,
+        "complete_sweep_allocations": complete_sweeps,
         "paper_ready": ready,
-        "paper_readiness_rule": "3 independent jobs per rank at 1,2,4,8; two repetitions per job; one benchmark commit; one cpu-medium node with one bound CPU per rank; all analyses within tolerance",
+        "paper_readiness_rule": "3 independent complete 1,2,4,8 sweeps on one cpu-small node per sweep; two repetitions per rank; one benchmark commit and CPU model; one bound CPU per rank; all analyses within tolerance",
         "scaling": scaling, "jobs": jobs,
     }
 
