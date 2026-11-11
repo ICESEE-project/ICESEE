@@ -45,8 +45,9 @@ def test_file_backed_letkf_matches_snapshot_and_commits_without_snapshot(tmp_pat
     kwargs = dict(Nens=3, filter_type="LETKF", observation_error_model="diagonal",
                   letkf_target_chunk_size=2, observation_row_chunk_size=1,
                   analysis_memory_budget_mb=1)
+    physical_coordinates = np.array([4., 1., 3., 0., 2.])[:, None]
     request = nodal_request(
-        reference.layout, np.arange(5.)[:, None], np.array([0, 4]),
+        reference.layout, physical_coordinates, np.array([0, 4]),
         np.array([2., 7.]), np.ones(2), global_nodes=5,
         owned_node_start=0, radius=6.)
     expected = run_native_global_analysis_cycle(
@@ -62,7 +63,7 @@ def test_file_backed_letkf_matches_snapshot_and_commits_without_snapshot(tmp_pat
     streaming.snapshot_owned = lambda **_: (_ for _ in ()).throw(
         AssertionError("LETKF requested a whole-member snapshot"))
     stored_request = nodal_request(
-        streaming.layout, np.arange(5.)[:, None], np.array([0, 4]),
+        streaming.layout, physical_coordinates, np.array([0, 4]),
         np.array([2., 7.]), np.ones(2), global_nodes=5,
         owned_node_start=0, radius=6.)
     result = run_native_letkf_store_cycle(

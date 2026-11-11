@@ -253,7 +253,17 @@ def _apply_letkf_batched(forecast, target, observations, values, variances,
     collective_check(topology, lambda: _require(
         metadata_reserve <= budget,
         f"LETKF batched metadata/cache reserve {metadata_reserve} exceeds budget {budget}"))
-    unique_coords, inverse = np.unique(target.coordinates, axis=0, return_inverse=True)
+    unique_coords, first, inverse = np.unique(
+        target.coordinates, axis=0, return_index=True, return_inverse=True)
+    # Group targets by their first owned-row occurrence, not lexicographic
+    # x/y order. On nodal block layouts this keeps each target batch near
+    # contiguous node rows in every field, so a file-backed store serves a
+    # batch with a few hyperslabs instead of one read/write per scattered row.
+    spatial_order = np.argsort(first, kind="stable")
+    old_to_new = np.empty(len(spatial_order), dtype=np.int64)
+    old_to_new[spatial_order] = np.arange(len(spatial_order))
+    unique_coords = unique_coords[spatial_order]
+    inverse = old_to_new[inverse]
     order = np.argsort(inverse, kind="stable")
     offsets = np.concatenate(([0], np.cumsum(np.bincount(inverse, minlength=len(unique_coords)))))
     max_rows_per_coordinate = int(np.diff(offsets).max()) if len(unique_coords) else 0
@@ -334,9 +344,14 @@ def _apply_letkf_batched(forecast, target, observations, values, variances,
                 topology.spatial_comm.Allreduce(local[0], gram)
                 topology.spatial_comm.Allreduce(local[1], rhs)
                 topology.spatial_comm.Allreduce(local[2], hits)
+                # Every spatial root receives the same reduced products, but
+                # only the target owner needs their transforms. Solving on
+                # all roots repeated the eigensolver P_spatial times and
+                # obscured strong-scaling behavior.
                 transforms = collective_check(topology, lambda: np.stack([
                     LETKFProducts(gram[i], rhs[i], int(hits[i])).transform()
-                    for i in range(batch_size)]))
+                    for i in range(batch_size)])
+                    if topology.spatial_rank == owner else None)
             else:
                 collective_check(topology, lambda: None)
             transforms = topology.ensemble_comm.bcast(transforms, root=0)
