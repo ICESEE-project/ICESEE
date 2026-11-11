@@ -196,8 +196,10 @@ class _MatlabServer:
                 or "SINGULARITY_NAME" in os.environ
             )
 
-            if in_container:
-                # In container mode, preserve existing MPI/OpenMPI runtime
+            if in_container or os.environ.get("ICESEE_PRESERVE_ISSM_MPI_PATHS") == "1":
+                # ISSM's compiled MATLAB modules may depend on the MPI runtime
+                # from the active Spack environment.  The legacy path removal
+                # below strips that runtime and makes MEX loading fail.
                 os.environ['PATH'] = f"{original_path}:{new_path}" if original_path else new_path
                 os.environ['LD_LIBRARY_PATH'] = (
                     f"{original_ld_library_path}:{new_ld_library_path}"

@@ -111,6 +111,47 @@ def test_build_static_config_is_rank_independent_and_derives_nt(tmp_path):
     assert np.allclose(kwargs2["t"], kwargs["t"])
 
 
+def test_bed_prior_follows_successful_truth_and_precedes_nurged(tmp_path, monkeypatch):
+    output = tmp_path / "output"
+    output.mkdir()
+    with h5py.File(output / "mesh_idxy_0.h5", "w") as mesh:
+        mesh["fric_x"] = [0.0, 1.0]
+    calls = []
+
+    def fake_references(**kwargs):
+        if kwargs["generate_true_state"]:
+            calls.append("truth")
+            with h5py.File(output / "true_nurged_states.h5", "w") as truth:
+                data = np.zeros((12, 2))
+                data[8:10, 0] = [-100.0, -200.0]
+                truth["true_state"] = data
+        else:
+            assert (tmp_path / "bed_kriging_results.h5").exists()
+            calls.append("nurged")
+        return kwargs
+
+    def fake_prior(**kwargs):
+        assert calls == ["truth"]
+        assert kwargs["Ne"] == 2
+        with h5py.File(kwargs["output_file"], "w") as prior:
+            prior["bed_ens"] = np.array([[-100.0, -110.0], [-200.0, -210.0]])
+        calls.append("bed_prior")
+
+    monkeypatch.setattr(runner, "generate_true_wrong_state", fake_references)
+    monkeypatch.setattr(runner, "generate_bed_kriging", fake_prior)
+    result = runner._generate_references_and_bed_prior(dict(
+        generate_bed_kriging=True,
+        generate_true_state=True,
+        generate_nurged_state=True,
+        icesee_path=str(tmp_path),
+        data_path="output",
+        Nens=2,
+    ))
+    assert calls == ["truth", "bed_prior", "nurged"]
+    assert result["generate_true_state"] is True
+    assert result["generate_nurged_state"] is True
+
+
 class _FakePool:
     member_ids = [0, 1]
 

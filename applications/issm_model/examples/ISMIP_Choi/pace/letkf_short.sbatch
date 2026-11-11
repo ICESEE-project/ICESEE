@@ -30,6 +30,7 @@ export ICESEE_SPACK_ROOT="${ICESEE_SPACK_ROOT:-$(dirname "$(dirname "$ICESEE_SOU
 export OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1
 export BLIS_NUM_THREADS=1 NUMEXPR_NUM_THREADS=1 PYTHONUNBUFFERED=1
 source "$ICESEE_SPACK_ROOT/scripts/activate.sh"
+export ICESEE_PRESERVE_ISSM_MPI_PATHS=1
 [[ -x "${ISSM_DIR:?}/bin/issm.exe" ]] || { echo "ISSM solver is unavailable" >&2; exit 2; }
 command -v matlab >/dev/null || { echo "MATLAB bridge is unavailable" >&2; exit 2; }
 

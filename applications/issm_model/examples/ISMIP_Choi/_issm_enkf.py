@@ -108,7 +108,7 @@ def generate_true_state(**icesee_kwargs):
     except Exception as e:
         print(f"[ICESEE Generate-True-State] Error generating true state: {e}")
         server.kill_matlab_processes()
-        return None
+        raise RuntimeError("ISSM true-state forecast failed") from e
 
     # On completion now fetch the true state from the Matlab output file to the ICESEE side (.h5 file)
     # -- fetch the true state vector
@@ -257,6 +257,7 @@ def generate_nurged_state(**icesee_kwargs):
     except Exception as e:
         print(f"[ICESEE Generate-Nurged-State] Error generating nurged state: {e}")
         server.kill_matlab_processes()
+        raise RuntimeError("ISSM nurged-state forecast failed") from e
 
     # -- fetch the nurged state vector
     nurged_filename = f'{icesee_path}/{data_path}/ensemble_nurged_state_{ens_id}.h5'
@@ -413,6 +414,7 @@ def initialize_ensemble(ens, **icesee_kwargs):
     except Exception as e:
         print(f"[ICESEE Initialize ensemble]] Error initializing ensemble: {e}")
         server.kill_matlab_processes()
+        raise RuntimeError(f"ISSM ensemble initialization failed for member {ens_id}") from e
 
 
     #  -- Read data from the ISSM side to be accessed by ICESEE on the python side

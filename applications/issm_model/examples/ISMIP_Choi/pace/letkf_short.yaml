@@ -35,6 +35,7 @@ enkf-parameters:
   generate_synthetic_obs: 1
   generate_true_state: 1
   generate_nurged_state: 1
+  generate_bed_kriging: true
   initialize_ensemble: 1
   initial_spread_factor: 1.0
   sequential_ensemble_initialization: 0

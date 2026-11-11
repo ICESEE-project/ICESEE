@@ -137,6 +137,9 @@ from ICESEE.applications.issm_model.examples.ISMIP_Choi._issm_model import (
 from ICESEE.applications.issm_model.examples.ISMIP_Choi._issm_native import (
     ISMIP_CHOI_NATIVE_ADAPTER,
 )
+from ICESEE.applications.issm_model.examples.ISMIP_Choi.generate_bed_kringing import (
+    generate_bed_kriging,
+)
 from ICESEE.applications.issm_model.issm_utils.matlab2python.mat2py_utils import (
     MatlabServer,
     add_issm_dir_to_sys_path,
@@ -177,6 +180,67 @@ from ICESEE.src.utils.utils import UtilsFunctions
 
 _SUPPORTED_ERROR_MODES = {"legacy_prior_anomalies", "stochastic_r"}
 _DEFAULT_RUN_ID = "issm-ismip-choi-mode3"
+
+
+def _generate_references_and_bed_prior(icesee_kwargs: dict) -> dict:
+    """Make the short ISSM bed prior after its real truth solve.
+
+    The historical ISMIP_Choi setup reads this file during both nurged-state
+    generation and member initialization, so it cannot be generated after the
+    combined true/nurged helper returns. Keep the two calls opt-in.
+    """
+    if not icesee_kwargs.get("generate_bed_kriging", False):
+        return generate_true_wrong_state(**icesee_kwargs)
+    if not icesee_kwargs.get("generate_true_state", False):
+        raise ValueError("generate_bed_kriging requires a fresh true-state solve")
+
+    want_nurged = bool(icesee_kwargs.get("generate_nurged_state", False))
+    truth_kwargs = dict(icesee_kwargs, generate_nurged_state=False)
+    icesee_kwargs = generate_true_wrong_state(**truth_kwargs)
+
+    icesee_path = os.path.abspath(icesee_kwargs["icesee_path"])
+    data_path = icesee_kwargs["data_path"]
+    truth_path = os.path.join(icesee_path, data_path, "true_nurged_states.h5")
+    mesh_path = os.path.join(icesee_path, data_path, "mesh_idxy_0.h5")
+    with h5py.File(mesh_path, "r") as mesh, h5py.File(truth_path, "r") as truth:
+        nodes = len(mesh["fric_x"])
+        state = truth["true_state"]
+        if state.shape[0] != nodes * 6 or state.shape[1] < 1:
+            raise ValueError(
+                f"ISSM truth shape {state.shape} does not match six fields on {nodes} vertices"
+            )
+        first = state[:, 0]
+        if not np.isfinite(first).all() or not np.any(first[4 * nodes:5 * nodes]):
+            raise ValueError("ISSM true-state solve produced invalid or empty bed data")
+
+    output_file = os.path.join(icesee_path, "bed_kriging_results.h5")
+    generate_bed_kriging(
+        icesee_path=icesee_path,
+        data_path=data_path,
+        Ne=int(icesee_kwargs["Nens"]),
+        stride_km=float(icesee_kwargs.get("bed_obs_stride", 10)),
+        track_half_width_m=float(icesee_kwargs.get("bed_obs_track_half_width_m", 2500)),
+        sill_bed=float(icesee_kwargs.get("sill_bed", 4000)),
+        range_bed=float(icesee_kwargs.get("range_bed", 50000)),
+        nugget_bed=float(icesee_kwargs.get("nugget_bed", 200)),
+        seed_base=int(icesee_kwargs.get("base_seed", 42)),
+        output_file=output_file,
+    )
+    with h5py.File(output_file, "r") as prior:
+        bed_ens = prior["bed_ens"]
+        if bed_ens.shape != (nodes, int(icesee_kwargs["Nens"])):
+            raise ValueError(f"ISSM bed prior has unexpected shape {bed_ens.shape}")
+        if not np.isfinite(bed_ens[:]).all():
+            raise ValueError("ISSM bed prior has nonfinite values")
+
+    if want_nurged:
+        nurged_kwargs = dict(
+            icesee_kwargs, generate_true_state=False, generate_nurged_state=True
+        )
+        icesee_kwargs = generate_true_wrong_state(**nurged_kwargs)
+    icesee_kwargs["generate_true_state"] = True
+    icesee_kwargs["generate_nurged_state"] = want_nurged
+    return icesee_kwargs
 
 
 def _build_static_config(icesee_kwargs: dict, *, icesee_cwd: str,
@@ -477,7 +541,7 @@ def run_issm_execution_mode_3(**icesee_kwargs):
     observation_time = 0.0
     if world_rank == 0:
         _t = MPI.Wtime()
-        icesee_kwargs = generate_true_wrong_state(**icesee_kwargs)
+        icesee_kwargs = _generate_references_and_bed_prior(icesee_kwargs)
         true_wrong_time = MPI.Wtime() - _t
         _t = MPI.Wtime()
         icesee_kwargs = generate_synthetic_observations(**icesee_kwargs)
