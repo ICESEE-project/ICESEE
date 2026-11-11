@@ -185,6 +185,36 @@ def _analysis(shards: list[dict], xy: np.ndarray, *, radius: float) -> tuple[lis
     }
 
 
+def load_published_checkpoint(manifest_path: Path, *, bundle_roots: tuple[Path, Path],
+                              worker_binary: Path, times: dict) -> tuple[dict, list[Path]]:
+    """Refuse an incomplete, stale, or wrong-build native ensemble snapshot."""
+
+    checkpoint = json.loads(manifest_path.read_text())
+    if checkpoint.get("format") != "icesee-issm-two-member-native-checkpoint-probe-v1":
+        raise ValueError("unsupported published native ensemble checkpoint")
+    prior_cycle = checkpoint["committed_analysis_cycle"]
+    if prior_cycle not in (1, 2):
+        raise ValueError("published native checkpoint has the wrong analysis cycle")
+    expected_time = times["start"] + prior_cycle * times["step"]
+    if abs(checkpoint["physical_time_years"] - expected_time) > 1e-12:
+        raise ValueError("published native checkpoint has the wrong physical time")
+    if checkpoint["worker_sha256"] != _sha(worker_binary):
+        raise ValueError("published native checkpoint has a different worker build")
+    if checkpoint["prepared_bundle_sha256"] != [_sha(root / "manifest.json") for root in bundle_roots]:
+        raise ValueError("published native checkpoint has different prepared inputs")
+    records = checkpoint["partitions"]
+    if (len(records) != 2 or [record["member_id"] for record in records] != [0, 1] or
+            [record["file"] for record in records] != ["color_0.ckpt", "color_1.ckpt"]):
+        raise ValueError("published native checkpoint lacks a canonical member partition")
+    paths = []
+    for record in records:
+        partition = manifest_path.parent / record["file"]
+        if not partition.is_file() or partition.stat().st_size != record["bytes"] or _sha(partition) != record["sha256"]:
+            raise ValueError("published native checkpoint partition is missing, stale, or corrupt")
+        paths.append(partition)
+    return checkpoint, paths
+
+
 def run(bundle_roots: tuple[Path, Path], output: Path, *, worker_binary: Path,
         srun: str, radius: float, restart_after_cycle: int | None = None,
         reference_run: Path | None = None,
@@ -256,28 +286,11 @@ def run(bundle_roots: tuple[Path, Path], output: Path, *, worker_binary: Path,
     start_cycle = 1
     restart_paths = None
     if resume_manifest:
-        checkpoint = json.loads(resume_manifest.read_text())
-        if checkpoint.get("format") != "icesee-issm-two-member-native-checkpoint-probe-v1":
-            raise ValueError("unsupported published native ensemble checkpoint")
+        checkpoint, restart_paths = load_published_checkpoint(
+            resume_manifest, bundle_roots=bundle_roots,
+            worker_binary=worker_binary, times=times,
+        )
         prior_cycle = checkpoint["committed_analysis_cycle"]
-        if prior_cycle not in (1, 2):
-            raise ValueError("published native checkpoint has the wrong analysis cycle")
-        expected_time = times["start"] + prior_cycle * times["step"]
-        if abs(checkpoint["physical_time_years"] - expected_time) > 1e-12:
-            raise ValueError("published native checkpoint has the wrong physical time")
-        if checkpoint["worker_sha256"] != _sha(worker_binary):
-            raise ValueError("published native checkpoint has a different worker build")
-        if checkpoint["prepared_bundle_sha256"] != [_sha(root / "manifest.json") for root in bundle_roots]:
-            raise ValueError("published native checkpoint has different prepared inputs")
-        records = checkpoint["partitions"]
-        if len(records) != 2 or [record["member_id"] for record in records] != [0, 1]:
-            raise ValueError("published native checkpoint lacks a member partition")
-        restart_paths = []
-        for record in records:
-            partition = resume_manifest.parent / record["file"]
-            if partition.stat().st_size != record["bytes"] or _sha(partition) != record["sha256"]:
-                raise ValueError("published native checkpoint partition is stale or corrupt")
-            restart_paths.append(partition)
         start_cycle = prior_cycle + 1
         restart_report = checkpoint.copy()
         restart_report["source_manifest"] = str(resume_manifest)
