@@ -4,6 +4,8 @@ Updated 11 November 2026. This is the living methods and evidence record for a f
 
 The additional [LETKF strong-scaling protocol](letkf-strong-scaling.md) fixes Icepack and ISSM analysis-only rank sweeps on real retained states. Its parallel-efficiency figure will be distinct from the numerical and scientific accuracy evidence.
 
+The first ISSM one-job-per-rank sweep passed analyzed-state parity, but Slurm placed rank counts in `cpu-large`, `cpu-medium` and `cpu-small` partitions. Its timing ratios are therefore exploratory and excluded from the paper efficiency figure. The controlled design runs all rank counts inside each eight-task, one-node allocation and repeats the allocation three times per case.
+
 ## Research questions and claim boundaries
 
 1. Can one deterministic, model-independent localized ensemble transform run with distributed owned rows while reproducing independently checked Kalman and MPI results?
@@ -77,6 +79,7 @@ Native checkpoint probe `15488535` wrote a 9,486,445-byte full-model snapshot, d
 | Real PIG file-backed EnKF | `15488737`; restart `15489038` | `applications/icepack_model/examples/idealized_pig/pace_runs/store-short-15488737/validation.json`; `pace_runs/store-resume-15489038/validation.json` |
 | Real PIG file-backed LETKF | `15490092`; optimized `15491068`; restart `15491071`; snapshot comparison | `applications/icepack_model/examples/idealized_pig/pace_runs/letkf-store-short-15490092/validation.json`, `storage-parity.json`, `data/performance.json`; `pace_runs/letkf-store-short-15491068/validation.json`, `optimized-parity.json`, `data/performance.json`; `pace_runs/letkf-store-resume-15491071/validation.json` |
 | Preliminary ISSM LETKF analysis strong scaling | replay `15491067`; ranks 1/2/4/8: `15491307`/`15491427`/`15491431`/`15491435` | `applications/issm_model/examples/ISMIP_Choi/pace_runs/letkf-strong-summary-preliminary.json`; see [strong-scaling protocol](letkf-strong-scaling.md) |
+| PIG LETKF analysis replay dataset | preparation `15492360` | `applications/icepack_model/examples/idealized_pig/pace_runs/letkf-strong-prepare-15492360/replay/manifest.json` and `replay.h5`; see [strong-scaling protocol](letkf-strong-scaling.md) |
 | Real ISSM bridge | `15483934`; measured `15486475` | `applications/issm_model/examples/ISMIP_Choi/pace_runs/letkf-short-15483934`; `pace_runs/letkf-short-15486475/f0-measurement.json` |
 | Instrumented F0 with same-input state parity | `15489291` versus `15486475` | `applications/issm_model/examples/ISMIP_Choi/pace_runs/letkf-short-15489291/validation.json`, `f0-parity.json`, `work/applications/issm_model/examples/ISMIP_Choi/output/performance.json`, and `f0-measurement.json` |
 | F1 same-input direct parity | `15485259`, `15485705`, `15485748` | `applications/issm_model/examples/ISMIP_Choi/pace_runs/bridge-reference-15485748/parity-report.json` |
