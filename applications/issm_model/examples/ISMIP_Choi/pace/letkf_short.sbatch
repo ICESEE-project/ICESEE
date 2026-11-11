@@ -87,7 +87,7 @@ data_dir="$case_dir/output"
 cmd=(srun --mpi=pmix --exact --exclusive --nodes=1 --ntasks=1
      --cpus-per-task=4 --hint=nomultithread --cpu-bind=cores
      python "$ICESEE_SOURCE_ROOT/scripts/benchmarks/run_issm_forecast_scaling.py"
-     --measure --working-path="$case_dir"
+     --measure --sample-interval=0.1 --working-path="$case_dir"
      --output="$outdir/f0-measurement.json"
      --performance-json="$data_dir/performance.json"
      -- python run_da_issm.py --execution_mode=3

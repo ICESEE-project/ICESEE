@@ -35,6 +35,13 @@ from ICESEE.applications.issm_model.examples.ISMIP_Choi import mode3_runner  # n
 # --- Initialize MPI ---
 icesee_rank, icesee_size, icesee_comm, ens_id = ParallelManager().icesee_mpi_init(icesee_kwargs)
 
+# Mode 3 owns its MATLAB server and model setup. Dispatch before the legacy
+# one-member-per-rank setup, which otherwise starts another server with the
+# same command file and leaves a dead server to wait on at shutdown.
+if int(icesee_kwargs.get('execution_mode', 0)) == 3:
+    icesee_model_data_assimilation(**icesee_kwargs)
+    sys.exit(0)
+
 # print(f"[DEBUG] MPI rank: {icesee_rank}, size: {icesee_size} ens_id: {ens_id}")
 
 # --- get current working directory ---

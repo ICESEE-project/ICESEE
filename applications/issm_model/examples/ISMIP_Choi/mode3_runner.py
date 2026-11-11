@@ -89,17 +89,9 @@ has ``ens_id=0``) calls them, reusing its own already-built server --
 ``src/EnKF/_generate_true_wrong_state.py`` itself always forces
 ``ens_id=rank_world=0`` internally, so this requires no extra parameterization.
 
-``run_da_issm.py``'s own unconditional top-level setup (its own
-one-member-per-rank ``MatlabServer`` and ``initialize_model`` call, before
-dispatching to ``icesee_model_data_assimilation``) still runs even when
-``execution_mode: 3`` is selected, exactly mirroring the accepted tradeoff
-already documented in idealized_pig's ``mode3_runner.py`` for its own
-pre-dispatch Firedrake mesh init: some redundant setup work (here, one extra
-MATLAB subprocess per rank that this runner's own independent server
-supersedes) rather than risk regressing modes 0-2 by restructuring that
-script.  ``run_da_issm.py``'s own ``server.shutdown()`` shuts down only that
-unused pre-dispatch server; this runner is responsible for shutting down the
-servers it builds itself.
+``run_da_issm.py`` dispatches mode 3 before the legacy pre-dispatch MATLAB
+server and model setup. This runner owns and shuts down its one server per
+active ensemble slot. Modes 0-2 retain their existing setup path.
 
 Output writing
 ----------------
@@ -180,6 +172,64 @@ from ICESEE.src.utils.utils import UtilsFunctions
 
 _SUPPORTED_ERROR_MODES = {"legacy_prior_anomalies", "stochastic_r"}
 _DEFAULT_RUN_ID = "issm-ismip-choi-mode3"
+
+
+def _apply_issm_letkf_controls(*, analysis_vec, forecast_vec, global_rows,
+                               icesee_kwargs):
+    """Apply shared increment policy and rebuild a valid nodal ISSM geometry."""
+    from ICESEE.src.parallelization._mpi_analysis_functions import (
+        apply_analysis_controls_local,
+    )
+
+    fields = list(icesee_kwargs["vec_inputs"])
+    if fields != ["Thickness", "Surface", "Vx", "Vy", "bed", "coefficient"]:
+        raise NotImplementedError("ISSM LETKF geometry controls require six native nodal fields")
+    controlled = apply_analysis_controls_local(
+        analysis_vec=analysis_vec, forecast_vec=forecast_vec,
+        global_rows=global_rows, icesee_kwargs=icesee_kwargs,
+    )
+    rows = np.asarray(global_rows, dtype=np.int64)
+    nodes = int(icesee_kwargs["nd"]) // len(fields)
+    node_ids = np.unique(rows % nodes)
+    block_ids = rows // nodes
+    positions = []
+    for block in range(len(fields)):
+        indexes = np.flatnonzero(block_ids == block)
+        indexes = indexes[np.argsort(rows[indexes] % nodes)]
+        if not np.array_equal(rows[indexes] % nodes, node_ids):
+            raise ValueError("ISSM LETKF controls require all fields for each target node")
+        positions.append(indexes)
+
+    h = np.maximum(controlled[positions[0]], 1.0)
+    bed = controlled[positions[4]]
+    coefficient = np.clip(
+        controlled[positions[5]],
+        float(icesee_kwargs.get("min_friction", 1900)),
+        float(icesee_kwargs.get("max_friction", 4200)),
+    )
+    vx = controlled[positions[2]]
+    vy = controlled[positions[3]]
+    speed = np.hypot(vx, vy)
+    max_speed = float(icesee_kwargs.get("max_analysis_speed", 5000.0))
+    if not np.isfinite(max_speed) or max_speed <= 0:
+        raise ValueError("max_analysis_speed must be positive and finite")
+    velocity_scale = np.minimum(1.0, max_speed / np.maximum(speed, 1.0))
+    di = float(icesee_kwargs.get("rho_ice", 917.0)) / float(
+        icesee_kwargs.get("rho_water", 1028.0)
+    )
+    if not 0.0 < di < 1.0:
+        raise ValueError("ISSM density ratio must be between zero and one")
+    grounded = h + bed / di >= 0.0
+    surface = np.where(grounded, bed + h, (1.0 - di) * h)
+
+    controlled[positions[0]] = h
+    controlled[positions[1]] = surface
+    controlled[positions[2]] = vx * velocity_scale
+    controlled[positions[3]] = vy * velocity_scale
+    controlled[positions[5]] = coefficient
+    if not np.isfinite(controlled).all():
+        raise FloatingPointError("ISSM LETKF controls produced nonfinite fields")
+    return controlled
 
 
 def _generate_references_and_bed_prior(icesee_kwargs: dict) -> dict:
@@ -677,6 +727,7 @@ def run_issm_execution_mode_3(**icesee_kwargs):
             icesee_kwargs=icesee_kwargs,
             error_mode=error_mode,
             apply_inversion=apply_inversion,
+            analysis_row_controls=_apply_issm_letkf_controls if is_letkf else None,
             **extra_analysis,
         )
         time_forecast_step += MPI.Wtime() - _t

@@ -52,6 +52,7 @@ from mpi4py import MPI
 from ICESEE.src.parallelization.distributed_mode3_registry import get_execution_mode_3
 from ICESEE.src.parallelization.distributed_native_cycle import NativeCycleResult
 from ICESEE.applications.issm_model.examples.ISMIP_Choi import _issm_enkf as issm_enkf
+from ICESEE.applications.issm_model.issm_utils.matlab2python.mat2py_utils import _MatlabServer
 
 
 def test_issm_registers_its_mode3_runner():
@@ -188,6 +189,58 @@ def test_issm_truth_columns_match_physical_time_grid(tmp_path, monkeypatch):
         assert np.array_equal(state[indices[name], 0], [10 * i + 1, 10 * i + 2])
         assert np.array_equal(state[indices[name], 1], [10 * i + 2, 10 * i + 3])
         assert np.array_equal(state[indices[name], 2], [10 * i + 3, 10 * i + 4])
+
+
+def test_issm_letkf_controls_bound_increments_and_rebuild_geometry():
+    fields = ["Thickness", "Surface", "Vx", "Vy", "bed", "coefficient"]
+    forecast = np.array([
+        [500, 505], [500, 505],       # Thickness
+        [400, 405], [53.5, 54.0],   # Surface
+        [1000, 1100], [800, 900],   # Vx
+        [0, 0], [0, 0],             # Vy
+        [-100, -100], [-600, -600], # bed
+        [2500, 2550], [2500, 2550],# coefficient
+    ], dtype=float)
+    analysis = forecast.copy()
+    analysis[0] -= 1000
+    analysis[4] += 10000
+    analysis[8] += 100
+    analysis[10] -= 10000
+    options = dict(
+        nd=12, Nens=2, vec_inputs=fields, num_state_vars=4,
+        analysis_relaxation_factor=0.7,
+        analysis_relaxation_factors={"bed": 1.0},
+        analysis_increment_limits={
+            "Thickness": 300, "Surface": 300, "Vx": 2500,
+            "Vy": 2500, "bed": 20, "coefficient": 300,
+        },
+        min_friction=1900, max_friction=4200,
+        rho_ice=917, rho_water=1028, max_analysis_speed=5000,
+    )
+    controlled = runner._apply_issm_letkf_controls(
+        analysis_vec=analysis, forecast_vec=forecast,
+        global_rows=np.arange(12), icesee_kwargs=options,
+    )
+    assert np.all(controlled[0:2] >= 1.0)
+    assert np.all((controlled[10:12] >= 1900) & (controlled[10:12] <= 4200))
+    assert np.all(np.hypot(controlled[4:6], controlled[6:8]) <= 5000 + 1e-10)
+    h, surface, bed = controlled[0:2], controlled[2:4], controlled[8:10]
+    ratio = 917 / 1028
+    np.testing.assert_allclose(
+        surface, np.where(h + bed / ratio >= 0, h + bed, (1 - ratio) * h)
+    )
+    assert np.max(np.abs(controlled[8:10] - forecast[8:10])) <= 20
+    assert np.max(np.abs(controlled[10:12] - forecast[10:12])) <= 300
+
+
+def test_matlab_command_fails_promptly_after_server_exit(tmp_path):
+    server = object.__new__(_MatlabServer)
+    server.cmdfile = str(tmp_path / "command.txt")
+    server.statusfile = str(tmp_path / "status.txt")
+    server.process = types.SimpleNamespace(poll=lambda: 1)
+    server.comm = None
+    server.verbose = False
+    assert server.send_command("exit", timeout=0.1) is False
 
 
 class _FakePool:

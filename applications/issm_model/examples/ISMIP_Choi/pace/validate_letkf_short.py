@@ -169,6 +169,10 @@ def validate(run_dir: Path) -> dict:
     require(performance["run"]["forecast_steps"] == 2 and
             performance["run"]["analysis_events"] == 2,
             "ISSM performance report lacks two real forecast/analysis steps")
+    run_log = (run_dir / "stdout.log").read_text(errors="replace")
+    require("Rejecting catastrophic" not in run_log and
+            "using persistence" not in run_log,
+            "ISSM rejected a member or substituted persistence for a forecast")
     f0 = json.loads((run_dir / "f0-measurement.json").read_text())
     require(f0["measured_command"]["exit_code"] == 0, "F0 wrapper saw a failed command")
     process_names = list(f0["measured_command"]["process_names_peak"])
