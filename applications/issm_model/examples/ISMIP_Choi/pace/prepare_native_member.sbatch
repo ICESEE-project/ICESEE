@@ -26,5 +26,6 @@ outdir="$source_root/applications/issm_model/examples/ISMIP_Choi/pace_runs/prepa
 [[ ! -e "$outdir" && ! -L "$outdir" ]] || exit 2
 python "$source_root/scripts/benchmarks/prepare_issm_native_member.py" \
   "$ICESEE_SOURCE_RUN" "$outdir" --member="${ICESEE_MEMBER_ID:-0}" \
-  --step=2 --start-time=0.4 --dt=0.2 \
+  --step="${ICESEE_FORECAST_STEP:-2}" \
+  --start-time="${ICESEE_START_TIME:-0.4}" --dt="${ICESEE_DT:-0.2}" \
   --horizon-steps="${ICESEE_HORIZON_STEPS:-1}"

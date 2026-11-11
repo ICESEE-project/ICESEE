@@ -591,11 +591,13 @@ function run_model(data_fname, ens_id, rank, nprocs, k, dt, tinitial, tfinal)
                       max(input_speed));
             end
 
-            % --time stepping
+            % The first forecast uses the same physical time contract as
+            % later cycles.  The historical 0.2-year values masked a
+            % mismatched first step when the configured dt was different.
             md.timestepping = timestepping();
-            md.timestepping.time_step = 0.2;
-            md.timestepping.start_time = 0;
-            md.timestepping.final_time = 0.2;
+            md.timestepping.time_step = dt;
+            md.timestepping.start_time = tinitial;
+            md.timestepping.final_time = tfinal;
             md.settings.output_frequency = output_frequency; %make sure this is set to 1 for
             
             % Ensure minimum ice thickness

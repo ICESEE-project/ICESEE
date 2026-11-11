@@ -45,7 +45,7 @@ def prepare(source_run: Path, destination: Path, *, member: int, step: int,
         raise FileExistsError(f"preparation must use a fresh directory: {destination}")
     if not os.environ.get("SLURM_JOB_ID"):
         raise RuntimeError("native ISSM preparation requires a Slurm allocation")
-    if member < 0 or step < 1 or dt <= 0 or start_time < 0 or horizon_steps < 1:
+    if member < 0 or step < 0 or dt <= 0 or start_time < 0 or horizon_steps < 1:
         raise ValueError("member, step and physical time must be valid")
     end_time = start_time + dt * horizon_steps
     source_example = source_run / "issm_example"
