@@ -1,10 +1,6 @@
 # Idealized PIG: Mode-3 run on PACE
 
-The `features_debug` branch includes the scientific updates, upstream
-`main`, and the runtime repairs used in the successful five-year Mode-3 check.
-Modes 1 and 2 also completed the five-year confirmation after the history and
-finalization repairs. See [RUNTIME_DECISION.md](RUNTIME_DECISION.md) for evidence
-and remaining scaling limits.
+The [PIG runtime validation](RUNTIME_DECISION.md) lists the configurations, results and limits of the five-year PACE runs.
 
 ## Update your scientific checkout
 
@@ -14,8 +10,8 @@ From an existing ICESEE-project/ICESEE checkout, first inspect local changes:
 git status --short
 git remote -v
 git fetch origin
-git switch features_debug
-git merge --ff-only origin/features_debug
+git switch main
+git merge --ff-only origin/main
 ```
 
 Here `origin` must be `ICESEE-project/ICESEE`, not `ICESEE-Spack`. Keep your
@@ -159,24 +155,25 @@ for manifest inspection, disk-size estimates and finalization recovery.
 
 ## Changing allocation for a benchmark
 
-Hold the ensemble and science fixed for strong scaling. For example, four
-nodes with eight ranks each keeps two spatial ranks per model and runs two
-member rounds:
+Both examples start from the 32-member, 16-rank configuration with two ranks
+per model group. Save that configuration as `pig32.yaml` in the example
+directory. For strong scaling, keep the mesh, ensemble and science fixed.
+With four nodes and eight ranks per node, 16 groups advance 32 members in
+two rounds:
 
 ```bash
 export ICESEE_TASKS_PER_NODE=8
 export ICESEE_DATA_PATH="$PWD/_modelrun_datasets_mode3_N4"
-sbatch --nodes=4 --ntasks=32 --ntasks-per-node=8 run_idealized_1.sbatch
+sbatch --nodes=4 --ntasks=32 --ntasks-per-node=8 run_idealized_1.sbatch -F "$PWD/pig32.yaml"
 ```
 
-For weak scaling, declare which work grows. With fixed mesh, two spatial ranks
-per model, and four members per group, doubling the validated allocation to
-four nodes would use 64 members:
+For weak scaling, keep four members per group. Copy `pig32.yaml` to
+`weak64.yaml` and set `Nens: 64` under `enkf-parameters`.
 
 ```bash
-export ICESEE_NENS=64 ICESEE_TASKS_PER_NODE=8
+export ICESEE_TASKS_PER_NODE=8
 export ICESEE_DATA_PATH="$PWD/_modelrun_datasets_mode3_weak_N4"
-sbatch --nodes=4 --ntasks=32 --ntasks-per-node=8 run_idealized_1.sbatch
+sbatch --nodes=4 --ntasks=32 --ntasks-per-node=8 run_idealized_1.sbatch -F "$PWD/weak64.yaml"
 ```
 
 These are proposed benchmark commands, not measured results. Changing ensemble
