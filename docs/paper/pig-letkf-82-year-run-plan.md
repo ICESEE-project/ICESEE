@@ -66,8 +66,10 @@ inputs. Validate reference configuration and file availability before launch.
   dispatch requires the real directory basename `idealized_pig`. The failed
   evidence remains in the original case directory
   `/storage/home/hcoda1/8/bkyanjo3/r-arobel3-0/ICESEE-Spack/ICESEE/pig82-letkf-matched-20261217`.
-  The case preparer and launcher now use the required directory name. A new
-  pilot must verify that fix, the intended physical controls, and two analyses;
+  The case preparer and launcher now use the required directory name. Retry
+  job `17260000` was pending when last checked, using the separate case
+  `/storage/home/hcoda1/8/bkyanjo3/r-arobel3-0/ICESEE-Spack/ICESEE/pig82-letkf-matched-20261217-v2`.
+  It must verify that fix, the intended physical controls, and two analyses;
   a fresh-process restart comparison is also still required. The pilot uses
   32 members, eight ranks, and newly generated short-run observations.
 - Before the full run, execute a separate short real Icepack/PIG pilot with the
