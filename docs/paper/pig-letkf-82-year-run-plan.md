@@ -3,7 +3,10 @@
 Research record updated 17 December 2026. The objective is to compare a new
 mode 3 LETKF experiment against Jules's 82-year Icepack/Pine Island Glacier
 stochastic-EnKF experiment using the same physical problem, data and experiment
-settings. This record separates completed checks from the planned full run.
+settings. The user subsequently selected a new paired 48-member EnKF and LETKF
+comparison and authorized 16 or 48 ranks. Jules's existing 32-member run is a historical
+reference, not the matched 48-member EnKF comparator. This record separates
+completed checks from the planned full runs.
 **The full LETKF experiment has not yet been submitted or validated.**
 
 ## Matched reference and inputs
@@ -67,11 +70,15 @@ inputs. Validate reference configuration and file availability before launch.
   evidence remains in the original case directory
   `/storage/home/hcoda1/8/bkyanjo3/r-arobel3-0/ICESEE-Spack/ICESEE/pig82-letkf-matched-20261217`.
   The case preparer and launcher now use the required directory name. Retry
-  job `17260000` was pending when last checked, using the separate case
+  job `17260000` started with the corrected application dispatch, using the case
   `/storage/home/hcoda1/8/bkyanjo3/r-arobel3-0/ICESEE-Spack/ICESEE/pig82-letkf-matched-20261217-v2`.
-  It must verify that fix, the intended physical controls, and two analyses;
-  a fresh-process restart comparison is also still required. The pilot uses
-  32 members, eight ranks, and newly generated short-run observations.
+  It was cancelled at the user's direction to avoid regenerating any truth.
+  Both 48-member experiments must reuse the copied 82-year truth and observations;
+  real matched-control analyses and a fresh-process restart remain unverified.
+  A separate short software pilot can reuse the existing truth and observations
+  from job `17257175` without regeneration. That pilot must also use the older
+  input checkpoint and evolving-depth melt policy that generated those files,
+  so it is not an accuracy comparison or a validation of the full trajectory.
 - Before the full run, execute a separate short real Icepack/PIG pilot with the
   intended ensemble, resource layout and physical controls, including analyses
   and a fresh-process restart. Verify its output and physical constraints. Any
@@ -82,13 +89,18 @@ inputs. Validate reference configuration and file availability before launch.
 
 Prepare the full LETKF configuration from Jules's frozen baseline. Retain the
 same input hashes, reference truth and observations, experiment timings,
-ensemble size, seeds, physical model, safeguards and diagnostic/output
+48-member ensemble size in both filters, seeds, physical model, safeguards and diagnostic/output
 policies. Record the exact source commit, complete configuration, environment,
 command, input checksums, job ID and checkpoint locations alongside the run.
 Use separate output and checkpoint directories. Confirm storage and wall-time
 requirements before submission; retaining the full five-field ensemble history
-is substantial (roughly 114 GB of raw float64 state values for 32 members and
-1,641 time columns, before additional files and overhead).
+is substantial (roughly 170.5 GB of raw float64 state values per 48-member
+experiment for 1,641 time columns). Checkpoints plus exported history could
+therefore require about 682 GB for the pair, before additional files and
+overhead. PACE's available CPU nodes have 24 or 32 cores. Sixteen ranks fit on
+one node with three members per rank; 48 ranks require at least two nodes.
+Choose the same layout for both filters and measure runtime and memory rather
+than assuming that more ranks will be faster.
 
 There are unavoidable algorithmic differences to report. Jules's baseline uses
 a stochastic EnKF with a collocated thickness analysis and global treatment of

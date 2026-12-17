@@ -1,9 +1,8 @@
 #!/usr/bin/env python3
-"""Prepare isolated matched-input LETKF production and short diagnostic cases.
+"""Prepare matched 48-member EnKF and LETKF experiments on the same 82-year reference.
 
 The inputs must be copied from the baseline account and independently verified
-before calling this script. The short case generates its own observations; it is
-only a code/controls check and is not part of the 82-year comparison.
+before calling this script. No truth or observations are regenerated.
 """
 import argparse
 import hashlib
@@ -70,35 +69,41 @@ def prepare(baseline, reference, inputs, case):
             hashes["physical_inputs"][name] = {"source": str(source), "sha256": dest_hash}
     for source in ref_paths:
         hashes["reference"][str(source)] = digest(source)
-    # Avoid mutating the source configuration; capture every explicit change.
-    opts.update(filter_type="LETKF", localization_flag=True, localization_radius=50000.0,
-                observation_error_model="diagonal", letkf_taper="gaspari_cohn",
-                observation_row_chunk_size=512, letkf_target_chunk_size=64,
-                analysis_memory_budget_mb=256, pig_thickness_analysis="global",
-                reference_data_path=str(reference / "data"),
-                reference_params_file=str(reference / "params.yaml"))
-    for key in ("enkf_observation_error_mode", "enkf_gain_formulation"):
-        opts.pop(key, None)
-    for variant in ("full", "pilot"):
-        root = case / variant
-        # Mode-3 dispatch uses the actual working-directory basename as the
-        # application identifier, so the isolated directory needs this name.
+    # Both filters start from Jules's physics and control settings. The original
+    # 32-member run is a historical reference, not the paired EnKF comparator.
+    opts.update(Nens=48, reference_data_path=str(reference / "data"),
+                reference_params_file=str(reference / "params.yaml"),
+                generate_true_state=False, generate_synthetic_obs=False,
+                generate_nurged_state=False, reference_generation_only=False,
+                resume_from_checkpoint=False)
+    opts.pop("run_stop_time", None)
+    hashes["configurations"] = {}
+    for algorithm in ("enkf", "letkf"):
+        root = case / algorithm / "full"
         work = root / "idealized_pig"
         work.mkdir(parents=True)
         (work / "data").symlink_to(staged, target_is_directory=True)
         variant_cfg = yaml.safe_load(yaml.safe_dump(cfg))
-        vmodel, vopts = variant_cfg["modeling-parameters"], variant_cfg["enkf-parameters"]
+        vopts = variant_cfg["enkf-parameters"]
         vopts["data_path"] = str(root / "output")
-        if variant == "pilot":
-            vmodel.update(num_years=0.15, nt=3, save_steps=[])
-            vopts.update(freq_obs=0.05, obs_start_time=0.05, obs_max_time=0.10,
-                         generate_true_state=True, generate_synthetic_obs=True,
-                         generate_nurged_state=False, reference_generation_only=False)
-            for key in ("reference_data_path", "reference_params_file", "run_stop_time"):
+        if algorithm == "letkf":
+            vopts.update(filter_type="LETKF", localization_flag=True,
+                         localization_radius=50000.0, observation_error_model="diagonal",
+                         letkf_taper="gaspari_cohn", observation_row_chunk_size=512,
+                         letkf_target_chunk_size=64, analysis_memory_budget_mb=256,
+                         pig_thickness_analysis="global")
+            for key in ("enkf_observation_error_mode", "enkf_gain_formulation"):
                 vopts.pop(key, None)
-        (root / "params.yaml").write_text(yaml.safe_dump(variant_cfg, sort_keys=False))
+        else:
+            # Retain Jules's unlocalized stochastic EnKF and its collocated
+            # thickness analysis exactly; only the ensemble size differs.
+            vopts["filter_type"] = "EnKF"
+        params = root / "params.yaml"
+        params.write_text(yaml.safe_dump(variant_cfg, sort_keys=False))
+        hashes["configurations"][algorithm] = {"path": str(params), "sha256": digest(params)}
     (case / "input-provenance.json").write_text(json.dumps(hashes, indent=2, sort_keys=True) + "\n")
     print(f"Prepared {case}; verify source hashes against the baseline account before launch.")
+
 
 
 def main():
