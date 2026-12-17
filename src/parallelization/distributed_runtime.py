@@ -141,6 +141,7 @@ def transform_local_members(
     *,
     row_chunk_size: int,
     row_transform=None,
+    raw_row_update=None,
     block_observer=None,
 ) -> LocalMemberEnsemble:
     """Right-multiply locally owned member slabs by an ensemble transform.
@@ -170,6 +171,8 @@ def transform_local_members(
         row_chunk_size=row_chunk_size,
     ):
         analysis_block = forecast_block @ transform
+        if raw_row_update is not None:
+            analysis_block = raw_row_update(rows, forecast_block, analysis_block)
         if block_observer is not None:
             block_observer("forecast", rows, forecast_block)
             block_observer("raw_analysis", rows, analysis_block)

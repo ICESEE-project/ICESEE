@@ -10,7 +10,7 @@ Commit protocol (unchanged since the first v1/v2 checkpoints, so every
 checkpoint ever written by this module remains readable):
 
 1. every rank writes ``.shard_<rank>.h5.tmp`` inside
-   ``.checkpoint_<step>.<run_id>.staging/``, fsyncs it and renames it to
+   ``.checkpoint_<step>.<run_id_hash>.staging/``, fsyncs it and renames it to
    ``shard_<rank>.h5``;
 2. world rank 0 verifies member/block coverage, writes ``manifest.json``
    (``"complete": true``) and atomically renames the staging directory to
@@ -25,6 +25,7 @@ against its manifest before it is used for a restart.
 from __future__ import annotations
 
 from dataclasses import dataclass
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -160,7 +161,7 @@ def save_distributed_checkpoint(
     intervals = validate_spatial_partition(layout, topology.spatial_comm)
 
     final_dir = root / _checkpoint_name(timestep)
-    staging_dir = root / f".{_checkpoint_name(timestep)}.{run_id}.staging"
+    staging_dir = root / f".{_checkpoint_name(timestep)}.{hashlib.sha256(str(run_id).encode()).hexdigest()}.staging"
     setup_error = None
     if int(topology.world_rank) == 0:
         try:
@@ -310,7 +311,7 @@ def _save_distributed_block_checkpoint(
         raise TypeError("block checkpoint requires DistributedBlockStateLayout")
     block_intervals = validate_block_spatial_partition(layout, topology.spatial_comm)
     final_dir = root / _checkpoint_name(timestep)
-    staging_dir = root / f".{_checkpoint_name(timestep)}.{run_id}.staging"
+    staging_dir = root / f".{_checkpoint_name(timestep)}.{hashlib.sha256(str(run_id).encode()).hexdigest()}.staging"
     setup_error = None
     if int(topology.world_rank) == 0:
         try:

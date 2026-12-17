@@ -1631,6 +1631,10 @@ class EnKF_fully_parallel_IO:
     def generate_observation_schedule(self, **icesee_kwargs):
         import numpy as np
 
+        from ICESEE.src.utils.observation_coverage import explicit_schedule
+        explicit = explicit_schedule(self.icesee_kwargs, icesee_kwargs["t"])
+        if explicit is not None:
+            return explicit
         t = np.asarray(icesee_kwargs["t"], dtype=float)
         if t.ndim != 1 or t.size == 0:
             raise ValueError("`t` must be a 1D non-empty array of times.")
@@ -1678,7 +1682,9 @@ class EnKF_fully_parallel_IO:
         nt = self.nt
 
         obs_t, ind_m, m_obs = self.generate_observation_schedule(**icesee_kwargs)
-        ind_m = np.asarray(ind_m, dtype=int)  # your code treats these as step indices
+        ind_m = np.asarray(ind_m, dtype=int)
+        icesee_kwargs.update(obs_t=obs_t, ind_m=ind_m, obs_index=ind_m)
+        from ICESEE.src.utils.observation_coverage import filter_state_rows, write_artifact_metadata
         obs_t = np.asarray(obs_t, dtype=float)
 
         rank = self.mpi_comm.Get_rank()
@@ -1708,6 +1714,7 @@ class EnKF_fully_parallel_IO:
         icesee_kwargs["bed_snap_cols"] = list(bed_snap_cols)
         self.icesee_kwargs["bed_snap_cols"] = list(bed_snap_cols)
 
+        generation_error = None
         if rank == 0:
             try:
                 print("[ICESEE] Generating synthetic observations ...")
@@ -1977,6 +1984,7 @@ class EnKF_fully_parallel_IO:
                     f.create_dataset("obs_max_time", data=np.asarray([obs_t[-1] if obs_t.size else 0.0]))
                     f.attrs["observation_storage"] = "compact_rows"
                     f.attrs["state_dimension"] = int(nd)
+                    write_artifact_metadata(f, icesee_kwargs)
 
                     # Synthetic observations must be an execution-mode
                     # invariant.  Do not inherit the process-global RNG (or a
@@ -2028,7 +2036,9 @@ class EnKF_fully_parallel_IO:
                                 active_col[bed_positions] = (
                                     thickness_values + bed_values / di > 0.0
                                 )
-                            active[:, km] = active_col
+                            eligible_rows = filter_state_rows(obs_indices, dict(icesee_kwargs,nd=nd), column=km)
+                            coverage = np.isin(obs_indices,eligible_rows)
+                            active[:, km] = active_col & coverage
                             for start in range(0, nobs, row_chunk):
                                 stop = min(nobs, start + row_chunk)
                                 use = active_col[start:stop]
@@ -2040,6 +2050,8 @@ class EnKF_fully_parallel_IO:
                                     ) + observation_rng.normal(
                                         0.0, obs_std[start:stop][use]
                                     )
+                                if icesee_kwargs.get('observation_selection') or icesee_kwargs.get('observation_selection_by_time'):
+                                    values[~(active_col[start:stop] & coverage[start:stop])] = np.nan
                                 hu_obs[start:stop, km] = values
 
                     if str(icesee_kwargs.get(
@@ -2062,7 +2074,11 @@ class EnKF_fully_parallel_IO:
                 print(f"[ICESEE] Error in full-parallel _create_synthetic_observations: {e}")
                 tb_str = "".join(traceback.format_exception(*sys.exc_info()))
                 print(f"Traceback details:\n{tb_str}")
-                raise
+                generation_error = f"{type(e).__name__}: {e}"
+
+        generation_error = self.mpi_comm.bcast(generation_error,root=0)
+        if generation_error:
+            raise ValueError("Synthetic observation generation failed: "+generation_error)
 
         self.mpi_comm.Barrier()
         return ind_m, m_obs
@@ -2237,14 +2253,17 @@ class EnKF_fully_parallel_IO:
                 obs_dset = obs_handle[
                     "hu_obs_compact" if compact else "hu_obs"
                 ]
+                from ICESEE.src.utils.observation_coverage import artifact_active_mask, artifact_observation_std
+
+                partition = slice(obs_start, obs_end)
                 local_positions = np.arange(obs_start, obs_end, dtype=np.int64)
-                if compact and "obs_active" in obs_handle:
-                    keep = np.asarray(
-                        obs_handle["obs_active"][obs_start:obs_end, int(km)],
-                        dtype=bool,
-                    )
-                    local_positions = local_positions[keep]
-                    local_indices = local_indices[keep]
+                if rank == 0 and error_mode in {"stochastic_r", "generated_r"}:
+                    active_all = artifact_active_mask(obs_handle, obs_indices, km, icesee_kwargs)
+                    keep = active_all[partition]
+                else:
+                    keep = artifact_active_mask(obs_handle, obs_indices, km, icesee_kwargs, partition=partition)
+                local_positions = local_positions[keep]
+                local_indices = local_indices[keep]
                 keep_inversion = inversion_keep_all[local_positions]
                 local_positions = local_positions[keep_inversion]
                 local_indices = local_indices[keep_inversion]
@@ -2259,23 +2278,7 @@ class EnKF_fully_parallel_IO:
                     # Drawing active rows in canonical order reproduces the
                     # mode-1 global RNG call exactly and is chunk invariant.
                     if rank == 0:
-                        with h5py.File(obs_file, "r") as source:
-                            active_all = (
-                                np.asarray(source["obs_active"][:, int(km)], dtype=bool)
-                                if compact and "obs_active" in source
-                                else np.ones(m, dtype=bool)
-                            )
-                            active_all &= inversion_keep_all
-                            sigma_all = (
-                                np.asarray(source["obs_std"][:], dtype=float)
-                                if "obs_std" in source
-                                else None
-                            )
-                        if error_mode == "stochastic_r" and sigma_all is None:
-                            raise ValueError(
-                                "stochastic_R in execution_mode=2 requires "
-                                "compact obs_std metadata"
-                            )
+                        active_all &= inversion_keep_all
                         try:
                             os.remove(eta_path)
                         except FileNotFoundError:
@@ -2300,7 +2303,7 @@ class EnKF_fully_parallel_IO:
                                 for draw0 in range(0, active_positions.size, draw_rows):
                                     positions = active_positions[draw0:draw0 + draw_rows]
                                     eta = rng.standard_normal((positions.size, Nens))
-                                    eta *= sigma_all[positions, None]
+                                    eta *= artifact_observation_std(obs_handle, obs_indices, km, positions)[:, None]
                                     eta -= eta.mean(axis=1, keepdims=True)
                                     eta_out[positions, :] = eta
                                 eta_file.attrs["seed"] = seed
@@ -2347,11 +2350,7 @@ class EnKF_fully_parallel_IO:
                             innovations = observations[:, None] + eta - forecast
                         factor = yprime + eta
                         if gain_formulation == "prescribed_r":
-                            if "obs_std" not in obs_handle:
-                                raise ValueError("prescribed_r requires obs_std metadata")
-                            sigma = np.asarray(obs_handle["obs_std"][positions], dtype=float)
-                            if not np.all(np.isfinite(sigma)) or np.any(sigma <= 0):
-                                raise ValueError("prescribed_r requires positive observation std")
+                            sigma = artifact_observation_std(obs_handle, obs_indices, km, positions)
                             white = yprime / sigma[:, None]
                             gram_local += white.T @ white
                             rhs_local += white.T @ (innovations / sigma[:, None])

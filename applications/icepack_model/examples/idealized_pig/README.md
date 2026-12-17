@@ -5,11 +5,8 @@ assimilation. It includes truth generation, synthetic observations, an optional
 unassimilated reference trajectory, ensemble forecasts, assimilation, flowline
 diagnostics and restart checkpoints.
 
-The runtime and output changes described here are on `features_debug`. The
-completed full-history PACE case used `da6f9dde` on 9 November 2026; the recovery
-extension is tested separately below. Record the exact source revision for each
-run. Do not assume an older `main`, installation directory or notebook uses the
-same code. Other adapters have their own mode and dependency requirements.
+Record the ICESEE commit and the run's resolved configuration alongside the
+outputs. Both are needed to reproduce a result from an earlier version.
 
 Initialization and observation scheduling now use a shared state-column clock.
 The initial state is saved without an extra forecast, and observations and
@@ -33,9 +30,9 @@ Run inside the ICESEE repository, where `src/` and `applications/` exist:
 ```bash
 git status --short
 git remote -v
-git fetch origin features_debug
-git switch features_debug
-git merge --ff-only origin/features_debug
+git fetch origin main
+git switch main
+git merge --ff-only origin/main
 git rev-parse HEAD
 ```
 
@@ -67,13 +64,13 @@ For a clean, current submodule installation, initialize the pinned child:
 git submodule update --init ICESEE
 ```
 
-To deliberately use the development updates described here, inspect the child
-and then select its branch:
+To run the current ICESEE source, inspect the child checkout and update its
+main branch:
 
 ```bash
-git -C ICESEE fetch origin features_debug
-git -C ICESEE switch features_debug
-git -C ICESEE merge --ff-only origin/features_debug
+git -C ICESEE fetch origin main
+git -C ICESEE switch main
+git -C ICESEE merge --ff-only origin/main
 ```
 
 The child may now differ from the parent pin. This is expected until a reviewed
@@ -91,8 +88,8 @@ cd /path/with/space
 git clone --no-recurse-submodules https://github.com/ICESEE-project/ICESEE-Spack.git ICESEE-Spack-source
 cd ICESEE-Spack-source
 git submodule update --init ICESEE
-git -C ICESEE switch features_debug
-git -C ICESEE pull --ff-only origin features_debug
+git -C ICESEE switch main
+git -C ICESEE pull --ff-only origin main
 ```
 
 Inspect remotes and clean status first. Initialize only the ICESEE child when
@@ -258,13 +255,42 @@ The generic and native PIG predictors use the same estimated-field provider.
 The forcing policy, prior, observation-error mode and analysis controls enter
 the experiment identity. A changed experiment requires a fresh output path.
 
-Set `enkf_observation_error_mode` explicitly. `stochastic_R` uses the configured
-observation standard deviations; `legacy_prior_anomalies` uses forecast
-anomalies as its error factor and has different statistical semantics.
-Neither changing the filter nor increasing rank count creates physically
-missing ensemble uncertainty. Check error against truth, ensemble spread,
-forcing persistence and restart equivalence before interpreting a new
-estimated-forcing experiment scientifically.
+### Local thickness analysis in native Mode 3
+
+The example uses the stochastic EnKF with prescribed observation-error
+variances. For thickness at a node, native Mode 3 uses the surface-elevation
+observation at that same node. The gain is the sample covariance of thickness
+and predicted surface elevation divided by the sum of the surface sample
+variance and the observation-error variance. Each ensemble member uses the
+same perturbed observation that enters its global analysis. Estimated melt
+continues to use the available observations across the domain.
+
+Under `enkf-parameters`, the example selects:
+
+```yaml
+enkf_observation_error_mode: stochastic_R
+enkf_gain_formulation: prescribed_r
+pig_thickness_analysis: auto
+```
+
+With sparse surveys, thickness at a node without an active surface observation
+keeps its forecast during this analysis. A velocity-only survey can still
+inform estimated melt through the global gain. The model can transport
+thickness changes between nodes during subsequent forecasts.
+
+Set `pig_thickness_analysis: global` to reproduce the previous prescribed-R
+thickness analysis, including when resuming a checkpoint from that formulation.
+Use a fresh experiment or a supported pre-first-analysis checkpoint fork to compare formulations.
+The automatic choice applies when the survey observes surface elevation
+and does not observe thickness directly. A velocity-only *date* within a
+mixed surface/velocity survey retains forecast thickness at that date. A
+velocity-only *experiment*, or a survey with direct thickness observations,
+uses the global update in automatic mode.
+
+Modes 1 and 2 use their existing analysis paths. In Mode 1 the supplied
+prescribed-R gain requires `partitioned_io_flag: false` (the default). Older configurations can explicitly select
+`enkf_observation_error_mode: legacy_prior_anomalies` and
+`enkf_gain_formulation: sampled_factor` to reproduce the older error treatment.
 
 ## 5. Select an execution mode and resource layout
 
@@ -1265,6 +1291,42 @@ requested spread; if the forecast also has none, no artificial noise is created.
 No RNG draws or rank/member reassignments occur. Enabling/changing RTPS changes
 the PIG scientific experiment identity and cannot silently resume an old run.
 
+Set `analysis_spread_relaxation_method: rtpp` to blend centered prior and
+posterior perturbations directly instead of rescaling posterior directions:
+`A_new = (1-alpha)*A_analysis + alpha*A_forecast`. This preserves the analyzed
+mean before bounds and model balancing. It avoids amplifying nearly collapsed
+posterior directions, but does not guarantee calibrated uncertainty or retain
+the covariance of the unmodified stochastic EnKF. The default method is `rtps`.
+
+Optional `analysis_spread_lower_bounds` maps field names to lower admissible
+values for spread restoration. At a constrained row, the routine reduces only
+the added perturbations, by one factor shared across its members, while keeping
+the analyzed mean. It leaves an already-invalid base analysis for the separate
+physical guard/increment control to refuse. For a 30 m floor and a 3 m projection
+guard, `h: 27.000003` leaves a small numerical margin. This avoids introducing
+large negative thickness through spread restoration itself; it does not disable
+the physical guard or guarantee that all requested prior spread is feasible.
+
+Resident native Mode 3 also accepts the explicit scientific policy
+`pig_analysis_increment_policy: bounded_uniform`. Before physical balancing,
+one common factor in `[pig_min_analysis_step, 1]` scales the proposed increment
+for every field, member and rank. Its largest feasible value keeps the required
+thickness projection inside the existing `pig_max_thickness_projection` guard.
+The guard, thickness floor and solver settings remain unchanged. If the factor
+would fall below `pig_min_analysis_step` (default 0.05), the analysis is refused
+and no checkpoint is committed. The chosen factor is logged as
+`analysis_increment_control`. This policy changes the scientific experiment
+identity, is disabled by default, and requires independent accuracy validation.
+
+Forcing-only process uncertainty can use the existing `physical_ar1` noise
+policy with `process_noise_vars: [basal_melt_field]`, explicit stationary start,
+correlation time and amplitude. In that policy `sig_Q` is the stationary noise
+field scale. In `per_step`, the increment also contains `sqrt(dt)` and the AR
+innovation factor; the numerical coefficient is not its marginal standard
+deviation. A 500-year default AR timescale with observation-only updates can
+therefore replenish far less spread than the coefficient suggests. Choose and
+report the noise policy explicitly; it is a scientific sensitivity setting.
+
 `analysis_stage_diagnostics` currently requires persistent native Mode 3. It
 records `forecast`, `raw_analysis`, `controlled_analysis` and `balanced_analysis`
 for each analysis at the **same model time**, under
@@ -1283,3 +1345,31 @@ one Slurm allocation, `ICESEE_LOG_PATH` selects a fresh per-case log directory;
 its default remains `pace_runs/mode<mode>-<jobid>`. Logs must sit outside the
 recreated dataset directory. No existing YAML or running source is changed by
 preparing a diagnostic configuration.
+
+### Irregular observations, missing data and inflation
+
+Start with [observation_design.yaml](observation_design.yaml) to sample a saved
+truth at selected dates and nodes. The supplied example produced 111 surface
+elevations and 74 values for each horizontal velocity component across 38 dates
+on the 82-year PIG reference. All 259 values were checked against their source
+rows and seeded perturbations. The node IDs illustrate how to specify coverage.
+
+See [observation coverage and inflation](../../../../docs/handbook/observation-coverage.md)
+for explicit observation-time lists/windows, field-node masks, coordinate
+selection, time-dependent coverage, missing-value treatment and error-array
+metadata. The guide includes a read-only truth-reuse workflow to generate new
+observations without repeating the long truth forecast, and a dependency
+inventory to review run folders before cleanup.
+
+These are separate scientific choices from the MPI execution mode. A schedule
+change requires a new observation artifact and fresh assimilation experiment.
+Do not replace unavailable values with zero or reuse a restart with a changed
+schedule. With `dt=0.05`, observation year 15 belongs to state column 300; explicit
+time lists always refer to physical years rather than column numbers.
+
+In the estimated-field experiment, inflation acts on configured field anomalies;
+it is not limited to the maximum melt rate. Initial thickness can remain exact
+while forcing uncertainty creates forecast spread. The diagnostic-balance policy
+reconstructs velocity and surface from updated geometry. Neither inflation nor
+forecast subcycling guarantees an admissible or accurate EnKF analysis; inspect
+all analysis stages before interpreting a long run as successful.

@@ -1,10 +1,8 @@
-# Production operations and six month handover
+# Production operations
 
 For numerical retries, committed boundary stops and bounded Slurm continuation,
 see [forecast recovery and continuation](../forecast-recovery-and-continuation.md)
 and the [PIG commands](../../applications/icepack_model/examples/idealized_pig/README.md#bounded-recovery-and-automatic-continuation).
-
-Operate ICESEE as a collection of reproducible scientific cases. Keep an approved source/environment baseline available, submit new work into separate run directories, and record who accepts its physical results. A long successful queue run should not require access to the principal developer's shell history, private home directory, or unpublished local files.
 
 ## Responsibilities and decisions
 
@@ -15,9 +13,7 @@ Operate ICESEE as a collection of reproducible scientific cases. Keep an approve
 | Software maintainer | Review code/environment changes, run the relevant regression gates, maintain the wiki, and preserve a known working revision. |
 | Backup operator | Independently reproduce the small case and the documented restart drill; be able to retrieve archived inputs/output. |
 
-These are responsibilities, not named appointments. Record the actual people and local escalation route in the group's private operational record. Routine operations need not wait for the absent principal developer when they follow an accepted case and these roles have accepted responsibility. Scientific changes and unresolved integrity failures need the corresponding local reviewer rather than an improvised threshold.
-
-Before the absence, designate one working production baseline and one representative acceptance case for each application actually planned. The initial baseline should include the exact source SHA, dependency environment/digest, input checksums, resource topology and expected verification results. Keep the baseline readable and avoid updating it in place. Documented support for PIG does not automatically cover a different glacier, mesh or observation operator.
+Choose a baseline revision and a representative acceptance case for each application. The initial baseline should include the exact source SHA, dependency environment/digest, input checksums, resource topology and expected verification results. Keep the baseline readable and avoid updating it in place. Documented support for PIG does not automatically cover a different glacier, mesh or observation operator.
 
 ## Protecting run directories
 
@@ -122,8 +118,6 @@ Mode-2 VDS output depends on its source shards and their paths. Archive/move the
 
 For an issue, capture a small config/input case, exact source/environment, command, final progress/checkpoint, error and relevant rank stacks, expected behavior and comparison result. Keep credentials and large private input datasets out of public issue text. Do not fix a solver failure by changing physical parameters or raising iteration limits without recording the scientific/numerical change.
 
-## Maintenance during the six months
+## Maintaining a run series
 
-At each production batch, verify provenance, capacity, accepted baseline and backup access. After each run, record simulation/verification/scientific disposition and archive needed shards/inputs. Weekly, operators should review failed or stalled cases and storage growth, with no automatic promotion of unreviewed results. Monthly, the backup operator should reproduce the smoke case and inspect a representative checkpoint archive. At each source/dependency update, the maintainer should run relevant regression/parity/restart gates and update the handbook/wiki in the same change.
-
-These are proposed operating practices, not scheduled automations. Avoid routine environment upgrades in the middle of a long experiment series unless needed to fix a verified issue. Keep the prior environment and source recoverable. During handback, transfer the case ledger, unresolved issues, accepted changes, archived manifests and reproducibility notes so the returning developer can understand what ran without rerunning everything.
+Keep earlier source revisions, environment records and configuration files available throughout the experiment series. After a source or dependency change, rerun the relevant regression and restart checks. Record each run's completion status, physical diagnostics and archive location in the case record.

@@ -165,6 +165,8 @@ def icesee_model_data_assimilation_full_parallel(**icesee_kwargs):
     # --- check if the modelrun dataset directory is present ---
     _modelrun_datasets = icesee_kwargs.get("data_path") or "_modelrun_datasets"
     os.environ["ICESEE_RESULTS_DIR"] = str(_modelrun_datasets)
+    from ICESEE.src.utils.observation_coverage import bind_experiment_identity
+    bind_experiment_identity(icesee_kwargs)
     prepare_timestep_contract(comm_world, _modelrun_datasets, time_grid=icesee_kwargs.get("t"),
                               process_noise_normalization=icesee_kwargs.get("process_noise_normalization", "legacy_run_length"),
                               scientific_experiment_id=icesee_kwargs.get("scientific_experiment_id"))
@@ -686,6 +688,10 @@ def icesee_model_data_assimilation_full_parallel(**icesee_kwargs):
         comm_world.Barrier()
 
         # for k in range(icesee_kwargs.get("nt",icesee_kwargs["nt"])):
+        from ICESEE.src.utils.observation_coverage import prepare_availability
+        observation_available = prepare_availability(icesee_kwargs, _synthetic_obs)
+        analysis_events_this_run = 0
+
         for k in range(k_start, icesee_kwargs.get("nt",icesee_kwargs["nt"])): # resume from k_start
 
             # Deterministic reseed per step (optional but recommended)
@@ -744,6 +750,9 @@ def icesee_model_data_assimilation_full_parallel(**icesee_kwargs):
                         # if (km < m_obs) and (k+1 == tobserve[km]):
                         # if (km < m_obs) and (k == tobserve[km]):
                         obs_index = icesee_kwargs["obs_index"]
+                        if observation_is_due(k, km, obs_index[:icesee_kwargs["number_obs_instants"]]) and not observation_available[km]:
+                            km += 1
+                            icesee_kwargs["km"] = km
                         if observation_is_due(k, km, obs_index[:icesee_kwargs["number_obs_instants"]]):
                             # -- time global analysis step ---
                             _time_analysis_step = MPI.Wtime()
@@ -790,6 +799,7 @@ def icesee_model_data_assimilation_full_parallel(**icesee_kwargs):
                             if rank_world == 0:
                                 print(format_analysis_event(k, km, icesee_kwargs), flush=True)
                             km += 1
+                            analysis_events_this_run += 1
         #
                             # --- end time analysis step ---
                             time_analysis_step += MPI.Wtime() - _time_analysis_step
@@ -1012,7 +1022,7 @@ def icesee_model_data_assimilation_full_parallel(**icesee_kwargs):
             model=icesee_kwargs.get("model_name"),
             ensemble_size=icesee_kwargs.get("Nens"),
             forecast_steps=icesee_kwargs.get("nt") - k_start,
-            analysis_events=km - km_at_start,
+            analysis_events=analysis_events_this_run,
         )
         emit_performance_report(
             comm_world,
@@ -1035,7 +1045,7 @@ def icesee_model_data_assimilation_full_parallel(**icesee_kwargs):
             },
             counts={
                 "forecast_step": icesee_kwargs.get("nt") - k_start,
-                "analysis_step": km - km_at_start,
+                "analysis_step": analysis_events_this_run,
             },
             output_dir=_modelrun_datasets,
         )

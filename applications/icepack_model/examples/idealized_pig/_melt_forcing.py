@@ -83,7 +83,9 @@ def melt_experiment_identity(options):
     from ICESEE.src.utils.ensemble_spread import spread_relaxation_settings
     spread = spread_relaxation_settings(options, options.get("vec_inputs", ()))
     spatial_policy = melt_spatial_policy(options)
-    if mode == "prescribed_wrong" and error_mode == "legacy_prior_anomalies" and initial is None and not bounds and analysis_state_policy(options) == "independent_fields" and options.get("analysis_enabled", True) and not any(spread.values()) and spatial_policy == "evolving_depth":
+    from ICESEE.src.utils.observation_coverage import configuration_identity
+    coverage_id = configuration_identity(options)
+    if mode == "prescribed_wrong" and error_mode == "legacy_prior_anomalies" and initial is None and not bounds and analysis_state_policy(options) == "independent_fields" and options.get("analysis_enabled", True) and not any(spread.values()) and spatial_policy == "evolving_depth" and options.get("pig_analysis_increment_policy", "unchanged") == "unchanged" and coverage_id is None:
         return None
     keys = ("basal_melt_forecast", "basal_melt_prior_scale_bounds", "basal_melt_bounds",
             "base_seed", "initial_perturbation_vars", "analysis_bounds", "initial_spread_factor",
@@ -91,10 +93,22 @@ def melt_experiment_identity(options):
             "inflation_factor", "state_inflation_factor", "param_inflation_factor",
             "local_analysis", "global_analysis", "localization_flag", "localization_radius")
     payload = {key:options.get(key) for key in keys}
+    from ._thickness_analysis import thickness_analysis_policy
+    if thickness_analysis_policy(options) == "collocated_surface":
+        payload["thickness_analysis"] = "collocated-surface-v1"
+    if coverage_id is not None:
+        payload["observation_coverage"] = coverage_id
     if spatial_policy != "evolving_depth":
         payload["basal_melt_spatial_policy"] = "fixed-initial-control-depth-v1"
     if any(spread.values()):
-        payload["analysis_spread_policy"] = {"method": "rtps-v1-prior-direction-at-zero", "factors": spread}
+        method = str(options.get("analysis_spread_relaxation_method", "rtps")).lower()
+        payload["analysis_spread_policy"] = {"method": ("rtpp-v1" if method == "rtpp" else "rtps-v1-prior-direction-at-zero"), "factors": spread}
+        if options.get("analysis_spread_lower_bounds"):
+            payload["analysis_spread_policy"]["lower_bounds"] = options["analysis_spread_lower_bounds"]
+    from ._analysis_safeguards import analysis_increment_settings
+    increment = analysis_increment_settings(options)
+    if increment is not None:
+        payload["analysis_increment_policy"] = {"method": "bounded-uniform-v1", "settings": increment}
     for key in ("enkf_gain_formulation", "basal_melt_amplitude_trend", "analysis_enabled", "basal_melt_noise_basis"):
         if key in options:
             payload[key] = options[key]
@@ -122,9 +136,13 @@ def configure_melt_experiment(options):
         raise NotImplementedError("PIG forecast_recovery requires the native Mode-3 adapter")
     from ICESEE.src.parallelization.distributed_analysis import resolve_gain_formulation
     resolve_gain_formulation(options)
+    from ._thickness_analysis import thickness_analysis_policy
+    thickness_analysis_policy(options)
     melt_spatial_policy(options)
     from ICESEE.src.utils.ensemble_spread import spread_relaxation_settings
     spread_relaxation_settings(options, options.get("vec_inputs", ()))
+    from ._analysis_safeguards import analysis_increment_settings
+    analysis_increment_settings(options)
     if options.get("analysis_stage_diagnostics", False):
         if int(options.get("execution_mode", 3)) != 3 or options.get("use_store_streaming_analysis", False):
             raise NotImplementedError("analysis_stage_diagnostics requires the persistent native Mode-3 path")
@@ -190,12 +208,12 @@ def advance_melt_amplitude(numerator, denominator, dt, options):
 
 def resolve_stop_step(options):
     """Limit executed cycles without changing the configured forcing horizon."""
-    nt, dt = int(options["nt"]), float(options["dt"])
+    nt = int(options["nt"])
     stop = options.get("run_stop_time")
     if stop is None:
         return nt
     stop = float(stop)
-    index = stop / dt
+    index = stop / float(options["dt"])
     if (not np.isfinite(index) or stop <= 0 or index > nt
             or not np.isclose(index, round(index), rtol=0, atol=1e-8)):
         raise ValueError("run_stop_time must lie on the existing time grid within the forcing horizon")
@@ -221,16 +239,27 @@ def validate_reference_config(options):
             original.update(section)
     if melt_spatial_policy(original) != melt_spatial_policy(options):
         raise ValueError("reference configuration differs in basal_melt_spatial_policy; generate separate truth/observations")
-    for key in ("num_years", "timesteps_per_year", "sig_obs", "obs_start_time", "obs_max_time", "freq_obs"):
+    from ICESEE.src.utils.observation_coverage import configuration_identity
+    if configuration_identity(original) != configuration_identity(options):
+        raise ValueError("reference observation coverage differs; regenerate observations from cached truth")
+    schedule_keys = () if ("observation_times" in original or "observation_time_windows" in original) else (
+        "obs_start_time", "obs_max_time", "freq_obs")
+    for key in ("num_years", "timesteps_per_year", "sig_obs", *schedule_keys):
         if key not in original:
             raise ValueError(f"reference_params_file is missing {key}")
     keys = ("num_years", "timesteps_per_year", "initFile", "paramsFile", "meshFile", "SMBFile",
             "water_to_ice", "water_density", "GLThresh", "uThresh", "hThresh", "bmr_increase_time",
-            "sig_obs", "observed_vars", "observed_params", "obs_start_time", "obs_max_time", "freq_obs",
-            "vec_inputs", "seed", "base_seed")
+            "sig_obs", "observed_vars", "observed_params", "vec_inputs", "seed", "base_seed",
+            *schedule_keys)
     for key in keys:
         if key in original and not np.array_equal(np.asarray(original[key]), np.asarray(options.get(key))):
             raise ValueError(f"reference configuration differs in {key}; regenerate references for that experiment")
+
+    def observation_seed(settings):
+        return int(settings.get("synthetic_observation_seed", int(settings.get("base_seed", 42)) + 2000003))
+
+    if observation_seed(original) != observation_seed(options):
+        raise ValueError("reference configuration differs in synthetic_observation_seed; regenerate observations")
     root = Path(root).resolve()
     from ICESEE.src.utils.reference_data import validate_reference_paths
     validate_reference_paths(options["data_path"], root)

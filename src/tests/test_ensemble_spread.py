@@ -5,6 +5,31 @@ import pytest
 from ICESEE.src.utils.ensemble_spread import relax_analysis_spread, spread_relaxation_settings
 
 
+def test_spread_restoration_respects_a_lower_bound_without_moving_the_mean():
+    prior=np.array([[30.,90.,150.],[30.,90.,150.]])
+    analysis=np.array([[30.,31.,32.],[25.,31.,37.]])
+    result=relax_analysis_spread(analysis,prior,np.arange(2),{'h':(0,2)},
+        dict(analysis_spread_relaxation_method='rtpp',analysis_spread_relaxation=.9,
+             analysis_spread_lower_bounds={'h':27.000003}))
+    assert result[0].min()>=27.000003-1e-12
+    np.testing.assert_allclose(result.mean(axis=1),analysis.mean(axis=1),atol=1e-14)
+    np.testing.assert_array_equal(result[1],analysis[1])
+
+
+def test_rtpp_blends_prior_directions_without_changing_the_analysis_mean():
+    prior=np.array([[29.,30.,31.],[18.,20.,22.]])
+    analysis=np.array([[28.,28.+1e-12,28.-1e-12],[24.,23.,25.]])
+    alpha=.9
+    options=dict(analysis_spread_relaxation=alpha,analysis_spread_relaxation_method='rtpp')
+    result=relax_analysis_spread(analysis,prior,np.arange(2),{'h':(0,2)},options)
+    am=analysis.mean(axis=1,keepdims=True)
+    expected=am+(1-alpha)*(analysis-am)+alpha*(prior-prior.mean(axis=1,keepdims=True))
+    np.testing.assert_allclose(result,expected,rtol=0,atol=1e-14)
+    np.testing.assert_allclose(result.mean(axis=1),analysis.mean(axis=1),rtol=0,atol=1e-14)
+    with pytest.raises(ValueError,match='method'):
+        spread_relaxation_settings(dict(options,analysis_spread_relaxation_method='typo'),['h'])
+
+
 @pytest.mark.parametrize("alpha", [0., .25, .5, 1.])
 def test_rtps_has_the_requested_sample_sd_and_preserves_analysis_mean(alpha):
     rng = np.random.default_rng(17)

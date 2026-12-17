@@ -583,6 +583,8 @@ def finalize_analysis_state(state, forecast_owned, timestep, *, topology, icesee
     """Restore admissible geometry and diagnostic velocity after an analysis."""
     from ._melt_forcing import analysis_state_policy
     from ICESEE.src.utils.timestep_contract import observation_cycle_steps
+    if not force and icesee_kwargs.get("_analysis_event_active") is False:
+        return
     if analysis_state_policy(icesee_kwargs) != "diagnostic_balance":
         return
     indices = np.asarray(icesee_kwargs.get("obs_index", []), dtype=np.int64)

@@ -87,7 +87,8 @@ def test_prescribed_R_retains_null_uncertainty_and_weak_observation_limit():
         resolve_gain_formulation(dict(enkf_gain_formulation="prescribed_r",enkf_observation_error_mode="stochastic_R",local_analysis=True))
 
 
-def test_mode1_and_file_backed_mode2_use_same_prescribed_covariance(tmp_path):
+@pytest.mark.parametrize("storage", ["compact", "dense"])
+def test_mode1_and_file_backed_mode2_use_same_prescribed_covariance(tmp_path, storage):
     import h5py
     from mpi4py import MPI
     from ICESEE.src.parallelization._mpi_analysis_functions import EnKF_X5
@@ -105,7 +106,13 @@ def test_mode1_and_file_backed_mode2_use_same_prescribed_covariance(tmp_path):
     mode1,_=EnKF_X5(0,x,32,full,dict(options,error_R=std),Utils)
     with h5py.File(tmp_path/'H_matrix.h5','w') as f:f['obs_indices']=rows
     with h5py.File(tmp_path/'synthetic_obs.h5','w') as f:
-        f['hu_obs_compact']=d[:,None];f['obs_std']=sigma
+        if storage == "compact":
+            f['hu_obs_compact'] = d[:, None]
+            f['obs_std'] = sigma
+        else:
+            f['hu_obs'] = full
+            f['R'] = std[None, :]
+            f.attrs['R_layout'] = 'observations_by_state'
     io=EnKF_fully_parallel_IO.__new__(EnKF_fully_parallel_IO)
     io.nens=32;io.nd=11;io.nt=3;io.rank=0;io.base_path=str(tmp_path);io.mpi_comm=MPI.COMM_SELF
     mode2,_,_=io.compute_X5_modified(state_dset=x,**options)

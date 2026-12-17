@@ -178,6 +178,14 @@ jobs:
             src/tests/test_mode3_large_state_benchmark.py \
             src/tests/test_distributed_history_export_mpi.py
 
+      - name: Check native PIG updates and sparse observations on four ranks
+        timeout-minutes: 5
+        run: |
+          mpiexec --oversubscribe -n 4 python -m pytest -q src/tests/test_pig_collocated_thickness.py
+          mpiexec --oversubscribe -n 4 python src/tests/parallel_mpi/_pig_analysis_increment_worker.py
+          mpiexec --oversubscribe -n 4 python src/tests/parallel_mpi/_pig_rejection_details_worker.py
+          mpiexec --oversubscribe -n 4 python src/tests/parallel_mpi/_observation_coverage_worker.py "$RUNNER_TEMP/observation-coverage"
+
       # A skipped MPI test means no usable launcher or parallel HDF5 was found,
       # not that the behavior was verified.
       - name: Require that no MPI test was skipped

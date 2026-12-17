@@ -14,9 +14,12 @@ import h5py
 import numpy as np
 import logging
 import traceback
-from mpi4py import MPI
+from typing import TYPE_CHECKING
 import json, glob, tempfile, hashlib
 from pathlib import Path
+
+if TYPE_CHECKING:
+    from mpi4py import MPI
 
 CKPT_DIRNAME = "_checkpoints"
 CKPT_BASENAME = "icesee_ckpt.json"
@@ -725,6 +728,7 @@ def setup_logger(log_file: str = None):
 
 def display_timing_default(computational_time: float, wallclock_time: float) -> None:
     """Display computational and wall-clock times with perfectly aligned formatting using logging."""
+    from mpi4py import MPI
     # Set up logger
     logger = setup_logger()
 
@@ -834,11 +838,11 @@ def display_timing_verbose(
     time_init_ensemble_mean_computation: float,
     time_forecast_ensemble_mean_computation: float,
     time_analysis_ensemble_mean_computation: float,
-    comm: MPI.Comm = None,
+    comm: "MPI.Comm" = None,
     model_nprocs: int = 1
 ) -> None:
     """Display all timing metrics in a table with strict aligned formatting using logging, all in gray."""
-    # from mpi4py import MPI
+    from mpi4py import MPI
 
     # Set up logger
     logger = setup_logger()

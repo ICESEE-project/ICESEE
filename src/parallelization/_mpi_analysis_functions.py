@@ -224,7 +224,6 @@ def EnKF_X5(k_obs, ensemble_vec, Nens, hu_obs, icesee_kwargs, UtilsFunctions):
                 "a restricted bed_update_domain currently requires "
                 "partitioned_io_flag=False"
             )
-        # ============================================== NEW BRANCH
         input_file = icesee_kwargs.get("_forecast_h5_path")
         timestep_forecast = icesee_kwargs.get("k")
 
@@ -235,7 +234,6 @@ def EnKF_X5(k_obs, ensemble_vec, Nens, hu_obs, icesee_kwargs, UtilsFunctions):
         obs_indices = U.JObs_indices(icesee_kwargs["nd"])
 
         y_full = hu_obs[:, k_obs].copy()
-        y_full[np.isnan(y_full)] = 0.0
         d = y_full[obs_indices]
 
         error_mode = str(
@@ -277,9 +275,7 @@ def EnKF_X5(k_obs, ensemble_vec, Nens, hu_obs, icesee_kwargs, UtilsFunctions):
         icesee_kwargs["_analysis_timestep_forecast"] = timestep_forecast
 
         return X5, local_patches
-        # ============================================== END NEW
 
-    # ---- EXISTING in-memory path, unchanged below ----
     icesee_kwargs["hu_obs_loaded"] = hu_obs
     icesee_kwargs["km"] = k_obs
 
@@ -287,7 +283,6 @@ def EnKF_X5(k_obs, ensemble_vec, Nens, hu_obs, icesee_kwargs, UtilsFunctions):
     obs_indices = U.JObs_indices(ensemble_vec.shape[0])
 
     y_full = hu_obs[:, k_obs].copy()
-    y_full[np.isnan(y_full)] = 0.0
     d = y_full[obs_indices]
 
     error_mode = str(
@@ -375,7 +370,6 @@ def analysis_enkf_update(
     comm_world = icesee_kwargs.get("comm_world")
 
     if icesee_kwargs.get("partitioned_io_flag", False):
-        # ============================================== NEW BRANCH
         h5_path = icesee_kwargs.get("_analysis_h5_path")
         timestep_forecast = icesee_kwargs.get("_analysis_timestep_forecast")
 
@@ -384,9 +378,7 @@ def analysis_enkf_update(
         time_analysis_file_writing += MPI.Wtime() - t0
 
         return time_analysis_mean_generation, time_analysis_file_writing
-        # ============================================== END NEW
 
-    # ---- EXISTING Scatterv-based path, unchanged below ----
     rank_world = comm_world.Get_rank()
     size_world = comm_world.Get_size()
 

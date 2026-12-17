@@ -23,7 +23,7 @@ def resolve_gain_formulation(options):
         if str(options.get("enkf_observation_error_mode", "")).lower() != "stochastic_r":
             raise ValueError("prescribed_r requires enkf_observation_error_mode=stochastic_R")
         if options.get("local_analysis") or options.get("localization_flag"):
-            raise NotImplementedError("prescribed_r currently supports global stochastic analysis only")
+            raise NotImplementedError("prescribed_r does not support local_analysis or localization_flag")
     return policy
 
 
