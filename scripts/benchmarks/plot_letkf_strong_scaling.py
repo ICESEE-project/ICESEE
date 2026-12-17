@@ -92,6 +92,8 @@ def create(pig: dict, issm: dict, output_prefix: Path) -> None:
         fig.savefig(output_prefix.with_suffix("." + suffix), dpi=300,
                     facecolor="white")
     plt.close(fig)
+    svg = output_prefix.with_suffix(".svg")
+    svg.write_text("\n".join(line.rstrip() for line in svg.read_text().splitlines()) + "\n")
     with output_prefix.with_suffix(".csv").open("w", newline="") as stream:
         writer = csv.DictWriter(stream, fieldnames=list(table[0]))
         writer.writeheader()
