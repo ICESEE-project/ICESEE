@@ -81,7 +81,9 @@ def prepare(baseline, reference, inputs, case):
         opts.pop(key, None)
     for variant in ("full", "pilot"):
         root = case / variant
-        work = root / "work"
+        # Mode-3 dispatch uses the actual working-directory basename as the
+        # application identifier, so the isolated directory needs this name.
+        work = root / "idealized_pig"
         work.mkdir(parents=True)
         (work / "data").symlink_to(staged, target_is_directory=True)
         variant_cfg = yaml.safe_load(yaml.safe_dump(cfg))

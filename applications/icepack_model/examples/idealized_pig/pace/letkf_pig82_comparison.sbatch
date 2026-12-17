@@ -22,7 +22,7 @@ case_root="$1"
 variant="$2"
 variant_root="$case_root/$variant"
 params="$variant_root/params.yaml"
-work="$variant_root/work"
+work="$variant_root/idealized_pig"
 [[ -f "$params" && -d "$work/data" ]] || {
   echo "Missing prepared case" >&2; exit 2;
 }
@@ -56,7 +56,8 @@ git -C "$ICESEE_SOURCE_ROOT" status --short > "$log/source-status.txt"
 cp "$params" "$log/params.yaml"
 cp "$case_root/input-provenance.json" "$log/input-provenance.json"
 # resolve_environment.sh changes to the source example directory. Restore the
-# isolated directory so the baseline's relative data/ paths select matched files.
+# isolated idealized_pig directory so mode-3 dispatch and the baseline's
+# relative data/ paths select the intended application and matched files.
 cd "$work"
 cmd=(srun --mpi=pmix --exact --exclusive --nodes=1 --ntasks=8
      --ntasks-per-node=8 --cpus-per-task=1 --hint=nomultithread
