@@ -61,6 +61,13 @@ inputs. Validate reference configuration and file availability before launch.
   ensemble-wide increment safeguard. The focused local suite passed 72 tests,
   and a four-rank synthetic MPI probe passed with uneven spatial ownership.
   These checks do not establish behavior in the real PIG configuration.
+- The matched-input pilot was submitted as PACE job `17259938` and was pending
+  at the last check. Its isolated case, including both pilot and unsubmitted
+  full configurations and input provenance, is
+  `/storage/home/hcoda1/8/bkyanjo3/r-arobel3-0/ICESEE-Spack/ICESEE/pig82-letkf-matched-20261217`.
+  The pilot uses 32 members, eight ranks, two planned analyses, the matched
+  physical controls and newly generated short-run observations. Its success and
+  a restart comparison remain to be verified.
 - Before the full run, execute a separate short real Icepack/PIG pilot with the
   intended ensemble, resource layout and physical controls, including analyses
   and a fresh-process restart. Verify its output and physical constraints. Any
