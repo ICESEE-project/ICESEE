@@ -112,7 +112,7 @@ def apply_letkf_local(forecast, target, observations, values, variances,
                       read_observations, *, radius, topology, icesee_kwargs,
                       observation_chunk_size=128, controls=None,
                       read_state_rows=None, write_analysis_rows=None,
-                      state_row_chunk_size=4096):
+                      state_row_chunk_size=4096, raw_analysis_rows=None):
     """Read only q observation rows or one state row across stable member IDs.
 
     read_observations(rows) returns local member-keyed H(x) columns for those
@@ -120,12 +120,16 @@ def apply_letkf_local(forecast, target, observations, values, variances,
     owners contribute G/g jointly, with no observation-row replies or gathering.
     Optional state-row callbacks write to a separate analysis store while the
     forecast source stays immutable; they select the same batched transform.
+    raw_analysis_rows, when provided, receives each owner's selected local
+    rows and raw ensemble matrix before controls, in the original target batch.
     """
     n = int(icesee_kwargs["Nens"])
     q = int(observation_chunk_size)
     store_backed = read_state_rows is not None or write_analysis_rows is not None
     def preflight():
         validate_letkf_config(icesee_kwargs)
+        if raw_analysis_rows is not None and not callable(raw_analysis_rows):
+            raise ValueError("raw analysis row observer must be callable")
         if store_backed:
             if not callable(read_state_rows) or not callable(write_analysis_rows):
                 raise ValueError("store-backed LETKF requires row read and write callbacks")
@@ -205,6 +209,7 @@ def apply_letkf_local(forecast, target, observations, values, variances,
             target_chunk_size=target_chunk_size, controls=controls,
             read_state_rows=read_state_rows,
             write_analysis_rows=write_analysis_rows,
+            raw_analysis_rows=raw_analysis_rows,
         )
     output = {m: a.copy() for m, a in forecast.members.items()}
     taper = icesee_kwargs.get("letkf_taper", "gaspari_cohn")
@@ -243,10 +248,15 @@ def apply_letkf_local(forecast, target, observations, values, variances,
             transform = topology.ensemble_comm.bcast(transform, root=0)
             selected = target.local_rows[index:index+1] if topology.spatial_rank == owner else np.empty(0, dtype=int)
             block = assemble_selected_ensemble_rows(forecast.members, selected, n, topology.ensemble_comm)
-            analysis = block @ transform
-            if controls is not None and selected.size:
-                analysis = controls(analysis_vec=analysis, forecast_vec=block,
-                                    global_rows=target.global_rows[index:index+1], icesee_kwargs=icesee_kwargs)
+            def update_one():
+                analysis = block @ transform
+                if selected.size and raw_analysis_rows is not None:
+                    raw_analysis_rows(selected, analysis)
+                if controls is not None and selected.size:
+                    analysis = controls(analysis_vec=analysis, forecast_vec=block,
+                                        global_rows=target.global_rows[index:index+1], icesee_kwargs=icesee_kwargs)
+                return analysis
+            analysis = collective_check(topology, update_one)
             for member in forecast.member_ids:
                 output[member][selected] = analysis[:, member]
     return LocalMemberEnsemble(forecast.layout, output)
@@ -255,7 +265,8 @@ def apply_letkf_local(forecast, target, observations, values, variances,
 def _apply_letkf_batched(forecast, target, observations, values, variances,
                          read_observations, *, radius, topology, icesee_kwargs,
                          observation_chunk_size, target_chunk_size, controls,
-                         read_state_rows=None, write_analysis_rows=None):
+                         read_state_rows=None, write_analysis_rows=None,
+                         raw_analysis_rows=None):
     """Solve co-located targets together from owner-local observation products.
 
     Both snapshot and store-backed paths use this transform. Only this
@@ -396,6 +407,8 @@ def _apply_letkf_batched(forecast, target, observations, values, variances,
                 if not len(selected):
                     return np.empty((0, n), dtype=np.float64)
                 analysis = np.einsum("ri,rij->rj", block, transforms[transform_indices])
+                if raw_analysis_rows is not None:
+                    raw_analysis_rows(selected, analysis)
                 if controls is not None:
                     analysis = controls(analysis_vec=analysis, forecast_vec=block,
                                         global_rows=global_rows, icesee_kwargs=icesee_kwargs)

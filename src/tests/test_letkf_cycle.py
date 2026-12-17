@@ -60,8 +60,7 @@ def test_no_silent_fallback():
         validate_filter_selection({'filter_type':'LEKTF'})
 
 
-@pytest.mark.parametrize('capability', [
-    'observation_row_analysis', 'analysis_diagnostics', 'analysis_ensemble_controls'])
+@pytest.mark.parametrize('capability', ['observation_row_analysis'])
 def test_unimplemented_letkf_callbacks_are_refused_before_forecast(capability):
     pool = NativeDistributedMemberPool({m: _member(m) for m in range(3)})
     pool.forecast_with_adapter = lambda *args, **kwargs: pytest.fail('forecast must not run')

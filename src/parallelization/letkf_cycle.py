@@ -7,7 +7,7 @@ from .letkf_runtime import (
     StoreForecastRows, apply_letkf_local, collective_check,
     validate_letkf_config, letkf_identity,
 )
-from .distributed_native_cycle import NativeLocalCycleResult
+from .distributed_native_cycle import NativeLocalCycleResult, _collective_native_call
 from .distributed_runtime import LocalMemberEnsemble
 from .distributed_checkpoint import save_distributed_checkpoint
 from .distributed_native_runtime import apply_native_memberwise_inversion
@@ -28,6 +28,7 @@ class LETKFRequest:
 @dataclass(frozen=True)
 class LETKFCycleResult(NativeLocalCycleResult):
     phase_times: dict[str, float] = field(default_factory=dict)
+    diagnostics: dict | None = None
 
     @property
     def observation_rows(self):
@@ -37,7 +38,9 @@ class LETKFCycleResult(NativeLocalCycleResult):
 def run_native_letkf_analysis_cycle(pool, adapter, timestep, requests, *, topology,
                                     icesee_kwargs, observation_chunk_size=128,
                                     analysis_row_controls=None, checkpoint_request=None,
-                                    apply_inversion=False):
+                                    apply_inversion=False, analysis_diagnostics=None,
+                                    analysis_ensemble_controls=None,
+                                    state_row_chunk_size=4096):
     """All requests read the same immutable forecast; finalize exactly once.
 
     Requests must have disjoint state rows. Physical variances are aligned with
@@ -48,6 +51,8 @@ def run_native_letkf_analysis_cycle(pool, adapter, timestep, requests, *, topolo
         validate_letkf_config(icesee_kwargs)
         if int(timestep) < 0:
             raise ValueError("timestep must be nonnegative")
+        if int(state_row_chunk_size) <= 0:
+            raise ValueError("state row chunk size must be positive")
         rows = np.concatenate([r.target.local_rows for r in requests]) if requests else np.empty(0)
         if len(np.unique(rows)) != len(rows):
             raise ValueError("LETKF requests overlap state rows")
@@ -59,9 +64,17 @@ def run_native_letkf_analysis_cycle(pool, adapter, timestep, requests, *, topolo
         "forecast_bridge_call", "observation_evaluation", "letkf_analysis_compute",
         "analysis_finalization", "inversion", "post_finalize_snapshot", "checkpoint")}
     _start = time.perf_counter()
-    forecast = pool.forecast_with_adapter(timestep, adapter, topology=topology, icesee_kwargs=icesee_kwargs)
+    forecast = _collective_native_call(topology, lambda: pool.forecast_with_adapter(
+        timestep, adapter, topology=topology, icesee_kwargs=icesee_kwargs), "forecast")
     phase_times["forecast_bridge_call"] += time.perf_counter() - _start
+    if analysis_diagnostics is not None:
+        analysis_diagnostics.observe_snapshot("forecast", forecast, row_chunk_size=int(state_row_chunk_size))
     output = {m: a.copy() for m,a in forecast.members.items()}
+    raw_output = ({m: a.copy() for m, a in forecast.members.items()}
+                  if analysis_diagnostics is not None else None)
+    def capture_raw(rows, block):
+        for member in forecast.member_ids:
+            raw_output[member][rows] = block[:, member]
     for request in requests:
         def read(rows):
             _observe_start = time.perf_counter()
@@ -76,7 +89,8 @@ def run_native_letkf_analysis_cycle(pool, adapter, timestep, requests, *, topolo
                                    radius=request.radius, topology=topology,
                                    icesee_kwargs=icesee_kwargs,
                                    observation_chunk_size=int(icesee_kwargs.get("observation_row_chunk_size", 0) or observation_chunk_size),
-                                   controls=analysis_row_controls)
+                                   controls=analysis_row_controls,
+                                   raw_analysis_rows=(capture_raw if raw_output is not None else None))
         phase_times["letkf_analysis_compute"] += max(0.0,
             time.perf_counter() - _analysis_start -
             (phase_times["observation_evaluation"] - _previous_observation_time)
@@ -84,10 +98,25 @@ def run_native_letkf_analysis_cycle(pool, adapter, timestep, requests, *, topolo
         for m in forecast.member_ids:
             output[m][request.target.local_rows] = updated.members[m][request.target.local_rows]
     analysis = LocalMemberEnsemble(forecast.layout, output)
+    if analysis_diagnostics is not None:
+        raw_snapshot = LocalMemberEnsemble(forecast.layout, raw_output)
+        analysis_diagnostics.observe_snapshot("raw_analysis", raw_snapshot, row_chunk_size=int(state_row_chunk_size))
+        del raw_snapshot, raw_output
+        analysis_diagnostics.observe_snapshot("controlled_analysis", analysis, row_chunk_size=int(state_row_chunk_size))
+    if requests and analysis_ensemble_controls is not None:
+        analysis = _collective_native_call(topology,
+            lambda: analysis_ensemble_controls(analysis, forecast, topology=topology,
+                icesee_kwargs=dict(icesee_kwargs, k=timestep)), "analysis increment control")
     _start = time.perf_counter()
-    pool.restore_and_finalize(analysis, forecast, timestep, adapter,
-                              topology=topology, icesee_kwargs=icesee_kwargs)
+    _collective_native_call(topology, lambda: pool.restore_and_finalize(
+        analysis, forecast, timestep, adapter, topology=topology,
+        icesee_kwargs=icesee_kwargs), "analysis finalization")
     phase_times["analysis_finalization"] += time.perf_counter() - _start
+    diagnostics = None
+    if analysis_diagnostics is not None:
+        balanced = pool.snapshot_owned()
+        analysis_diagnostics.observe_snapshot("balanced_analysis", balanced, row_chunk_size=int(state_row_chunk_size))
+        diagnostics = analysis_diagnostics.finish()
     if apply_inversion:
         _start = time.perf_counter()
         apply_native_memberwise_inversion(pool, adapter, timestep, topology=topology, icesee_kwargs=icesee_kwargs)
@@ -109,7 +138,7 @@ def run_native_letkf_analysis_cycle(pool, adapter, timestep, requests, *, topolo
         uses = sum(topology.spatial_comm.allgather(uses))
     uses = topology.ensemble_comm.bcast(uses if topology.is_ensemble_root else None, root=0)
     return LETKFCycleResult(forecast, analysis, len(requests), uses, checkpoint,
-                            phase_times=phase_times)
+                            phase_times=phase_times, diagnostics=diagnostics)
 
 
 def run_native_letkf_store_cycle(pool, adapter, timestep, requests, *, topology,

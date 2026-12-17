@@ -645,9 +645,9 @@ def run_icepack_execution_mode_3(**icesee_kwargs):
                     global_nodes=global_nodes, owned_node_start=owned_start,
                     radius=icesee_kwargs["localization_radius"])]
             if is_letkf:
-                if diagnostic_options:
+                if store_only and diagnostic_options:
                     raise NotImplementedError(
-                        "LETKF does not support the requested PIG analysis diagnostics or ensemble controls")
+                        "store-backed LETKF does not support the requested PIG analysis diagnostics or ensemble controls")
                 if not store_only:
                     diagnostic_options["letkf_requests"] = requests
             elif store_only:

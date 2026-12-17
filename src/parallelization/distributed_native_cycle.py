@@ -315,19 +315,18 @@ def run_native_global_analysis_cycle(
         if letkf_requests is None:
             raise ValueError("LETKF requires explicit physical observation/target metadata; no EnKF fallback")
         def check_letkf_callbacks():
-            if any(callback is not None for callback in (
-                observation_row_analysis, analysis_diagnostics,
-                analysis_ensemble_controls,
-            )):
+            if observation_row_analysis is not None:
                 raise NotImplementedError(
-                    "LETKF does not yet support observation-row analysis, "
-                    "analysis diagnostics, or ensemble-wide analysis controls"
+                    "LETKF does not yet support observation-row analysis"
                 )
         _collective_native_call(topology, check_letkf_callbacks, "LETKF capability check")
         return run_native_letkf_analysis_cycle(
             pool, adapter, timestep, letkf_requests, topology=topology,
             icesee_kwargs=icesee_kwargs, checkpoint_request=checkpoint_request,
-            apply_inversion=apply_inversion, analysis_row_controls=analysis_row_controls)
+            apply_inversion=apply_inversion, analysis_row_controls=analysis_row_controls,
+            analysis_diagnostics=analysis_diagnostics,
+            analysis_ensemble_controls=analysis_ensemble_controls,
+            state_row_chunk_size=state_row_chunk_size)
 
     timestep = int(timestep)
     if timestep < 0:
