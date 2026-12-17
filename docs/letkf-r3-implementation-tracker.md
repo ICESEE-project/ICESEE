@@ -2,6 +2,8 @@
 
 Updated 11 November 2026. The [revision 3 blueprint](blueprints/ICESEE_LETKF_Implementation_Blueprint_2026-11-11.pdf) defines the target architecture; [the import handoff](letkf-r3-handoff.md) records the first implemented subset. This tracker records observed evidence and open gates for the continuation branch. A listed command is a reproduction instruction, not evidence unless a result is recorded beside it.
 
+**17 December 2026 continuation:** merged `origin/main` at `7afc3c1` (merge `35e22c4`) and added collective LETKF target-ID, metadata and memory-budget validation (`6754afb`). On the Mac, 103 focused tests and a four-rank MPI refusal probe pass. PACE job `17257180` passed 131 tests but exposed two outdated ISSM fixture assumptions; a corrected copy passed all nine ISSM runner tests in job `17257257` and was committed in `c92e3e2`. Real ISSM bridge job `17257176` passed the deep validation after the merge. Real PIG store-backed LETKF job `17257175` was still running at its last check; its completion and post-merge restart remain open. Main's collocated-thickness update, ensemble-wide increment controls and optional analysis-stage diagnostics have not been ported to LETKF and are explicitly refused when selected. Modes 0–2 still do not dispatch LETKF.
+
 ## Source and environments
 
 | Item | Current record |
