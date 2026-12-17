@@ -77,6 +77,7 @@ from .distributed_checkpoint import save_distributed_checkpoint
 from .distributed_fields import DistributedFieldRegistry
 from .distributed_member_store import InactiveMemberStore, MemoryInactiveMemberStore
 from .distributed_native_cycle import (
+    _finish_row_analysis,
     NativeCheckpointRequest,
     NativeCycleResult,
     NativeObservationBatch,
@@ -475,6 +476,7 @@ def transform_members_via_store(
     *,
     row_chunk_size: int,
     row_transform=None,
+    raw_row_update=None,
 ) -> None:
     """Apply X_I @ transform to bounded state-row blocks from the member store.
 
@@ -533,6 +535,8 @@ def transform_members_via_store(
                 raise ValueError("gathered member chunk has an invalid shape")
             block[:, member_id] = values
         analysis_block = block @ transform
+        if raw_row_update is not None:
+            analysis_block = raw_row_update(row_slice, block, analysis_block)
         if row_transform is not None:
             analysis_block = row_transform(row_slice, block, analysis_block)
         if use_bulk:
@@ -561,6 +565,7 @@ def run_native_store_streaming_analysis_cycle(
     energy_fraction: float = 0.999,
     checkpoint_request: NativeCheckpointRequest | None = None,
     analysis_row_controls=None,
+    observation_row_analysis=None,
 ) -> NativeCycleResult:
     """Advance and analyze a streaming native member pool.
 
@@ -589,6 +594,7 @@ def run_native_store_streaming_analysis_cycle(
         gain_formulation=resolve_gain_formulation(icesee_kwargs))
     batches = iter(observation_batches)
     product_error = None
+    row_error = None
     for batch_index in range(number_of_batches):
         try:
             batch = next(batches)
@@ -617,6 +623,11 @@ def run_native_store_streaming_analysis_cycle(
             number_of_members=number_of_members,
             ensemble_comm=topology.ensemble_comm,
         )
+        if observation_row_analysis is not None and row_error is None:
+            try:
+                observation_row_analysis.add_batch(batch, forecast_matrix, error_matrix)
+            except Exception as exc:
+                row_error = f"{type(exc).__name__}: {exc}"
         if topology.is_ensemble_root:
             try:
                 products.add_chunk(forecast_matrix, batch.values, error_mode=error_mode,
@@ -656,9 +667,12 @@ def run_native_store_streaming_analysis_cycle(
     transform = np.asarray(transform, dtype=np.float64)
     observation_rows = int(topology.ensemble_comm.bcast(observation_rows, root=0))
 
-    # With no observation batches the transform is identity, so skip the
+    # When no rank has observations the transform is identity, so skip the
     # store read/transform/write pass. Model finalization still runs to preserve
-    # adapter updates and halo synchronization. Batch counts are collective.
+    # adapter updates and halo synchronization.
+    raw_row_update = None
+    if observation_row_analysis is not None:
+        raw_row_update = _finish_row_analysis(observation_row_analysis, row_error, topology)
     row_transform = None
     if analysis_row_controls is not None:
         def row_transform(rows, forecast_block, analysis_block):
@@ -667,7 +681,7 @@ def run_native_store_streaming_analysis_cycle(
             return analysis_row_controls(
                 analysis_vec=analysis_block, forecast_vec=forecast_block,
                 global_rows=global_rows, icesee_kwargs=icesee_kwargs)
-    if number_of_batches > 0:
+    if observation_rows > 0:
         transform_members_via_store(
             pool._store,
             pool.member_ids,
@@ -677,6 +691,7 @@ def run_native_store_streaming_analysis_cycle(
             number_of_members,
             row_chunk_size=state_row_chunk_size,
             row_transform=row_transform,
+            raw_row_update=raw_row_update,
         )
     _collective_native_call(topology, lambda: pool.finalize_all_from_store(
         adapter, timestep, topology=topology, icesee_kwargs=icesee_kwargs), "analysis finalization")

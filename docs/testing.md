@@ -253,3 +253,30 @@ Run on PACE, never in GitHub CI:
 - peak memory at production state sizes;
 - ISSM runs, including `test_config_extends.py`, which needs the ISMIP_Choi
   experiment inputs.
+
+### Observation coverage and empty-event checks
+
+The array tests compare dense and compact synthetic observations, selected row
+ordering, errors, explicit time grids, coordinate selection and cached-artifact
+identity. They also exercise observation regeneration without modifying truth
+and the read-only dependency inventory:
+
+```bash
+python -m pytest -q src/tests/test_observation_coverage.py
+```
+
+With four available local MPI ranks:
+
+```bash
+coverage_test_root="$(mktemp -d)"
+mpiexec -n 4 python src/tests/parallel_mpi/_observation_coverage_worker.py \
+  "$coverage_test_root/checkpoints"
+```
+
+This checks the native stochastic EnKF against a dense reference with changing
+active rows, a valid zero, an empty event, a spatial rank with no observations,
+uneven member scheduling and checkpoint/resume counters. It also verifies that
+writer-only validation errors reach every rank for dense and compact generation.
+These tests use array fields, not Firedrake or ISSM, and do not establish long-run
+PIG convergence. Keep the short backend validation and scientific acceptance
+separate from these communication/numerical tests.

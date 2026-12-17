@@ -8,6 +8,7 @@
 import numpy as np
 import h5py
 import gc
+from ICESEE.src.utils.observation_coverage import write_artifact_metadata
 from mpi4py import MPI
 
 from ICESEE.src.utils.utils import UtilsFunctions
@@ -33,68 +34,78 @@ def synchronize_observation_schedule(icesee_kwargs, obs_file=None):
     path = obs_file or icesee_kwargs.get("synthetic_obs_file")
 
     payload = None
+    error = None
     if rank == 0:
-        if not path or not h5py.is_hdf5(path):
-            raise FileNotFoundError(
-                f"Cannot synchronize observation schedule: '{path}' is not a valid HDF5 file"
-            )
-        with h5py.File(path, "r") as f:
-            if "obs_index" in f:
-                obs_index = np.asarray(f["obs_index"][:], dtype=np.int64)
-            elif "ind_m" in f:
-                obs_index = np.asarray(f["ind_m"][:], dtype=np.int64)
-            else:
-                raise KeyError(f"'{path}' contains neither /obs_index nor /ind_m")
-
-            if "obs_t" in f:
-                obs_t = np.asarray(f["obs_t"][:], dtype=float)
-            else:
-                # Older compact files did not retain obs_t.  Recover it from
-                # the configured model time vector without changing indices.
-                model_t = np.asarray(icesee_kwargs.get("t", []), dtype=float)
-                if model_t.size and np.all((obs_index >= 0) & (obs_index < model_t.size)):
-                    obs_t = model_t[obs_index]
+        try:
+            if not path or not h5py.is_hdf5(path):
+                raise FileNotFoundError(
+                    f"Cannot synchronize observation schedule: '{path}' is not a valid HDF5 file"
+                )
+            with h5py.File(path, "r") as f:
+                from ICESEE.src.utils.observation_coverage import validate_artifact
+                if "obs_index" in icesee_kwargs:
+                    validate_artifact(f,icesee_kwargs,icesee_kwargs["obs_index"])
+                if "obs_index" in f:
+                    obs_index = np.asarray(f["obs_index"][:], dtype=np.int64)
+                elif "ind_m" in f:
+                    obs_index = np.asarray(f["ind_m"][:], dtype=np.int64)
                 else:
-                    dt = float(icesee_kwargs.get("dt", 1.0))
-                    obs_t = obs_index.astype(float) * dt
-            if "bed_snap_cols" in f:
-                bed_snap_cols = np.asarray(
-                    f["bed_snap_cols"][:], dtype=np.int64
-                )
-            else:
-                # Backward compatibility for compact mode-2 observation files
-                # written before bed snapshot metadata was persisted.  Only
-                # accept an actual time match: mapping an out-of-range snapshot
-                # to the nearest endpoint would incorrectly activate bed
-                # inference at an unrelated analysis cycle.
-                configured = np.asarray(
-                    icesee_kwargs.get("bed_obs_snapshot", []), dtype=float
-                ).reshape(-1)
-                matched = []
-                if configured.size and obs_t.size:
-                    model_t = np.asarray(
-                        icesee_kwargs.get("t", []), dtype=float
-                    ).reshape(-1)
-                    if model_t.size > 1:
-                        tolerance = 0.5 * float(np.min(np.diff(model_t)))
-                    else:
-                        tolerance = 0.5 * float(icesee_kwargs.get("dt", 1.0))
-                    tolerance = max(tolerance, 32.0 * np.finfo(float).eps)
-                    for snapshot in configured:
-                        column = int(np.argmin(np.abs(obs_t - snapshot)))
-                        if abs(float(obs_t[column]) - float(snapshot)) <= tolerance:
-                            matched.append(column)
-                bed_snap_cols = np.asarray(
-                    sorted(set(matched)), dtype=np.int64
-                )
-        if obs_t.size != obs_index.size:
-            raise ValueError(
-                f"Observation schedule mismatch in '{path}': "
-                f"{obs_index.size} indices but {obs_t.size} times"
-            )
-        payload = (obs_index, obs_t, bed_snap_cols)
+                    raise KeyError(f"'{path}' contains neither /obs_index nor /ind_m")
 
-    obs_index, obs_t, bed_snap_cols = comm.bcast(payload, root=0)
+                if "obs_t" in f:
+                    obs_t = np.asarray(f["obs_t"][:], dtype=float)
+                else:
+                    # Older compact files did not retain obs_t.  Recover it from
+                    # the configured model time vector without changing indices.
+                    model_t = np.asarray(icesee_kwargs.get("t", []), dtype=float)
+                    if model_t.size and np.all((obs_index >= 0) & (obs_index < model_t.size)):
+                        obs_t = model_t[obs_index]
+                    else:
+                        dt = float(icesee_kwargs.get("dt", 1.0))
+                        obs_t = obs_index.astype(float) * dt
+                if "bed_snap_cols" in f:
+                    bed_snap_cols = np.asarray(
+                        f["bed_snap_cols"][:], dtype=np.int64
+                    )
+                else:
+                    # Backward compatibility for compact mode-2 observation files
+                    # written before bed snapshot metadata was persisted.  Only
+                    # accept an actual time match: mapping an out-of-range snapshot
+                    # to the nearest endpoint would incorrectly activate bed
+                    # inference at an unrelated analysis cycle.
+                    configured = np.asarray(
+                        icesee_kwargs.get("bed_obs_snapshot", []), dtype=float
+                    ).reshape(-1)
+                    matched = []
+                    if configured.size and obs_t.size:
+                        model_t = np.asarray(
+                            icesee_kwargs.get("t", []), dtype=float
+                        ).reshape(-1)
+                        if model_t.size > 1:
+                            tolerance = 0.5 * float(np.min(np.diff(model_t)))
+                        else:
+                            tolerance = 0.5 * float(icesee_kwargs.get("dt", 1.0))
+                        tolerance = max(tolerance, 32.0 * np.finfo(float).eps)
+                        for snapshot in configured:
+                            column = int(np.argmin(np.abs(obs_t - snapshot)))
+                            if abs(float(obs_t[column]) - float(snapshot)) <= tolerance:
+                                matched.append(column)
+                    bed_snap_cols = np.asarray(
+                        sorted(set(matched)), dtype=np.int64
+                    )
+            if obs_t.size != obs_index.size:
+                raise ValueError(
+                    f"Observation schedule mismatch in '{path}': "
+                    f"{obs_index.size} indices but {obs_t.size} times"
+                )
+            payload = (obs_index, obs_t, bed_snap_cols)
+
+        except Exception as exc:
+            error = f"{type(exc).__name__}: {exc}"
+    payload, error = comm.bcast((payload,error),root=0)
+    if error:
+        raise ValueError("Observation schedule synchronization failed: "+error)
+    obs_index, obs_t, bed_snap_cols = payload
     obs_index = np.asarray(obs_index, dtype=np.int64)
     obs_t = np.asarray(obs_t, dtype=float)
     bed_snap_cols = np.asarray(bed_snap_cols, dtype=np.int64)
@@ -132,96 +143,106 @@ def generate_synthetic_observations(**icesee_kwargs):
 
     if icesee_kwargs.get("generate_synthetic_obs", True):
         if icesee_kwargs["even_distribution"] or (icesee_kwargs["default_run"] and size_world <= icesee_kwargs["Nens"]):
+            generation_error = None
             if rank_world == 0:
-                # --- Synthetic Observations ---
-                print("[ICESEE] Generating synthetic observations ...")
-                with h5py.File(_true_nurged, "r") as f:
-                    ensemble_true_state = f['true_state'][:]
+                try:
+                    # --- Synthetic Observations ---
+                    print("[ICESEE] Generating synthetic observations ...")
+                    with h5py.File(_true_nurged, "r") as f:
+                        ensemble_true_state = f['true_state'][:]
 
-                utils_funs = UtilsFunctions(
-                    icesee_kwargs=icesee_kwargs,
-                    ensemble=ensemble_true_state
-                )
-                icesee_kwargs.update({"statevec_true": ensemble_true_state})
-                hu_obs, error_R, bed_masks, icesee_kwargs = utils_funs._create_synthetic_observations(**icesee_kwargs)
+                    utils_funs = UtilsFunctions(
+                        icesee_kwargs=icesee_kwargs,
+                        ensemble=ensemble_true_state
+                    )
+                    icesee_kwargs.update({"statevec_true": ensemble_true_state})
+                    hu_obs, error_R, bed_masks, icesee_kwargs = utils_funs._create_synthetic_observations(**icesee_kwargs)
 
-                # check if the best_mask_map is generated
-                icesee_kwargs.update({"bed_mask_map": bed_masks})
+                    # check if the best_mask_map is generated
+                    icesee_kwargs.update({"bed_mask_map": bed_masks})
 
-                # observe or don't observe parameters.
-                vecs, indx_map,_ = icesee_get_index(hu_obs, **icesee_kwargs)
-                # check if icesee_kwargs['observe_params'] is empty
-                if len(icesee_kwargs['observed_params']) == 0:
-                    for key in icesee_kwargs['params_vec']:
-                        hu_obs[indx_map[key],:] = 0.0
-                        error_R[:,indx_map[key]] = 0.0
-                else:
-                    for key in icesee_kwargs['params_vec']:
-                        if key not in icesee_kwargs['observed_params']:
+                    # observe or don't observe parameters.
+                    vecs, indx_map,_ = icesee_get_index(hu_obs, **icesee_kwargs)
+                    # check if icesee_kwargs['observe_params'] is empty
+                    if len(icesee_kwargs['observed_params']) == 0:
+                        for key in icesee_kwargs['params_vec']:
                             hu_obs[indx_map[key],:] = 0.0
                             error_R[:,indx_map[key]] = 0.0
+                    else:
+                        for key in icesee_kwargs['params_vec']:
+                            if key not in icesee_kwargs['observed_params']:
+                                hu_obs[indx_map[key],:] = 0.0
+                                error_R[:,indx_map[key]] = 0.0
 
-                # -- write data to file
-                with h5py.File(_synthetic_obs, "w") as f:
-                    f.create_dataset("hu_obs", data=hu_obs)
-                    f.create_dataset("R", data=error_R)
+                    # -- write data to file
+                    with h5py.File(_synthetic_obs, "w") as f:
+                        f.create_dataset("hu_obs", data=hu_obs)
+                        f.create_dataset("R", data=error_R)
+                        write_artifact_metadata(f, icesee_kwargs)
 
-                    # ---- bed masks ----
-                    g_masks = f.create_group("bed_masks")
+                        # ---- bed masks ----
+                        g_masks = f.create_group("bed_masks")
 
-                    g_static = g_masks.create_group("static")
-                    for key, mask in bed_masks["static"].items():
-                        g_static.create_dataset(
-                            key,
-                            data=np.asarray(mask, dtype=np.uint8),
-                            compression="gzip",
-                            compression_opts=4,
+                        g_static = g_masks.create_group("static")
+                        for key, mask in bed_masks["static"].items():
+                            g_static.create_dataset(
+                                key,
+                                data=np.asarray(mask, dtype=np.uint8),
+                                compression="gzip",
+                                compression_opts=4,
+                            )
+
+                        g_cols = g_masks.create_group("cols")
+                        for key, mask_cols in bed_masks["cols"].items():
+                            g_cols.create_dataset(
+                                key,
+                                data=np.asarray(mask_cols, dtype=np.uint8),
+                                compression="gzip",
+                                compression_opts=4,
+                            )
+
+                        # ---- metadata needed to rebuild H consistently ----
+                        f.create_dataset("bed_snap_cols", data=np.asarray(icesee_kwargs["bed_snap_cols"], dtype=int))
+                        obs_index = np.asarray(icesee_kwargs["ind_m"], dtype=int)
+                        obs_t = np.asarray(icesee_kwargs["obs_t"], dtype=float)
+                        f.create_dataset("ind_m", data=obs_index)
+                        if "obs_t" not in f:
+                            f.create_dataset("obs_t", data=obs_t)
+                        # Plotting-facing aliases keep all observation data and
+                        # metadata together in synthetic_obs.h5.  The original
+                        # names remain for backward compatibility with existing
+                        # analysis and restart code.
+                        if "obs_index" not in f:
+                            f.create_dataset("obs_index", data=obs_index)
+                        f.create_dataset(
+                            "obs_max_time",
+                            data=np.asarray(
+                                [np.max(obs_t) if obs_t.size else 0.0], dtype=float
+                            ),
                         )
 
-                    g_cols = g_masks.create_group("cols")
-                    for key, mask_cols in bed_masks["cols"].items():
-                        g_cols.create_dataset(
-                            key,
-                            data=np.asarray(mask_cols, dtype=np.uint8),
-                            compression="gzip",
-                            compression_opts=4,
-                        )
+                        # obs_model_to_col is a dict -> store as parallel arrays
+                        m = icesee_kwargs.get("obs_model_to_col", {})
+                        keys = np.asarray(list(m.keys()), dtype=int)
+                        vals = np.asarray([m[k] for k in keys], dtype=int)
+                        f.create_dataset("obs_model_to_col_keys", data=keys)
+                        f.create_dataset("obs_model_to_col_vals", data=vals)
 
-                    # ---- metadata needed to rebuild H consistently ----
-                    f.create_dataset("bed_snap_cols", data=np.asarray(icesee_kwargs["bed_snap_cols"], dtype=int))
-                    obs_index = np.asarray(icesee_kwargs["ind_m"], dtype=int)
-                    obs_t = np.asarray(icesee_kwargs["obs_t"], dtype=float)
-                    f.create_dataset("ind_m", data=obs_index)
-                    f.create_dataset("obs_t", data=obs_t)
-                    # Plotting-facing aliases keep all observation data and
-                    # metadata together in synthetic_obs.h5.  The original
-                    # names remain for backward compatibility with existing
-                    # analysis and restart code.
-                    f.create_dataset("obs_index", data=obs_index)
-                    f.create_dataset(
-                        "obs_max_time",
-                        data=np.asarray(
-                            [np.max(obs_t) if obs_t.size else 0.0], dtype=float
-                        ),
-                    )
+                    # --- clear memory
+                    del hu_obs
+                    del error_R
+                    gc.collect()
 
-                    # obs_model_to_col is a dict -> store as parallel arrays
-                    m = icesee_kwargs.get("obs_model_to_col", {})
-                    keys = np.asarray(list(m.keys()), dtype=int)
-                    vals = np.asarray([m[k] for k in keys], dtype=int)
-                    f.create_dataset("obs_model_to_col_keys", data=keys)
-                    f.create_dataset("obs_model_to_col_vals", data=vals)
-
-                # --- clear memory
-                del hu_obs
-                del error_R
-                gc.collect()
-
+                except Exception as exc:
+                    generation_error = f"{type(exc).__name__}: {exc}"
             else:
                 pass
                 # hu_obs = np.empty((icesee_kwargs["nd"],icesee_kwargs["number_obs_instants"]),dtype=np.float64)
                 # error_R = np.empty((icesee_kwargs["number_obs_instants"], icesee_kwargs["nd"]),dtype=np.float64)
 
+            generation_error = comm_world.bcast(generation_error,root=0)
+            if generation_error:
+                raise ValueError("Synthetic observation generation failed: "+generation_error)
             if icesee_kwargs["even_distribution"]:
                 # Bcast the observations
                 comm_world.Bcast(hu_obs, root=0)
@@ -268,6 +289,7 @@ def generate_synthetic_observations(**icesee_kwargs):
                     with h5py.File(_synthetic_obs, 'w', driver='mpio', comm=subcomm) as f:
                         f.create_dataset("hu_obs", data=hu_obs)
                         f.create_dataset("R", data=error_R)
+                        write_artifact_metadata(f, icesee_kwargs)
                 else:
                     shape_ = np.empty(2,dtype=np.int32)
                     shape_R = np.empty(2,dtype=np.int32)

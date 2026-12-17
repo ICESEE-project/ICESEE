@@ -268,6 +268,15 @@ def _collective_native_call(topology, function, phase):
     return result
 
 
+def _finish_row_analysis(analysis, error, topology):
+    def finish():
+        if error:
+            raise ValueError(error)
+        return analysis.finish()
+
+    return _collective_native_call(topology, finish, "row analysis preparation")
+
+
 def run_native_global_analysis_cycle(
     pool: NativeDistributedMemberPool,
     adapter: NativeDistributedModelAdapter,
@@ -283,7 +292,9 @@ def run_native_global_analysis_cycle(
     checkpoint_request: NativeCheckpointRequest | None = None,
     apply_inversion: bool = False,
     analysis_row_controls=None,
+    observation_row_analysis=None,
     analysis_diagnostics=None,
+    analysis_ensemble_controls=None,
 ) -> NativeCycleResult:
     """Advance, analyze, finalize, and optionally checkpoint native members.
 
@@ -313,6 +324,7 @@ def run_native_global_analysis_cycle(
     batches = iter(observation_batches)
     local_observation_rows = 0
     product_error = None
+    row_error = None
     for batch_index in range(number_of_batches):
         try:
             batch = next(batches)
@@ -341,6 +353,11 @@ def run_native_global_analysis_cycle(
             number_of_members=number_of_members,
             ensemble_comm=topology.ensemble_comm,
         )
+        if observation_row_analysis is not None and row_error is None:
+            try:
+                observation_row_analysis.add_batch(batch, forecast_matrix, error_matrix)
+            except Exception as exc:
+                row_error = f"{type(exc).__name__}: {exc}"
         if topology.is_ensemble_root:
             try:
                 products.add_chunk(forecast_matrix, batch.values, error_mode=error_mode,
@@ -383,8 +400,11 @@ def run_native_global_analysis_cycle(
         topology.ensemble_comm.bcast(observation_rows, root=0)
     )
 
+    raw_row_update = None
+    if observation_row_analysis is not None:
+        raw_row_update = _finish_row_analysis(observation_row_analysis, row_error, topology)
     row_transform = None
-    if number_of_batches and analysis_row_controls is not None:
+    if observation_rows and analysis_row_controls is not None:
         def row_transform(rows, forecast_block, analysis_block):
             global_rows = pool.layout.local_to_global_rows(
                 np.arange(rows.start, rows.stop, dtype=np.int64))
@@ -399,8 +419,13 @@ def run_native_global_analysis_cycle(
         icesee_kwargs,
         row_chunk_size=state_row_chunk_size,
         row_transform=row_transform,
+        raw_row_update=raw_row_update,
         block_observer=(analysis_diagnostics.observe if analysis_diagnostics is not None else None),
     )
+    if observation_rows and analysis_ensemble_controls is not None:
+        local_analysis = _collective_native_call(topology,
+            lambda: analysis_ensemble_controls(local_analysis, local_forecast,
+                topology=topology, icesee_kwargs=dict(icesee_kwargs,k=timestep)), "analysis increment control")
     _collective_native_call(topology,
         lambda: pool.restore_and_finalize(local_analysis, local_forecast, timestep,
             adapter, topology=topology, icesee_kwargs=icesee_kwargs), "analysis finalization")

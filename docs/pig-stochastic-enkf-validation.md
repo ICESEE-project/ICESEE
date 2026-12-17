@@ -11,6 +11,7 @@ enkf-parameters:
   filter_type: EnKF
   enkf_observation_error_mode: stochastic_R
   enkf_gain_formulation: prescribed_r
+  pig_thickness_analysis: global  # reproduce the global gain in this comparison
   local_analysis: false
   localization_flag: false
 ```
@@ -26,10 +27,36 @@ member/time-keyed streams and ensemble centering.
 `sampled_factor` is the historical default. `prescribed_r` requires positive,
 finite diagonal variances, at least two members and `stochastic_R`. It is wired
 to the global Mode-1 in-memory, Mode-2 file-backed and Mode-3 native resident/store
-paths. Mode-1 partitioned I/O and grouped/local analysis reject this policy.
+paths. Mode-1 partitioned I/O and the generic grouped-local analysis switches reject this policy.
 Correlated observation errors require a separate whitening implementation.
 `analysis_svd_energy` applies to the historical sampled-factor gain, not this
 positive-definite solve. PIG's full observation arrays are still replicated.
+
+### Collocated surface observations for thickness
+
+For native PIG surface surveys with prescribed diagonal R, the example defaults
+to a same-node update for thickness. The global transform still updates the
+other estimated fields. With no surface measurement at a node, the analysis
+retains forecast thickness and spread there. See the [PIG run guide](../applications/icepack_model/examples/idealized_pig/README.md#local-thickness-analysis-in-native-mode-3)
+for the configuration and restart choices.
+
+In a year-29 replay with 32 members, all 32 forecasts completed. At the node
+that triggered the physical guard, the forecast thickness was 30.00 m. The
+global stochastic analysis proposed −56.92 m before spread controls. Applying
+the same-node kernel to the identical saved forecast, perturbed observations
+and errors yielded 30.47 m there. Across 54,123 nodes the global raw update
+produced 64 negative member thicknesses and the same-node update produced
+zero. With the existing spread controls and 30 m physical floor, thickness
+ensemble-mean RMSE for the same-node update was 6.96 m, compared with 15.96 m
+in the forecast. This comparison evaluates one analysis with dense surface
+coverage. The local kernel retains gain weights and innovations for surface
+observations owned by each spatial rank, with storage proportional to its
+number of observed nodes times the ensemble size.
+
+A separate four-member Icepack run on two MPI ranks completed a balanced
+analysis at year 0.05 and the next forecast at year 0.10. Both checkpoints
+contained finite thickness, surface, velocity components and melt for each
+member. Longer trajectories and sparse-survey accuracy remain to be evaluated.
 
 Tests compare complete analyzed members against an independent dense Kalman gain,
 include many-more-observations-than-members cases and check posterior covariance

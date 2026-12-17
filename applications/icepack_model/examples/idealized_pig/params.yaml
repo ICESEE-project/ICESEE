@@ -104,7 +104,10 @@ enkf-parameters:
   model_name: "icepack"               # name of the model
   model_solver: "solver_weertman"     # name of the solver
   filter_type: "EnKF"                 # name of the filter: EnKF, DEnKF, EnTKF, EnRSKF
-  local_analysis: False               # local analysis flag: True, False, global analysis is default
+  enkf_observation_error_mode: stochastic_R
+  enkf_gain_formulation: prescribed_r
+  pig_thickness_analysis: auto         # native Mode 3: collocated surface observations for thickness
+  local_analysis: False               # separate generic patch-analysis switch
   n_modeltasks: 1                     # number of model tasks (for MPI)
   commandlinerun: "True"              # command line run flag: True, False
   execution_flag: 0                   #`execution flag: 0 ->default, 1 -> sequntial, 2 -> even_distribution_of_problem size, 3 -> even_distribution_of_problem size with load balancing

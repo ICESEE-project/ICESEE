@@ -13,7 +13,7 @@ SCRIPT = (Path(__file__).resolve().parents[2] /
           "applications/icepack_model/examples/idealized_pig/run_idealized_1.sbatch")
 
 
-def _run(tmp_path, *, counts=None, existing=False, step_exit=0, finalizer_exit=0, discover=False, local_params=False, args=(), config_updates=None):
+def _run(tmp_path, *, counts=None, existing=False, step_exit=0, finalizer_exit=0, discover=False, local_params=False, args=(), config_updates=None, git_available=True):
     lab = tmp_path / "lab space"
     source = lab / "ICESEE-Spack-source" / "ICESEE"
     pig = source / "applications/icepack_model/examples/idealized_pig"
@@ -52,7 +52,7 @@ def _run(tmp_path, *, counts=None, existing=False, step_exit=0, finalizer_exit=0
         '#!/usr/bin/env python3\nimport json, os, sys\n'
         'with open(os.environ["CAPTURE"], "w") as f: json.dump(sys.argv[1:], f)\n'
         'sys.exit(int(os.environ["STEP_EXIT"]))\n')
-    (bin_dir / "git").write_text('#!/bin/sh\nprintf "test-source\\n"\n')
+    (bin_dir / "git").write_text('#!/bin/sh\nprintf "test-source\\n"\n' if git_available else '#!/bin/sh\nexit 128\n')
     for path in bin_dir.iterdir():
         path.chmod(0o755)
     (bin_dir / "python").symlink_to(sys.executable)
@@ -86,6 +86,14 @@ def _run(tmp_path, *, counts=None, existing=False, step_exit=0, finalizer_exit=0
     result = subprocess.run(["bash", str(launcher), *args], env=env, text=True,
                             capture_output=True, timeout=10)
     return result, pig, tmp_path / "argv.json"
+
+
+def test_source_archive_without_git_head_still_launches_and_records_identity(tmp_path):
+    result,pig,capture=_run(tmp_path,git_available=False)
+    assert result.returncode==0,result.stderr
+    assert capture.exists()
+    text=(pig/'pace_runs/mode3-12345/source.txt').read_text()
+    assert 'source archive' in text and 'source_sha256' in text
 
 
 def test_validated_allocation_has_16_ranks_and_32_members(tmp_path):

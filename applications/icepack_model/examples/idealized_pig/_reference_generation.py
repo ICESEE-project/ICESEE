@@ -32,6 +32,28 @@ def validate_reference_only(options, world_size):
     return True
 
 
+def existing_references_match(options, nd, *, require_truth=False):
+    """Allow regeneration only in a directory with no reference artifacts."""
+    import h5py
+    from ICESEE.src.utils.observation_coverage import validate_artifact
+
+    obs_path = Path(options["synthetic_obs_file"])
+    truth_path = Path(options["true_nurged_file"])
+    if not any(path.exists() or path.is_symlink() for path in (obs_path, truth_path)):
+        return False
+    with h5py.File(obs_path, "r") as obs:
+        validate_artifact(obs, options, options.get("obs_index", []))
+        shape = obs["hu_obs"].shape
+        if ("R" not in obs or len(shape) != 2 or shape[0] != nd
+                or shape[1] != int(options.get("number_obs_instants", shape[1]))):
+            raise ValueError("Cached observations disagree with the configured state or schedule")
+    if require_truth or options.get("generate_true_state", True):
+        with h5py.File(truth_path, "r") as truth:
+            if truth["true_state"].shape != (nd, int(options["nt"]) + 1):
+                raise ValueError("Cached truth does not match the configured time grid")
+    return True
+
+
 def finish_reference_generation(options, h5_module):
     path = Path(options['data_path'])
     name = 'true_state' if options.get('generate_true_state') else 'nurged_state'

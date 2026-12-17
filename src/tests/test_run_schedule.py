@@ -34,13 +34,11 @@ def _kwargs(num_years, dt, obs_start, obs_max, freq_obs=1.0, **extra):
 def test_schedule_is_rebuilt_from_the_final_time_grid(capsys):
     kwargs = _kwargs(10, 0.5, obs_start=2, obs_max=10, obs_index=np.array([200]))
     events = resolve_run_schedule(kwargs, rank=0, details={"truth count": 1})
-    # Observations at years 2..10 fall on steps 4, 6, ..., 20; step 20 == nt
-    # is never reached by a forecast loop over k < nt.
     assert list(kwargs["obs_index"]) == [4, 6, 8, 10, 12, 14, 16, 18, 20]
-    assert events == 8
+    assert events == 9
     out = capsys.readouterr().out
     assert "nt              = 20" in out and "len(t)          = 21" in out
-    assert "analysis events = 8" in out and "truth count     = 1" in out
+    assert "scheduled events = 9" in out and "truth count     = 1" in out
 
 
 def test_production_schedule_is_unchanged():
@@ -50,13 +48,13 @@ def test_production_schedule_is_unchanged():
 
 
 def test_zero_analysis_synthetic_run_fails_before_model_work():
-    kwargs = _kwargs(10, 0.5, obs_start=10, obs_max=40)  # only t=10, i.e. step nt
+    kwargs = _kwargs(10, 0.5, obs_start=11, obs_max=40)
     with pytest.raises(ValueError, match="no analysis event"):
         resolve_run_schedule(kwargs, rank=1)
 
 
 def test_zero_analysis_is_allowed_when_no_synthetic_observations_are_generated():
-    kwargs = _kwargs(10, 0.5, obs_start=10, obs_max=40, generate_synthetic_obs=False)
+    kwargs = _kwargs(10, 0.5, obs_start=11, obs_max=40, generate_synthetic_obs=False)
     assert resolve_run_schedule(kwargs, rank=1) == 0
 
 
@@ -74,12 +72,17 @@ def test_replaced_cli_value_is_reported():
         verify_cli_overrides_respected({"dt": 0.05, "cli_overrides": {"dt": 0.5}})
 
 
-def test_final_state_snapshot_is_counted_but_not_assimilated(capsys):
-    # 2 yr at dt=0.05 with observations every 0.5 yr from 0.5 to 2: snapshots
-    # at steps 10, 20, 30, 40; step 40 is the final state (nt), so 3 analyses.
+def test_final_state_snapshot_is_scheduled_after_the_last_forecast(capsys):
     kwargs = _kwargs(2, 0.05, obs_start=0.5, obs_max=2, freq_obs=0.5)
-    assert resolve_run_schedule(kwargs, rank=0) == 3
+    assert resolve_run_schedule(kwargs, rank=0) == 4
     out = capsys.readouterr().out
-    assert "obs snapshots   = 4 (steps [10, 20, 30, 40])" in out
-    assert "analysis events = 3 (steps [10, 20, 30]); a snapshot at the final state" in out
+    assert "obs snapshots   = 4 (state columns [10, 20, 30, 40])" in out
+    assert "scheduled events = 4 (forecast cycles [9, 19, 29, 39])" in out
     assert performance._RUN_METADATA["observation_snapshots"] == 4
+
+
+@pytest.mark.parametrize(("times", "columns"), [([], []), ([2.0], [40])])
+def test_optional_explicit_schedule_through_run_setup(times, columns):
+    kwargs = _kwargs(2, 0.05, obs_start=1, obs_max=1, observation_times=times)
+    assert resolve_run_schedule(kwargs, rank=1) == len(columns)
+    assert list(kwargs["obs_index"]) == columns

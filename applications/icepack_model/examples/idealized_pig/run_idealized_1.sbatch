@@ -160,7 +160,22 @@ if [[ "$RESUME" == 0 ]]; then
   [[ ! -e "$DATA_DIR" && ! -L "$DATA_DIR" ]] || { echo "Output appeared: $DATA_DIR" >&2; exit 2; }
 fi
 mkdir -p "$OUTDIR"
-{ git -C "$ICESEE_ROOT" rev-parse HEAD; git -C "$ICESEE_ROOT" status --short; } > "$OUTDIR/source.txt"
+{
+  if REVISION="$(git -C "$ICESEE_ROOT" rev-parse --verify HEAD 2>/dev/null)"; then
+    printf 'Git revision: %s\n' "$REVISION"
+    git -C "$ICESEE_ROOT" status --short || true
+  else
+    printf 'Git revision unavailable (source archive)\n'
+  fi
+  python - "$PIG_DIR" <<'PYTHON'
+from pathlib import Path
+import hashlib, json, sys
+root = Path(sys.argv[1])
+names = ('run_da_icepack.py', '_icepack_model.py', '_icepack_native.py', 'mode3_runner.py', 'run_idealized_1.sbatch')
+print(json.dumps({'source_sha256': {name: hashlib.sha256((root/name).read_bytes()).hexdigest()
+                                  for name in names if (root/name).is_file()}}, sort_keys=True))
+PYTHON
+} > "$OUTDIR/source.txt"
 
 cp -- "$RUN_PARAMETERS" "$OUTDIR/params.source.yaml"
 python - "$PREPARED_PARAMS" "$OUTDIR/params.yaml" "$DATA_DIR" "$MODEL_NPROCS" "$STEP_COUNT" <<'PYTHON'
