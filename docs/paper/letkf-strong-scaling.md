@@ -60,6 +60,19 @@ Allocations `15493105`, `15493404`, and `15493405` each reserved one entire 24-c
 
 Maximum absolute analyzed-state difference from the one-rank reference is `1.09e-11` and maximum RMS difference is `9.47e-13` across 40,164 values per output. Dedicated nodes make the timing ranges much tighter than the shared-node series without changing the conclusion: this small ISSM analysis speeds up, while eight-rank efficiency is low. Forecast and native worker scaling are outside this measurement.
 
-Icepack replay preparation job `15492360` completed from validated file-backed run `15490092`. It reconstructed the two-rank checkpoint mesh ownership, retained all 54,123 physical coordinate pairs, five state fields and four members, and prepared 54,123 accepted surface observation rows. The replay HDF5 SHA-256 is `f62f45fa5156185650ec9ace58aceba196ab0b107c56b125a47b539fb713fe93`; its source checkpoint, observation and configuration hashes are in `replay/manifest.json`. Firedrake printed an MPI communicator-attribute warning during process teardown after the replay was written; the Slurm job and replay validation exited successfully. Strong-scaling timing is pending.
+### Exclusive-node Icepack/PIG paper series, 11 November 2026
+
+Replay preparation job `15492360` completed from validated file-backed run `15490092`. It reconstructed the two-rank checkpoint mesh ownership, retained all 54,123 physical coordinate pairs, five state fields and four members, and prepared 54,123 accepted surface observation rows. The replay HDF5 SHA-256 is `f62f45fa5156185650ec9ace58aceba196ab0b107c56b125a47b539fb713fe93`; its source checkpoint, observation and configuration hashes are in `replay/manifest.json`. Firedrake printed an MPI communicator-attribute warning during process teardown after the replay was written; the Slurm job and replay validation exited successfully.
+
+Allocations `15493445`, `15493827` and `15493828` each reserved an entire 24-core Xeon Gold 6226 node in `cpu-small`, confirmed in the [Slurm allocation record](evidence/pig-letkf-strong-scaling-allocation.txt). Each completed two repetitions at 1, 2, 4 and 8 bound spatial ranks in varied order. Benchmark source was `1906c91`. The [validated summary](evidence/pig-letkf-strong-scaling.json) contains the retained job times, replay and result hashes, placements and parity checks; its SHA-256 was verified against a fresh summary generated on PACE.
+
+| Spatial ranks | Median analysis (s) | Job-median range (s) | Speedup | Efficiency |
+| ---: | ---: | ---: | ---: | ---: |
+| 1 | 404.932 | 404.638–405.900 | 1.000 | 1.000 |
+| 2 | 329.233 | 302.268–329.768 | 1.230 | 0.615 |
+| 4 | 216.299 | 211.412–216.375 | 1.872 | 0.468 |
+| 8 | 122.175 | 121.730–122.315 | 3.314 | 0.414 |
+
+All 12 analyzed outputs pass `rtol=1e-10, atol=1e-8` against the one-rank reference across 1,082,460 member-field values per output. Maximum absolute difference is `1.49e-8` and maximum RMS difference is `5.79e-10`. Each rank count produced an identical output-file hash across its three allocations. Eight-rank analysis speedup was 3.31 with 41.4% efficiency on this fixed case. The two-rank job medians vary by approximately 27.5 seconds; these three runs do not identify the cause. This measurement excludes Icepack forecasts and checkpoint I/O, and the analyzed checkpoint/observation replay is a fixed benchmark workload rather than a reconstruction of a historical forecast prior.
 
 Earlier Icepack preparation jobs `15491066`, `15492110` and `15492252` exposed historical import-path, module-level CLI parsing and input-directory assumptions, respectively. Preparation now imports the PIG mesh utilities directly and reconstructs the checkpoint mesh and scalar space with the example's retained inputs. Those failed probes generated no accepted dataset or timing.

@@ -1,0 +1,619 @@
+{
+  "all_within_tolerance": true,
+  "benchmark_source_commits": [
+    "1906c91bd1ef9c4f5f1373d954a7a7d44574b391"
+  ],
+  "case": "pig",
+  "complete_sweep_allocations": [
+    "15493445",
+    "15493827",
+    "15493828"
+  ],
+  "cpu_models": [
+    "Intel(R) Xeon(R) Gold 6226 CPU @ 2.70GHz"
+  ],
+  "fixed_workload": {
+    "field_order": [
+      "h",
+      "u",
+      "v",
+      "s",
+      "basal_melt_field"
+    ],
+    "localization_radius_m": 50000.0,
+    "members": 4,
+    "nodes_per_field": 54123,
+    "observation_chunk_size": 512,
+    "observation_rows": 54123,
+    "target_chunk_size": 64
+  },
+  "format": "icesee-letkf-strong-scaling-summary-v1",
+  "jobs": [
+    {
+      "analysis_hdf5_sha256": "e9d5434b95b005157f78d29795a5db671dbe0f9e5c428f49887ce0e890124db3",
+      "directory": "/storage/project/r-arobel3-0/bkyanjo3/ICESEE-Spack/ICESEE/letkf-r3-continuation/applications/icepack_model/examples/idealized_pig/pace_runs/letkf-strong-sweep-15493445/rank-1",
+      "job_id": "15493445",
+      "max_rank_peak_rss_bytes": 164024320,
+      "median_slowest_rank_s": 404.93230323899996,
+      "rank_cpu_models": [
+        "Intel(R) Xeon(R) Gold 6226 CPU @ 2.70GHz"
+      ],
+      "rank_hosts": [
+        "atl1-1-03-003-14-1.pace.gatech.edu"
+      ],
+      "ranks": 1,
+      "repeat_slowest_rank_s": [
+        403.907242889,
+        405.95736358899995
+      ],
+      "repetition_count": 2,
+      "slurm": {
+        "SLURM_CPUS_PER_TASK": "1",
+        "SLURM_JOB_ID": "15493445",
+        "SLURM_JOB_NODELIST": "atl1-1-03-003-14-1",
+        "SLURM_JOB_NUM_NODES": "1",
+        "SLURM_JOB_PARTITION": "cpu-small",
+        "SLURM_MEM_PER_NODE": "32768"
+      },
+      "source_commit": "1906c91bd1ef9c4f5f1373d954a7a7d44574b391",
+      "state_parity": {
+        "different_values": 0,
+        "exact": true,
+        "max_absolute_difference": 0.0,
+        "max_scaled_difference": 0.0,
+        "rms_difference": 0.0,
+        "scaled_denominator": "max(abs(one_rank_reference), 1)",
+        "values_compared": 1082460,
+        "within_tolerance": true
+      }
+    },
+    {
+      "analysis_hdf5_sha256": "51f36153e5e0ee52ca0150f56e5cc1d024f84c76fe4d08661382a3ccfcc95539",
+      "directory": "/storage/project/r-arobel3-0/bkyanjo3/ICESEE-Spack/ICESEE/letkf-r3-continuation/applications/icepack_model/examples/idealized_pig/pace_runs/letkf-strong-sweep-15493445/rank-2",
+      "job_id": "15493445",
+      "max_rank_peak_rss_bytes": 129765376,
+      "median_slowest_rank_s": 302.2684775,
+      "rank_cpu_models": [
+        "Intel(R) Xeon(R) Gold 6226 CPU @ 2.70GHz",
+        "Intel(R) Xeon(R) Gold 6226 CPU @ 2.70GHz"
+      ],
+      "rank_hosts": [
+        "atl1-1-03-003-14-1.pace.gatech.edu",
+        "atl1-1-03-003-14-1.pace.gatech.edu"
+      ],
+      "ranks": 2,
+      "repeat_slowest_rank_s": [
+        301.442947139,
+        303.094007861
+      ],
+      "repetition_count": 2,
+      "slurm": {
+        "SLURM_CPUS_PER_TASK": "1",
+        "SLURM_JOB_ID": "15493445",
+        "SLURM_JOB_NODELIST": "atl1-1-03-003-14-1",
+        "SLURM_JOB_NUM_NODES": "1",
+        "SLURM_JOB_PARTITION": "cpu-small",
+        "SLURM_MEM_PER_NODE": "32768"
+      },
+      "source_commit": "1906c91bd1ef9c4f5f1373d954a7a7d44574b391",
+      "state_parity": {
+        "different_values": 542281,
+        "exact": false,
+        "max_absolute_difference": 7.450580596923828e-09,
+        "max_scaled_difference": 5.820766091346741e-11,
+        "rms_difference": 5.168249227017371e-10,
+        "scaled_denominator": "max(abs(one_rank_reference), 1)",
+        "values_compared": 1082460,
+        "within_tolerance": true
+      }
+    },
+    {
+      "analysis_hdf5_sha256": "9f0a9d8ca2c163b0e5b40ab5f9e755fede18c0f54874c216c8c4257946c6cfa0",
+      "directory": "/storage/project/r-arobel3-0/bkyanjo3/ICESEE-Spack/ICESEE/letkf-r3-continuation/applications/icepack_model/examples/idealized_pig/pace_runs/letkf-strong-sweep-15493445/rank-4",
+      "job_id": "15493445",
+      "max_rank_peak_rss_bytes": 112132096,
+      "median_slowest_rank_s": 211.41199537900002,
+      "rank_cpu_models": [
+        "Intel(R) Xeon(R) Gold 6226 CPU @ 2.70GHz",
+        "Intel(R) Xeon(R) Gold 6226 CPU @ 2.70GHz",
+        "Intel(R) Xeon(R) Gold 6226 CPU @ 2.70GHz",
+        "Intel(R) Xeon(R) Gold 6226 CPU @ 2.70GHz"
+      ],
+      "rank_hosts": [
+        "atl1-1-03-003-14-1.pace.gatech.edu",
+        "atl1-1-03-003-14-1.pace.gatech.edu",
+        "atl1-1-03-003-14-1.pace.gatech.edu",
+        "atl1-1-03-003-14-1.pace.gatech.edu"
+      ],
+      "ranks": 4,
+      "repeat_slowest_rank_s": [
+        210.514934129,
+        212.309056629
+      ],
+      "repetition_count": 2,
+      "slurm": {
+        "SLURM_CPUS_PER_TASK": "1",
+        "SLURM_JOB_ID": "15493445",
+        "SLURM_JOB_NODELIST": "atl1-1-03-003-14-1",
+        "SLURM_JOB_NUM_NODES": "1",
+        "SLURM_JOB_PARTITION": "cpu-small",
+        "SLURM_MEM_PER_NODE": "32768"
+      },
+      "source_commit": "1906c91bd1ef9c4f5f1373d954a7a7d44574b391",
+      "state_parity": {
+        "different_values": 662640,
+        "exact": false,
+        "max_absolute_difference": 1.4901161193847656e-08,
+        "max_scaled_difference": 6.434415079550277e-11,
+        "rms_difference": 5.70608608537928e-10,
+        "scaled_denominator": "max(abs(one_rank_reference), 1)",
+        "values_compared": 1082460,
+        "within_tolerance": true
+      }
+    },
+    {
+      "analysis_hdf5_sha256": "c80ab1d0d1ba5c7ecbc360e45ac4481544a762fe85ad076edaddcfe7e8cdcd7f",
+      "directory": "/storage/project/r-arobel3-0/bkyanjo3/ICESEE-Spack/ICESEE/letkf-r3-continuation/applications/icepack_model/examples/idealized_pig/pace_runs/letkf-strong-sweep-15493445/rank-8",
+      "job_id": "15493445",
+      "max_rank_peak_rss_bytes": 102936576,
+      "median_slowest_rank_s": 121.72983991000001,
+      "rank_cpu_models": [
+        "Intel(R) Xeon(R) Gold 6226 CPU @ 2.70GHz",
+        "Intel(R) Xeon(R) Gold 6226 CPU @ 2.70GHz",
+        "Intel(R) Xeon(R) Gold 6226 CPU @ 2.70GHz",
+        "Intel(R) Xeon(R) Gold 6226 CPU @ 2.70GHz",
+        "Intel(R) Xeon(R) Gold 6226 CPU @ 2.70GHz",
+        "Intel(R) Xeon(R) Gold 6226 CPU @ 2.70GHz",
+        "Intel(R) Xeon(R) Gold 6226 CPU @ 2.70GHz",
+        "Intel(R) Xeon(R) Gold 6226 CPU @ 2.70GHz"
+      ],
+      "rank_hosts": [
+        "atl1-1-03-003-14-1.pace.gatech.edu",
+        "atl1-1-03-003-14-1.pace.gatech.edu",
+        "atl1-1-03-003-14-1.pace.gatech.edu",
+        "atl1-1-03-003-14-1.pace.gatech.edu",
+        "atl1-1-03-003-14-1.pace.gatech.edu",
+        "atl1-1-03-003-14-1.pace.gatech.edu",
+        "atl1-1-03-003-14-1.pace.gatech.edu",
+        "atl1-1-03-003-14-1.pace.gatech.edu"
+      ],
+      "ranks": 8,
+      "repeat_slowest_rank_s": [
+        121.53444885100001,
+        121.925230969
+      ],
+      "repetition_count": 2,
+      "slurm": {
+        "SLURM_CPUS_PER_TASK": "1",
+        "SLURM_JOB_ID": "15493445",
+        "SLURM_JOB_NODELIST": "atl1-1-03-003-14-1",
+        "SLURM_JOB_NUM_NODES": "1",
+        "SLURM_JOB_PARTITION": "cpu-small",
+        "SLURM_MEM_PER_NODE": "32768"
+      },
+      "source_commit": "1906c91bd1ef9c4f5f1373d954a7a7d44574b391",
+      "state_parity": {
+        "different_values": 751671,
+        "exact": false,
+        "max_absolute_difference": 1.4901161193847656e-08,
+        "max_scaled_difference": 9.651622619325417e-11,
+        "rms_difference": 5.786942041592516e-10,
+        "scaled_denominator": "max(abs(one_rank_reference), 1)",
+        "values_compared": 1082460,
+        "within_tolerance": true
+      }
+    },
+    {
+      "analysis_hdf5_sha256": "e9d5434b95b005157f78d29795a5db671dbe0f9e5c428f49887ce0e890124db3",
+      "directory": "/storage/project/r-arobel3-0/bkyanjo3/ICESEE-Spack/ICESEE/letkf-r3-continuation/applications/icepack_model/examples/idealized_pig/pace_runs/letkf-strong-sweep-15493827/rank-1",
+      "job_id": "15493827",
+      "max_rank_peak_rss_bytes": 163713024,
+      "median_slowest_rank_s": 405.899942363,
+      "rank_cpu_models": [
+        "Intel(R) Xeon(R) Gold 6226 CPU @ 2.70GHz"
+      ],
+      "rank_hosts": [
+        "atl1-1-02-018-12-1.pace.gatech.edu"
+      ],
+      "ranks": 1,
+      "repeat_slowest_rank_s": [
+        405.115550897,
+        406.68433382899997
+      ],
+      "repetition_count": 2,
+      "slurm": {
+        "SLURM_CPUS_PER_TASK": "1",
+        "SLURM_JOB_ID": "15493827",
+        "SLURM_JOB_NODELIST": "atl1-1-02-018-12-1",
+        "SLURM_JOB_NUM_NODES": "1",
+        "SLURM_JOB_PARTITION": "cpu-small",
+        "SLURM_MEM_PER_NODE": "32768"
+      },
+      "source_commit": "1906c91bd1ef9c4f5f1373d954a7a7d44574b391",
+      "state_parity": {
+        "different_values": 0,
+        "exact": true,
+        "max_absolute_difference": 0.0,
+        "max_scaled_difference": 0.0,
+        "rms_difference": 0.0,
+        "scaled_denominator": "max(abs(one_rank_reference), 1)",
+        "values_compared": 1082460,
+        "within_tolerance": true
+      }
+    },
+    {
+      "analysis_hdf5_sha256": "51f36153e5e0ee52ca0150f56e5cc1d024f84c76fe4d08661382a3ccfcc95539",
+      "directory": "/storage/project/r-arobel3-0/bkyanjo3/ICESEE-Spack/ICESEE/letkf-r3-continuation/applications/icepack_model/examples/idealized_pig/pace_runs/letkf-strong-sweep-15493827/rank-2",
+      "job_id": "15493827",
+      "max_rank_peak_rss_bytes": 129814528,
+      "median_slowest_rank_s": 329.7678151655,
+      "rank_cpu_models": [
+        "Intel(R) Xeon(R) Gold 6226 CPU @ 2.70GHz",
+        "Intel(R) Xeon(R) Gold 6226 CPU @ 2.70GHz"
+      ],
+      "rank_hosts": [
+        "atl1-1-02-018-12-1.pace.gatech.edu",
+        "atl1-1-02-018-12-1.pace.gatech.edu"
+      ],
+      "ranks": 2,
+      "repeat_slowest_rank_s": [
+        328.682977703,
+        330.852652628
+      ],
+      "repetition_count": 2,
+      "slurm": {
+        "SLURM_CPUS_PER_TASK": "1",
+        "SLURM_JOB_ID": "15493827",
+        "SLURM_JOB_NODELIST": "atl1-1-02-018-12-1",
+        "SLURM_JOB_NUM_NODES": "1",
+        "SLURM_JOB_PARTITION": "cpu-small",
+        "SLURM_MEM_PER_NODE": "32768"
+      },
+      "source_commit": "1906c91bd1ef9c4f5f1373d954a7a7d44574b391",
+      "state_parity": {
+        "different_values": 542281,
+        "exact": false,
+        "max_absolute_difference": 7.450580596923828e-09,
+        "max_scaled_difference": 5.820766091346741e-11,
+        "rms_difference": 5.168249227017371e-10,
+        "scaled_denominator": "max(abs(one_rank_reference), 1)",
+        "values_compared": 1082460,
+        "within_tolerance": true
+      }
+    },
+    {
+      "analysis_hdf5_sha256": "9f0a9d8ca2c163b0e5b40ab5f9e755fede18c0f54874c216c8c4257946c6cfa0",
+      "directory": "/storage/project/r-arobel3-0/bkyanjo3/ICESEE-Spack/ICESEE/letkf-r3-continuation/applications/icepack_model/examples/idealized_pig/pace_runs/letkf-strong-sweep-15493827/rank-4",
+      "job_id": "15493827",
+      "max_rank_peak_rss_bytes": 112238592,
+      "median_slowest_rank_s": 216.37451172649997,
+      "rank_cpu_models": [
+        "Intel(R) Xeon(R) Gold 6226 CPU @ 2.70GHz",
+        "Intel(R) Xeon(R) Gold 6226 CPU @ 2.70GHz",
+        "Intel(R) Xeon(R) Gold 6226 CPU @ 2.70GHz",
+        "Intel(R) Xeon(R) Gold 6226 CPU @ 2.70GHz"
+      ],
+      "rank_hosts": [
+        "atl1-1-02-018-12-1.pace.gatech.edu",
+        "atl1-1-02-018-12-1.pace.gatech.edu",
+        "atl1-1-02-018-12-1.pace.gatech.edu",
+        "atl1-1-02-018-12-1.pace.gatech.edu"
+      ],
+      "ranks": 4,
+      "repeat_slowest_rank_s": [
+        215.381469631,
+        217.367553822
+      ],
+      "repetition_count": 2,
+      "slurm": {
+        "SLURM_CPUS_PER_TASK": "1",
+        "SLURM_JOB_ID": "15493827",
+        "SLURM_JOB_NODELIST": "atl1-1-02-018-12-1",
+        "SLURM_JOB_NUM_NODES": "1",
+        "SLURM_JOB_PARTITION": "cpu-small",
+        "SLURM_MEM_PER_NODE": "32768"
+      },
+      "source_commit": "1906c91bd1ef9c4f5f1373d954a7a7d44574b391",
+      "state_parity": {
+        "different_values": 662640,
+        "exact": false,
+        "max_absolute_difference": 1.4901161193847656e-08,
+        "max_scaled_difference": 6.434415079550277e-11,
+        "rms_difference": 5.70608608537928e-10,
+        "scaled_denominator": "max(abs(one_rank_reference), 1)",
+        "values_compared": 1082460,
+        "within_tolerance": true
+      }
+    },
+    {
+      "analysis_hdf5_sha256": "c80ab1d0d1ba5c7ecbc360e45ac4481544a762fe85ad076edaddcfe7e8cdcd7f",
+      "directory": "/storage/project/r-arobel3-0/bkyanjo3/ICESEE-Spack/ICESEE/letkf-r3-continuation/applications/icepack_model/examples/idealized_pig/pace_runs/letkf-strong-sweep-15493827/rank-8",
+      "job_id": "15493827",
+      "max_rank_peak_rss_bytes": 103645184,
+      "median_slowest_rank_s": 122.31530425350002,
+      "rank_cpu_models": [
+        "Intel(R) Xeon(R) Gold 6226 CPU @ 2.70GHz",
+        "Intel(R) Xeon(R) Gold 6226 CPU @ 2.70GHz",
+        "Intel(R) Xeon(R) Gold 6226 CPU @ 2.70GHz",
+        "Intel(R) Xeon(R) Gold 6226 CPU @ 2.70GHz",
+        "Intel(R) Xeon(R) Gold 6226 CPU @ 2.70GHz",
+        "Intel(R) Xeon(R) Gold 6226 CPU @ 2.70GHz",
+        "Intel(R) Xeon(R) Gold 6226 CPU @ 2.70GHz",
+        "Intel(R) Xeon(R) Gold 6226 CPU @ 2.70GHz"
+      ],
+      "rank_hosts": [
+        "atl1-1-02-018-12-1.pace.gatech.edu",
+        "atl1-1-02-018-12-1.pace.gatech.edu",
+        "atl1-1-02-018-12-1.pace.gatech.edu",
+        "atl1-1-02-018-12-1.pace.gatech.edu",
+        "atl1-1-02-018-12-1.pace.gatech.edu",
+        "atl1-1-02-018-12-1.pace.gatech.edu",
+        "atl1-1-02-018-12-1.pace.gatech.edu",
+        "atl1-1-02-018-12-1.pace.gatech.edu"
+      ],
+      "ranks": 8,
+      "repeat_slowest_rank_s": [
+        122.031898874,
+        122.59870963300001
+      ],
+      "repetition_count": 2,
+      "slurm": {
+        "SLURM_CPUS_PER_TASK": "1",
+        "SLURM_JOB_ID": "15493827",
+        "SLURM_JOB_NODELIST": "atl1-1-02-018-12-1",
+        "SLURM_JOB_NUM_NODES": "1",
+        "SLURM_JOB_PARTITION": "cpu-small",
+        "SLURM_MEM_PER_NODE": "32768"
+      },
+      "source_commit": "1906c91bd1ef9c4f5f1373d954a7a7d44574b391",
+      "state_parity": {
+        "different_values": 751671,
+        "exact": false,
+        "max_absolute_difference": 1.4901161193847656e-08,
+        "max_scaled_difference": 9.651622619325417e-11,
+        "rms_difference": 5.786942041592516e-10,
+        "scaled_denominator": "max(abs(one_rank_reference), 1)",
+        "values_compared": 1082460,
+        "within_tolerance": true
+      }
+    },
+    {
+      "analysis_hdf5_sha256": "e9d5434b95b005157f78d29795a5db671dbe0f9e5c428f49887ce0e890124db3",
+      "directory": "/storage/project/r-arobel3-0/bkyanjo3/ICESEE-Spack/ICESEE/letkf-r3-continuation/applications/icepack_model/examples/idealized_pig/pace_runs/letkf-strong-sweep-15493828/rank-1",
+      "job_id": "15493828",
+      "max_rank_peak_rss_bytes": 164052992,
+      "median_slowest_rank_s": 404.6379437055,
+      "rank_cpu_models": [
+        "Intel(R) Xeon(R) Gold 6226 CPU @ 2.70GHz"
+      ],
+      "rank_hosts": [
+        "atl1-1-02-010-25-2.pace.gatech.edu"
+      ],
+      "ranks": 1,
+      "repeat_slowest_rank_s": [
+        403.93101748699996,
+        405.344869924
+      ],
+      "repetition_count": 2,
+      "slurm": {
+        "SLURM_CPUS_PER_TASK": "1",
+        "SLURM_JOB_ID": "15493828",
+        "SLURM_JOB_NODELIST": "atl1-1-02-010-25-2",
+        "SLURM_JOB_NUM_NODES": "1",
+        "SLURM_JOB_PARTITION": "cpu-small",
+        "SLURM_MEM_PER_NODE": "32768"
+      },
+      "source_commit": "1906c91bd1ef9c4f5f1373d954a7a7d44574b391",
+      "state_parity": {
+        "different_values": 0,
+        "exact": true,
+        "max_absolute_difference": 0.0,
+        "max_scaled_difference": 0.0,
+        "rms_difference": 0.0,
+        "scaled_denominator": "max(abs(one_rank_reference), 1)",
+        "values_compared": 1082460,
+        "within_tolerance": true
+      }
+    },
+    {
+      "analysis_hdf5_sha256": "51f36153e5e0ee52ca0150f56e5cc1d024f84c76fe4d08661382a3ccfcc95539",
+      "directory": "/storage/project/r-arobel3-0/bkyanjo3/ICESEE-Spack/ICESEE/letkf-r3-continuation/applications/icepack_model/examples/idealized_pig/pace_runs/letkf-strong-sweep-15493828/rank-2",
+      "job_id": "15493828",
+      "max_rank_peak_rss_bytes": 129957888,
+      "median_slowest_rank_s": 329.2326431885,
+      "rank_cpu_models": [
+        "Intel(R) Xeon(R) Gold 6226 CPU @ 2.70GHz",
+        "Intel(R) Xeon(R) Gold 6226 CPU @ 2.70GHz"
+      ],
+      "rank_hosts": [
+        "atl1-1-02-010-25-2.pace.gatech.edu",
+        "atl1-1-02-010-25-2.pace.gatech.edu"
+      ],
+      "ranks": 2,
+      "repeat_slowest_rank_s": [
+        328.373976674,
+        330.09130970300004
+      ],
+      "repetition_count": 2,
+      "slurm": {
+        "SLURM_CPUS_PER_TASK": "1",
+        "SLURM_JOB_ID": "15493828",
+        "SLURM_JOB_NODELIST": "atl1-1-02-010-25-2",
+        "SLURM_JOB_NUM_NODES": "1",
+        "SLURM_JOB_PARTITION": "cpu-small",
+        "SLURM_MEM_PER_NODE": "32768"
+      },
+      "source_commit": "1906c91bd1ef9c4f5f1373d954a7a7d44574b391",
+      "state_parity": {
+        "different_values": 542281,
+        "exact": false,
+        "max_absolute_difference": 7.450580596923828e-09,
+        "max_scaled_difference": 5.820766091346741e-11,
+        "rms_difference": 5.168249227017371e-10,
+        "scaled_denominator": "max(abs(one_rank_reference), 1)",
+        "values_compared": 1082460,
+        "within_tolerance": true
+      }
+    },
+    {
+      "analysis_hdf5_sha256": "9f0a9d8ca2c163b0e5b40ab5f9e755fede18c0f54874c216c8c4257946c6cfa0",
+      "directory": "/storage/project/r-arobel3-0/bkyanjo3/ICESEE-Spack/ICESEE/letkf-r3-continuation/applications/icepack_model/examples/idealized_pig/pace_runs/letkf-strong-sweep-15493828/rank-4",
+      "job_id": "15493828",
+      "max_rank_peak_rss_bytes": 111558656,
+      "median_slowest_rank_s": 216.29904181400002,
+      "rank_cpu_models": [
+        "Intel(R) Xeon(R) Gold 6226 CPU @ 2.70GHz",
+        "Intel(R) Xeon(R) Gold 6226 CPU @ 2.70GHz",
+        "Intel(R) Xeon(R) Gold 6226 CPU @ 2.70GHz",
+        "Intel(R) Xeon(R) Gold 6226 CPU @ 2.70GHz"
+      ],
+      "rank_hosts": [
+        "atl1-1-02-010-25-2.pace.gatech.edu",
+        "atl1-1-02-010-25-2.pace.gatech.edu",
+        "atl1-1-02-010-25-2.pace.gatech.edu",
+        "atl1-1-02-010-25-2.pace.gatech.edu"
+      ],
+      "ranks": 4,
+      "repeat_slowest_rank_s": [
+        215.310183174,
+        217.287900454
+      ],
+      "repetition_count": 2,
+      "slurm": {
+        "SLURM_CPUS_PER_TASK": "1",
+        "SLURM_JOB_ID": "15493828",
+        "SLURM_JOB_NODELIST": "atl1-1-02-010-25-2",
+        "SLURM_JOB_NUM_NODES": "1",
+        "SLURM_JOB_PARTITION": "cpu-small",
+        "SLURM_MEM_PER_NODE": "32768"
+      },
+      "source_commit": "1906c91bd1ef9c4f5f1373d954a7a7d44574b391",
+      "state_parity": {
+        "different_values": 662640,
+        "exact": false,
+        "max_absolute_difference": 1.4901161193847656e-08,
+        "max_scaled_difference": 6.434415079550277e-11,
+        "rms_difference": 5.70608608537928e-10,
+        "scaled_denominator": "max(abs(one_rank_reference), 1)",
+        "values_compared": 1082460,
+        "within_tolerance": true
+      }
+    },
+    {
+      "analysis_hdf5_sha256": "c80ab1d0d1ba5c7ecbc360e45ac4481544a762fe85ad076edaddcfe7e8cdcd7f",
+      "directory": "/storage/project/r-arobel3-0/bkyanjo3/ICESEE-Spack/ICESEE/letkf-r3-continuation/applications/icepack_model/examples/idealized_pig/pace_runs/letkf-strong-sweep-15493828/rank-8",
+      "job_id": "15493828",
+      "max_rank_peak_rss_bytes": 103686144,
+      "median_slowest_rank_s": 122.1748995605,
+      "rank_cpu_models": [
+        "Intel(R) Xeon(R) Gold 6226 CPU @ 2.70GHz",
+        "Intel(R) Xeon(R) Gold 6226 CPU @ 2.70GHz",
+        "Intel(R) Xeon(R) Gold 6226 CPU @ 2.70GHz",
+        "Intel(R) Xeon(R) Gold 6226 CPU @ 2.70GHz",
+        "Intel(R) Xeon(R) Gold 6226 CPU @ 2.70GHz",
+        "Intel(R) Xeon(R) Gold 6226 CPU @ 2.70GHz",
+        "Intel(R) Xeon(R) Gold 6226 CPU @ 2.70GHz",
+        "Intel(R) Xeon(R) Gold 6226 CPU @ 2.70GHz"
+      ],
+      "rank_hosts": [
+        "atl1-1-02-010-25-2.pace.gatech.edu",
+        "atl1-1-02-010-25-2.pace.gatech.edu",
+        "atl1-1-02-010-25-2.pace.gatech.edu",
+        "atl1-1-02-010-25-2.pace.gatech.edu",
+        "atl1-1-02-010-25-2.pace.gatech.edu",
+        "atl1-1-02-010-25-2.pace.gatech.edu",
+        "atl1-1-02-010-25-2.pace.gatech.edu",
+        "atl1-1-02-010-25-2.pace.gatech.edu"
+      ],
+      "ranks": 8,
+      "repeat_slowest_rank_s": [
+        121.96547993499999,
+        122.384319186
+      ],
+      "repetition_count": 2,
+      "slurm": {
+        "SLURM_CPUS_PER_TASK": "1",
+        "SLURM_JOB_ID": "15493828",
+        "SLURM_JOB_NODELIST": "atl1-1-02-010-25-2",
+        "SLURM_JOB_NUM_NODES": "1",
+        "SLURM_JOB_PARTITION": "cpu-small",
+        "SLURM_MEM_PER_NODE": "32768"
+      },
+      "source_commit": "1906c91bd1ef9c4f5f1373d954a7a7d44574b391",
+      "state_parity": {
+        "different_values": 751671,
+        "exact": false,
+        "max_absolute_difference": 1.4901161193847656e-08,
+        "max_scaled_difference": 9.651622619325417e-11,
+        "rms_difference": 5.786942041592516e-10,
+        "scaled_denominator": "max(abs(one_rank_reference), 1)",
+        "values_compared": 1082460,
+        "within_tolerance": true
+      }
+    }
+  ],
+  "paper_readiness_rule": "3 independent complete 1,2,4,8 sweeps on one cpu-small node per sweep; two repetitions per rank; one benchmark commit and CPU model; one bound CPU per rank; all analyses within tolerance",
+  "paper_ready": true,
+  "placement_consistent": true,
+  "replay": "/storage/project/r-arobel3-0/bkyanjo3/ICESEE-Spack/ICESEE/letkf-r3-continuation/applications/icepack_model/examples/idealized_pig/pace_runs/letkf-strong-prepare-15492360/replay",
+  "replay_hdf5_sha256": "f62f45fa5156185650ec9ace58aceba196ab0b107c56b125a47b539fb713fe93",
+  "scaling": {
+    "1": {
+      "independent_jobs": 3,
+      "job_median_range_s": [
+        404.6379437055,
+        405.899942363
+      ],
+      "median_job_max_rank_peak_rss_bytes": 164024320,
+      "median_of_job_median_slowest_rank_s": 404.93230323899996,
+      "parallel_efficiency": 1.0,
+      "rank_seconds": 404.93230323899996,
+      "speedup_vs_one_rank": 1.0
+    },
+    "2": {
+      "independent_jobs": 3,
+      "job_median_range_s": [
+        302.2684775,
+        329.7678151655
+      ],
+      "median_job_max_rank_peak_rss_bytes": 129814528,
+      "median_of_job_median_slowest_rank_s": 329.2326431885,
+      "parallel_efficiency": 0.6149637826270444,
+      "rank_seconds": 658.465286377,
+      "speedup_vs_one_rank": 1.2299275652540889
+    },
+    "4": {
+      "independent_jobs": 3,
+      "job_median_range_s": [
+        211.41199537900002,
+        216.37451172649997
+      ],
+      "median_job_max_rank_peak_rss_bytes": 112132096,
+      "median_of_job_median_slowest_rank_s": 216.29904181400002,
+      "parallel_efficiency": 0.4680236905385942,
+      "rank_seconds": 865.1961672560001,
+      "speedup_vs_one_rank": 1.8720947621543769
+    },
+    "8": {
+      "independent_jobs": 3,
+      "job_median_range_s": [
+        121.72983991000001,
+        122.31530425350002
+      ],
+      "median_job_max_rank_peak_rss_bytes": 103645184,
+      "median_of_job_median_slowest_rank_s": 122.1748995605,
+      "parallel_efficiency": 0.4142957193904637,
+      "rank_seconds": 977.399196484,
+      "speedup_vs_one_rank": 3.31436575512371
+    }
+  },
+  "slurm_partitions": [
+    "cpu-small"
+  ],
+  "state_reference_job": "15493445",
+  "state_tolerance": {
+    "atol": 1e-08,
+    "rtol": 1e-10
+  },
+  "timed_scope": "apply_letkf_local only; setup and result writing excluded"
+}
