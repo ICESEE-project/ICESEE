@@ -42,6 +42,19 @@ class _Topology:
         self.spatial_ranks = 1
 
 
+@pytest.mark.parametrize('segmented',[False,True])
+def test_long_composite_identity_is_kept_in_manifest_not_filename(tmp_path,segmented):
+    layout=(_block_layout((0,6),(0,4)) if segmented else DistributedStateLayout(10,0,10))
+    ensemble=LocalMemberEnsemble(layout,{0:np.arange(10,dtype=float)})
+    identity='science/雪:'+('recovery:fork:configuration:'*40)
+    saved=save_distributed_checkpoint(tmp_path,0,ensemble,_Topology(),run_id=identity)
+    restored,record=load_distributed_checkpoint(saved.path,layout,_Topology(),
+        expected_run_id=identity,number_of_members=1)
+    assert record.run_id==identity
+    np.testing.assert_array_equal(restored.members[0],ensemble.members[0])
+    assert sorted(p.name for p in tmp_path.iterdir())==['checkpoint_00000000']
+
+
 def test_checkpoint_roundtrip(tmp_path: Path):
     layout = DistributedStateLayout(8, 0, 8, layout_id="model-state-v2")
     ensemble = LocalMemberEnsemble(

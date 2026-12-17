@@ -103,7 +103,11 @@ def run_native_application(*, adapter, setup, analysis_cycle=run_native_global_a
 
     _modelrun_datasets = icesee_kwargs.get("data_path") or "_modelrun_datasets"
     os.environ["ICESEE_RESULTS_DIR"] = str(_modelrun_datasets)
-    prepare_timestep_contract(world, _modelrun_datasets, time_grid=icesee_kwargs.get("t"))
+    from ICESEE.src.utils.observation_coverage import bind_experiment_identity
+    bind_experiment_identity(icesee_kwargs)
+    prepare_timestep_contract(world, _modelrun_datasets, time_grid=icesee_kwargs.get("t"),
+                              process_noise_normalization=icesee_kwargs.get("process_noise_normalization", "legacy_run_length"),
+                              scientific_experiment_id=icesee_kwargs.get("scientific_experiment_id"))
     if world_rank == 0 and not os.path.exists(_modelrun_datasets):
         os.makedirs(_modelrun_datasets, exist_ok=True)
     world.Barrier()
@@ -121,13 +125,20 @@ def run_native_application(*, adapter, setup, analysis_cycle=run_native_global_a
     # value, matching modes 0/1/2's timing-aggregation pattern. ---
     true_wrong_time = 0.0
     observation_time = 0.0
+    setup_error = None
     if world_rank == 0:
-        _t = MPI.Wtime()
-        icesee_kwargs = generate_true_wrong_state(**icesee_kwargs)
-        true_wrong_time = MPI.Wtime() - _t
-        _t = MPI.Wtime()
-        icesee_kwargs = generate_synthetic_observations(**icesee_kwargs)
-        observation_time = MPI.Wtime() - _t
+        try:
+            _t = MPI.Wtime()
+            icesee_kwargs = generate_true_wrong_state(**icesee_kwargs)
+            true_wrong_time = MPI.Wtime() - _t
+            _t = MPI.Wtime()
+            icesee_kwargs = generate_synthetic_observations(**icesee_kwargs)
+            observation_time = MPI.Wtime() - _t
+        except Exception as exc:
+            setup_error = f"{type(exc).__name__}: {exc}"
+    setup_error = world.bcast(setup_error,root=0)
+    if setup_error:
+        raise RuntimeError("Native reference setup failed: "+setup_error)
     world.Barrier()
 
     with h5py.File(_synthetic_obs, "r") as f:
@@ -159,12 +170,20 @@ def run_native_application(*, adapter, setup, analysis_cycle=run_native_global_a
     icesee_kwargs.update(
         {"obs_t": obs_t, "obs_index": ind_m, "number_obs_instants": m_obs, "m_obs": m_obs}
     )
+    from ICESEE.src.utils.observation_coverage import active_plan, validate_artifact, configuration_identity
+    with h5py.File(_synthetic_obs,"r") as handle:
+        validate_artifact(handle,icesee_kwargs,ind_m)
+    observation_plan = active_plan(obs_indices,hu_obs,icesee_kwargs)
     km = 0
+    analysis_events = 0
     if callable(getattr(analysis_cycle, "initialize", None)):
         analysis_cycle.initialize(pool, adapter, topology=topology,
                                   icesee_kwargs=icesee_kwargs)
 
     run_id = str(icesee_kwargs.get("run_id", _DEFAULT_RUN_ID))
+    coverage_id = configuration_identity(icesee_kwargs)
+    if coverage_id is not None:
+        run_id += ":"+coverage_id
     history_root = os.path.join(_modelrun_datasets, "_mode3_state_history")
     initial_root = os.path.join(history_root, "initial_condition")
     steps_root = os.path.join(history_root, "steps")
@@ -186,27 +205,29 @@ def run_native_application(*, adapter, setup, analysis_cycle=run_native_global_a
 
     for k in range(nt):
         icesee_kwargs.update(k=k, km=km)
-        do_analysis = observation_is_due(k, km, ind_m[:m_obs])
+        event_due = observation_is_due(k, km, ind_m[:m_obs])
+        do_analysis = event_due and bool(observation_plan.columns[km].size)
+        icesee_kwargs["_analysis_event_active"] = bool(do_analysis)
         batches = []
         if do_analysis:
-            y_full = np.asarray(hu_obs[:, km], dtype=np.float64).copy()
-            y_full[np.isnan(y_full)] = 0.0
-            d = y_full[obs_indices]
+            active_rows = observation_plan.columns[km]
+            d = np.asarray(hu_obs[active_rows,km],dtype=np.float64)
             member_errors = None
             if error_mode == "stochastic_r":
-                sigma = active_observation_std(icesee_kwargs, km, obs_indices)
+                sigma = active_observation_std(icesee_kwargs, km, active_rows)
                 obs_seed = base_seed + 1000003 * (km + 1)
                 rng = np.random.default_rng(obs_seed)
-                eta = rng.standard_normal((obs_indices.size, Nens)) * sigma[:, None]
+                eta = rng.standard_normal((active_rows.size, Nens)) * sigma[:, None]
                 eta -= np.mean(eta, axis=1, keepdims=True)
                 member_errors = {
                     member_id: eta[:, member_id] for member_id in pool.member_ids
                 }
             batches.append(
                 NativeObservationBatch(
-                    observation_ids=obs_indices,
+                    observation_ids=active_rows,
                     values=d,
                     member_errors=member_errors,
+                    observation_variances=(sigma**2 if error_mode=="stochastic_r" else None),
                 )
             )
 
@@ -227,6 +248,8 @@ def run_native_application(*, adapter, setup, analysis_cycle=run_native_global_a
         )
         time_forecast_step += MPI.Wtime() - _t
         if do_analysis:
+            analysis_events += 1
+        if event_due:
             km += 1
 
         _t = MPI.Wtime()
@@ -279,7 +302,7 @@ def run_native_application(*, adapter, setup, analysis_cycle=run_native_global_a
         execution_mode=icesee_kwargs.get("execution_mode"),
         model=icesee_kwargs.get("model_name"),
         forecast_steps=nt,
-        analysis_events=km,
+        analysis_events=analysis_events,
     )
     if callable(getattr(analysis_cycle, "close", None)):
         analysis_cycle.close()
@@ -289,8 +312,8 @@ def run_native_application(*, adapter, setup, analysis_cycle=run_native_global_a
     emit_performance_report(
         world,
         elapsed_s=global_elapsed_time,
-        phases={"true_wrong_state": true_wrong_time, "observation_generation": observation_time, "forecast_step": time_forecast_step, "init_file_io": init_file_time, "forecast_file_io": time_forecast_file_writing, "analysis_file_io": analysis_file_time, "analysis_step": None if km else 0.0},
-        counts={"forecast_step": nt, "analysis_step": km},
+        phases={"true_wrong_state": true_wrong_time, "observation_generation": observation_time, "forecast_step": time_forecast_step, "init_file_io": init_file_time, "forecast_file_io": time_forecast_file_writing, "analysis_file_io": analysis_file_time, "analysis_step": None if analysis_events else 0.0},
+        counts={"forecast_step": nt, "analysis_step": analysis_events},
         output_dir=_modelrun_datasets,
     )
 

@@ -71,17 +71,20 @@ from .distributed_analysis import (
     StochasticAnalysisProducts,
     assemble_selected_ensemble_rows,
     ensemble_transform_from_products,
+    resolve_gain_formulation,
     collapsed_spread_message,
 )
 from .distributed_checkpoint import StoredMemberRowSource, save_distributed_checkpoint
 from .distributed_fields import DistributedFieldRegistry
 from .distributed_member_store import InactiveMemberStore, MemoryInactiveMemberStore
 from .distributed_native_cycle import (
+    _finish_row_analysis,
     NativeCheckpointRequest,
     NativeCycleResult,
     NativeObservationBatch,
     _assemble_observation_errors,
     _validate_batch_alignment,
+    _collective_native_call,
 )
 from .distributed_native_runtime import (
     NativeDistributedMember,
@@ -492,12 +495,9 @@ class StreamingNativeDistributedMemberPool:
         forecast value (e.g. a positivity clamp referencing the forecast).
         Since the streaming path never keeps that forecast snapshot
         resident once written to the store, this passes an empty array as a
-        placeholder. Icepack's own ``finalize_analysis`` callback is
-        ``None`` (unused, confirmed dead code for this argument), so this is
-        safe for icepack today; a future model whose finalizer genuinely
-        needs the forecast value would need a second, forecast-snapshot
-        store namespace -- flagged, not implemented, since no current
-        model needs it.
+        placeholder. PIG's physical finalizer uses the restored fields and
+        does not consume that argument. An adapter needing the prior forecast
+        must use the resident cycle instead.
         """
 
         placeholder_forecast = np.empty(0, dtype=np.float64)
@@ -530,9 +530,9 @@ class StreamingNativeDistributedMemberPool:
         observed: dict[int, np.ndarray] = {}
         self._deactivate()
         store_observer = getattr(adapter, "observe_stored_member_rows", None)
-        if not callable(store_observer) and not getattr(
-            adapter, "store_identity_observation", False
-        ):
+        if (str(icesee_kwargs.get("filter_type", "EnKF")).upper() == "LETKF"
+                and not callable(store_observer) and not getattr(
+                    adapter, "store_identity_observation", False)):
             raise NotImplementedError(
                 "store-backed observations require an explicit identity "
                 "capability or a bounded observe_stored_member_rows callback"
@@ -613,6 +613,7 @@ def transform_members_via_store(
     *,
     row_chunk_size: int,
     row_transform=None,
+    raw_row_update=None,
 ) -> None:
     """Apply X_I @ transform to bounded state-row blocks from the member store.
 
@@ -671,6 +672,8 @@ def transform_members_via_store(
                 raise ValueError("gathered member chunk has an invalid shape")
             block[:, member_id] = values
         analysis_block = block @ transform
+        if raw_row_update is not None:
+            analysis_block = raw_row_update(row_slice, block, analysis_block)
         if row_transform is not None:
             analysis_block = row_transform(row_slice, block, analysis_block)
         if use_bulk:
@@ -700,6 +703,7 @@ def run_native_store_streaming_analysis_cycle(
     checkpoint_request: NativeCheckpointRequest | None = None,
     analysis_row_controls=None,
     return_snapshot: bool = True,
+    observation_row_analysis=None,
 ) -> NativeCycleResult:
     """Advance and analyze a streaming native member pool.
 
@@ -722,12 +726,14 @@ def run_native_store_streaming_analysis_cycle(
         raise ValueError("ensemble slots disagree on local observation batch count")
 
     number_of_members = int(icesee_kwargs.get("Nens", 1))
-    pool.forecast_streaming(
-        timestep, adapter, topology=topology, icesee_kwargs=icesee_kwargs
-    )
+    _collective_native_call(topology, lambda: pool.forecast_streaming(
+        timestep, adapter, topology=topology, icesee_kwargs=icesee_kwargs), "forecast")
 
-    products = StochasticAnalysisProducts.zeros(number_of_members)
+    products = StochasticAnalysisProducts.zeros(number_of_members,
+        gain_formulation=resolve_gain_formulation(icesee_kwargs))
     batches = iter(observation_batches)
+    product_error = None
+    row_error = None
     for batch_index in range(number_of_batches):
         try:
             batch = next(batches)
@@ -756,13 +762,17 @@ def run_native_store_streaming_analysis_cycle(
             number_of_members=number_of_members,
             ensemble_comm=topology.ensemble_comm,
         )
+        if observation_row_analysis is not None and row_error is None:
+            try:
+                observation_row_analysis.add_batch(batch, forecast_matrix, error_matrix)
+            except Exception as exc:
+                row_error = f"{type(exc).__name__}: {exc}"
         if topology.is_ensemble_root:
-            products.add_chunk(
-                forecast_matrix,
-                batch.values,
-                error_mode=error_mode,
-                observation_errors=error_matrix,
-            )
+            try:
+                products.add_chunk(forecast_matrix, batch.values, error_mode=error_mode,
+                    observation_errors=error_matrix, observation_variances=batch.observation_variances)
+            except Exception as exc:
+                product_error = f"{type(exc).__name__}: {exc}"
 
     try:
         next(batches)
@@ -773,13 +783,17 @@ def run_native_store_streaming_analysis_cycle(
 
     if topology.is_ensemble_root:
         global_products = products.reduced(topology.spatial_comm)
-        refusal = collapsed_spread_message(
+        product_errors = [error for error in topology.spatial_comm.allgather(product_error) if error]
+        refusal = "; ".join(product_errors) or collapsed_spread_message(
             global_products,
             relative_tolerance=icesee_kwargs.get("analysis_min_relative_spread", 1e-8),
         )
-        transform = None if refusal else ensemble_transform_from_products(
-            global_products, energy_fraction=energy_fraction
-        )
+        transform = None
+        if not refusal:
+            try:
+                transform = ensemble_transform_from_products(global_products, energy_fraction=energy_fraction)
+            except Exception as exc:
+                refusal = f"{type(exc).__name__}: {exc}"
         observation_rows = int(global_products.observation_rows)
     else:
         refusal = None
@@ -792,9 +806,12 @@ def run_native_store_streaming_analysis_cycle(
     transform = np.asarray(transform, dtype=np.float64)
     observation_rows = int(topology.ensemble_comm.bcast(observation_rows, root=0))
 
-    # With no observation batches the transform is identity, so skip the
+    # When no rank has observations the transform is identity, so skip the
     # store read/transform/write pass. Model finalization still runs to preserve
-    # adapter updates and halo synchronization. Batch counts are collective.
+    # adapter updates and halo synchronization.
+    raw_row_update = None
+    if observation_row_analysis is not None:
+        raw_row_update = _finish_row_analysis(observation_row_analysis, row_error, topology)
     row_transform = None
     if analysis_row_controls is not None:
         def row_transform(rows, forecast_block, analysis_block):
@@ -803,7 +820,7 @@ def run_native_store_streaming_analysis_cycle(
             return analysis_row_controls(
                 analysis_vec=analysis_block, forecast_vec=forecast_block,
                 global_rows=global_rows, icesee_kwargs=icesee_kwargs)
-    if number_of_batches > 0:
+    if observation_rows > 0:
         transform_members_via_store(
             pool._store,
             pool.member_ids,
@@ -813,10 +830,10 @@ def run_native_store_streaming_analysis_cycle(
             number_of_members,
             row_chunk_size=state_row_chunk_size,
             row_transform=row_transform,
+            raw_row_update=raw_row_update,
         )
-    pool.finalize_all_from_store(
-        adapter, timestep, topology=topology, icesee_kwargs=icesee_kwargs
-    )
+    _collective_native_call(topology, lambda: pool.finalize_all_from_store(
+        adapter, timestep, topology=topology, icesee_kwargs=icesee_kwargs), "analysis finalization")
 
     local_analysis = pool.snapshot_owned() if return_snapshot else None
 
@@ -827,6 +844,7 @@ def run_native_store_streaming_analysis_cycle(
             "cycle_timestep": timestep,
             "observation_rows": observation_rows,
             "error_mode": str(error_mode),
+            "gain_formulation": products.gain_formulation,
         })
         checkpoint = save_distributed_checkpoint(
             checkpoint_request.root,

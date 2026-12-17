@@ -124,7 +124,7 @@ class _SelfComm:
 _REFERENCE_COORDS = np.array([[0.0, 0.0], [1.0, 0.0], [0.0, 1.0], [1.0, 1.0]])
 
 
-def _install_runner_fakes(monkeypatch, *, observation_steps, layout_order=(0, 1, 2, 3)):
+def _install_runner_fakes(monkeypatch, *, observation_steps, layout_order=(0, 1, 2, 3), fields=("h",)):
     """Replace every heavy dependency of ``run_icepack_execution_mode_3``.
 
     Returns a namespace of call records. ``observation_steps`` is the fake
@@ -159,7 +159,7 @@ def _install_runner_fakes(monkeypatch, *, observation_steps, layout_order=(0, 1,
         nd = kwargs["nd"]
         with h5py.File(kwargs["synthetic_obs_file"], "w") as f:
             f.create_dataset("hu_obs", data=np.ones((nd, observation_steps.size)))
-            f.create_dataset("R", data=np.eye(nd))
+            f.create_dataset("R", data=np.ones((observation_steps.size, nd)))
         return kwargs
 
     class _FakeModelModule:
@@ -182,7 +182,8 @@ def _install_runner_fakes(monkeypatch, *, observation_steps, layout_order=(0, 1,
 
     class _FakePool:
         member_ids = [0, 1]
-        layout = DistributedBlockStateLayout((DistributedStateBlockLayout("h",0,4,0,4),))
+        layout = DistributedBlockStateLayout(tuple(
+            DistributedStateBlockLayout(name, 4 * i, 4, 0, 4) for i, name in enumerate(fields)))
 
         def snapshot_owned(self):
             return "initial-ensemble-snapshot"
@@ -447,3 +448,28 @@ def test_observations_are_routed_in_distributed_numbering(tmp_path, monkeypatch)
     runner.run_icepack_execution_mode_3(**_runner_kwargs(tmp_path, nt=1))
     # JObs_indices(nd=4) observes reference nodes 0..3 in that order.
     np.testing.assert_array_equal(records.routed_ids[0], [3, 2, 1, 0])
+
+
+@pytest.mark.parametrize("policy, expected", [("auto", "collocated_surface"), ("global", "global")])
+def test_prescribed_r_thickness_analysis_reaches_native_cycle(tmp_path, monkeypatch, policy, expected):
+    records = _install_runner_fakes(monkeypatch, observation_steps=[1], fields=("h", "s"))
+    original = runner.run_native_global_analysis_cycle
+
+    def check_analysis(*args, analysis_row_controls, observation_row_analysis=None, **kwargs):
+        if kwargs["number_of_batches"] and expected == "collocated_surface":
+            assert analysis_row_controls == observation_row_analysis.apply_controls
+            assert observation_row_analysis.h_global == (0, 4)
+            assert observation_row_analysis.s_global == (4, 8)
+        else:
+            assert observation_row_analysis is None
+            assert analysis_row_controls is runner.apply_analysis_controls_local
+        return original(*args, analysis_row_controls=runner.apply_analysis_controls_local, **kwargs)
+
+    monkeypatch.setattr(runner, "run_native_global_analysis_cycle", check_analysis)
+    options = _runner_kwargs(tmp_path, nt=2)
+    options.update(total_state_param_vars=2, vec_inputs=["h", "s"],
+                   enkf_gain_formulation="prescribed_r", enkf_observation_error_mode="stochastic_R",
+                   pig_thickness_analysis=policy, observed_params=["s"])
+    runner.run_icepack_execution_mode_3(**options)
+    assert records.cycle_calls == [(0, 1), (1, 0)]
+    assert records.checkpoint_calls[-1][3]["pig_thickness_analysis"] == expected

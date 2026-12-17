@@ -8,6 +8,7 @@
 import numpy as np
 import h5py
 import gc
+from ICESEE.src.utils.observation_coverage import write_artifact_metadata
 
 from ICESEE.src.utils.utils import UtilsFunctions
 from ICESEE.src.utils.tools import icesee_get_index
@@ -40,7 +41,8 @@ def generate_synthetic_observations(**icesee_kwargs):
                     icesee_kwargs=icesee_kwargs,
                     ensemble=ensemble_true_state,
                 )
-                hu_obs, error_R, icesee_kwargs['bed_mask_map'], icesee_kwargs = utils_funs._create_synthetic_observations(**icesee_kwargs)
+                hu_obs, error_R, bed_masks, icesee_kwargs = utils_funs._create_synthetic_observations(**icesee_kwargs)
+                icesee_kwargs['bed_mask_map'] = bed_masks
 
                 # observe or don't observe parameters.
                 vecs, indx_map,_ = icesee_get_index(hu_obs, **icesee_kwargs)
@@ -60,6 +62,14 @@ def generate_synthetic_observations(**icesee_kwargs):
                 with h5py.File(_synthetic_obs, 'w') as f:
                     f.create_dataset("hu_obs", data=hu_obs)
                     f.create_dataset("R", data=error_R)
+                    write_artifact_metadata(f, icesee_kwargs)
+                    for kind, masks in icesee_kwargs['bed_mask_map'].items():
+                        group = f.require_group("bed_masks/"+kind)
+                        for key, mask in masks.items():
+                            group.create_dataset(key,data=np.asarray(mask,dtype=np.uint8))
+                    f.create_dataset("bed_snap_cols",data=np.asarray(icesee_kwargs["bed_snap_cols"],dtype=np.int64))
+                    f.create_dataset("obs_model_to_col_keys",data=np.asarray(icesee_kwargs["ind_m"],dtype=np.int64))
+                    f.create_dataset("obs_model_to_col_vals",data=np.arange(len(icesee_kwargs["ind_m"]),dtype=np.int64))
 
                 # --- clear memory
                 del hu_obs

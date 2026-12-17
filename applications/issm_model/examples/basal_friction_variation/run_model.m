@@ -1,5 +1,5 @@
 
-function run_model(data_fname, ens_id, rank, nprocs, k, dt, tinitial, tfinal)
+function run_model(data_fname, ens_id, rank, nprocs, k, dt, tinitial, tfinal, varargin)
     % Run ISSM model for transient simulation with ensemble support
     % Inputs: data_fname (output file name), ens_id (ensemble ID), rank, nprocs (MPI settings),
     %         k (time step index), dt (time step), tinitial, tfinal (time bounds)
@@ -7,6 +7,14 @@ function run_model(data_fname, ens_id, rank, nprocs, k, dt, tinitial, tfinal)
     % Read icesee_kwargs from .mat file
     icesee_kwargs_file = sprintf('icesee_kwargs_%d.mat', ens_id);
     icesee_kwargs       = load(icesee_kwargs_file);
+    recovery_active = false;
+    recovery_execution = '';
+    if ~isempty(varargin)
+        recovery_options = load(varargin{1});
+        recovery_active = logical(recovery_options.recovery_active);
+        recovery_execution = char(recovery_options.recovery_execution);
+    end
+
     cluster_name = char(icesee_kwargs.cluster_name);
     steps        = double(icesee_kwargs.steps);
     icesee_path  = char(icesee_kwargs.icesee_path);
@@ -54,7 +62,7 @@ function run_model(data_fname, ens_id, rank, nprocs, k, dt, tinitial, tfinal)
     output_frequency = 1; % make sure this is set to 1 for coupling with ICESEE
 
     % Set up model for each EnKF stage
-    if strcmp(data_fname, 'true_state.mat')
+    if strcmp(data_fname, 'true_state.mat') || strcmp(data_fname, 'initial_true_state.mat')
         % Special case for true state
         folder = sprintf('./Models/ens_id_%d', ens_id_init);
         if ~exist(folder, 'dir')
@@ -121,6 +129,14 @@ function run_model(data_fname, ens_id, rank, nprocs, k, dt, tinitial, tfinal)
         y0 = 0.5 * (min(y) + max(y));
         gauss = exp(-((x - x0).^2 + (y - y0).^2) ./ (2 * sigma^2));
 
+        % Capture the physical initial state without advancing the clock.
+        initial_data = initialStateData(md, vec_inputs);
+        if strcmp(data_fname, 'initial_true_state.mat')
+            filename = fullfile(icesee_path, data_path, sprintf('ensemble_true_state_%d.h5', ens_id));
+            writeToHDF5(filename, initial_data);
+            return;
+        end
+
         % Time grid
         time_vec = tinitial:dt:tfinal;
         if abs(time_vec(end) - tfinal) > 1e-12
@@ -155,7 +171,35 @@ function run_model(data_fname, ens_id, rank, nprocs, k, dt, tinitial, tfinal)
             md.timestepping.final_time = t_next;
             md.timestepping.time_step  = t_next - t_now;
 
+            if recovery_active
+
+                md.cluster.executionpath = recovery_execution;
+
+                md.miscellaneous.name = sprintf('recovery_color_%d', ens_id);
+
+            end
+
             md = solve(md, 'Transient', 'runtimename', false);
+
+            if recovery_active
+
+                last = md.results.TransientSolution(end);
+
+                if any(~isfinite(last.Thickness)) || any(~isfinite(last.Surface)) || ...
+
+                        any(~isfinite(last.Vx)) || any(~isfinite(last.Vy)) || ...
+
+                        max(hypot(last.Vx, last.Vy)) > 5.0e3 || ...
+
+                        ~isfield(last, 'time') || abs(last.time - tfinal) > 1.0e-9 * max(1, abs(tfinal))
+
+                    error('ICESEE:ISSM:ForecastRejected', ...
+
+                        'ISSM physical forecast was non-finite, exceeded the speed guard or missed its time boundary');
+
+                end
+
+            end
 
             % Save final state of this interval
             sol = md.results.TransientSolution(end);
@@ -217,7 +261,7 @@ function run_model(data_fname, ens_id, rank, nprocs, k, dt, tinitial, tfinal)
             IceVolumeAboveFloatation(k) = sol.IceVolumeAboveFloatation;
         end
 
-        data = data(1:idx-1, :);
+        data = [initial_data; data(1:idx-1, :)];
         % data_scalar = data_scalar(1:idxs-1, :);
 
         filename = fullfile(icesee_path, data_path, sprintf('ensemble_true_state_%d.h5', ens_id));
@@ -233,7 +277,7 @@ function run_model(data_fname, ens_id, rank, nprocs, k, dt, tinitial, tfinal)
         h5write(filename, '/IceVolume', IceVolume);
         h5write(filename, '/IceVolumeAboveFloatation', IceVolumeAboveFloatation);
 
-    elseif strcmp(data_fname, 'nurged_state.mat')
+    elseif strcmp(data_fname, 'nurged_state.mat') || strcmp(data_fname, 'initial_nurged_state.mat')
 
         folder = sprintf('./Models/ens_id_%d', ens_id_init);
         if ~exist(folder, 'dir')
@@ -342,8 +386,30 @@ function run_model(data_fname, ens_id, rank, nprocs, k, dt, tinitial, tfinal)
         md.transient.requested_outputs = {'default', 'FrictionCoefficient', 'Thickness', ...
                                             'Surface','Base','Bed', 'IceVolume', 'IceVolumeAboveFloatation'};
 
+        % Capture the physical initial state without advancing the clock.
+        initial_data = initialStateData(md, vec_inputs);
+        if strcmp(data_fname, 'initial_nurged_state.mat')
+            filename = fullfile(icesee_path, data_path, sprintf('ensemble_nurged_state_%d.h5', ens_id));
+            writeToHDF5(filename, initial_data);
+            return;
+        end
+
         % Solve transient
+        if recovery_active
+            md.cluster.executionpath = recovery_execution;
+            md.miscellaneous.name = sprintf('recovery_color_%d', ens_id);
+        end
         md = solve(md, 'Transient','runtimename',false);
+        if recovery_active
+            last = md.results.TransientSolution(end);
+            if any(~isfinite(last.Thickness)) || any(~isfinite(last.Surface)) || ...
+                    any(~isfinite(last.Vx)) || any(~isfinite(last.Vy)) || ...
+                    max(hypot(last.Vx, last.Vy)) > 5.0e3 || ...
+                    ~isfield(last, 'time') || abs(last.time - tfinal) > 1.0e-9 * max(1, abs(tfinal))
+                error('ICESEE:ISSM:ForecastRejected', ...
+                    'ISSM physical forecast was non-finite, exceeded the speed guard or missed its time boundary');
+            end
+        end
             
         filename = fullfile(folder, data_fname);
         save(filename, 'md', '-v7.3');
@@ -376,7 +442,7 @@ function run_model(data_fname, ens_id, rank, nprocs, k, dt, tinitial, tfinal)
             IceVolumeAboveFloatation(k) = sol.IceVolumeAboveFloatation;
         end
 
-        data = data(1:idx-1, :);
+        data = [initial_data; data(1:idx-1, :)];
         data_scalar = data_scalar(1:idxs-1, :);
 
         writeToHDF5(fullfile(icesee_path, data_path, sprintf('ensemble_nurged_state_%d.h5', ens_id)), data);
@@ -509,7 +575,24 @@ function run_model(data_fname, ens_id, rank, nprocs, k, dt, tinitial, tfinal)
                                             'Surface','Base','Bed', 'IceVolume', 'IceVolumeAboveFloatation'};
 
             % Solve transient
+            if recovery_active
+                md.timestepping.time_step = dt;
+                md.timestepping.start_time = tinitial;
+                md.timestepping.final_time = tfinal;
+                md.cluster.executionpath = recovery_execution;
+                md.miscellaneous.name = sprintf('recovery_color_%d', ens_id);
+            end
             md = solve(md, 'Transient','runtimename',false);
+            if recovery_active
+                last = md.results.TransientSolution(end);
+                if any(~isfinite(last.Thickness)) || any(~isfinite(last.Surface)) || ...
+                        any(~isfinite(last.Vx)) || any(~isfinite(last.Vy)) || ...
+                        max(hypot(last.Vx, last.Vy)) > 5.0e3 || ...
+                        ~isfield(last, 'time') || abs(last.time - tfinal) > 1.0e-9 * max(1, abs(tfinal))
+                    error('ICESEE:ISSM:ForecastRejected', ...
+                        'ISSM physical forecast was non-finite, exceeded the speed guard or missed its time boundary');
+                end
+            end
              
             % save updated model to every ensemble folder
             folder = sprintf('./Models/ens_id_%d', ens_id);
@@ -569,6 +652,9 @@ function run_model(data_fname, ens_id, rank, nprocs, k, dt, tinitial, tfinal)
             % filename = fullfile(icesee_path, 'data', wrong_reference_data);
 
             % filename = fullfile(folder, 'initialize_ensemble.mat');
+            if recovery_active && exist(fullfile(folder, data_fname), 'file')
+                filename = fullfile(folder, data_fname);
+            end
             md = loadmodel(filename);
             
             % md.inversion.iscontrol            = 0;
@@ -661,7 +747,24 @@ function run_model(data_fname, ens_id, rank, nprocs, k, dt, tinitial, tfinal)
             md.verbose = verbose('convergence', false, 'solution', true);
 
             % % Solve transient
-            md = solve(md, 'Transient','runtimename',false); %TODO: instead of solving just take th initial solution
+            if recovery_active
+                md.timestepping.time_step = dt;
+                md.timestepping.start_time = tinitial;
+                md.timestepping.final_time = tfinal;
+                md.cluster.executionpath = recovery_execution;
+                md.miscellaneous.name = sprintf('recovery_color_%d', ens_id);
+            end
+            md = solve(md, 'Transient','runtimename',false);
+            if recovery_active
+                last = md.results.TransientSolution(end);
+                if any(~isfinite(last.Thickness)) || any(~isfinite(last.Surface)) || ...
+                        any(~isfinite(last.Vx)) || any(~isfinite(last.Vy)) || ...
+                        max(hypot(last.Vx, last.Vy)) > 5.0e3 || ...
+                        ~isfield(last, 'time') || abs(last.time - tfinal) > 1.0e-9 * max(1, abs(tfinal))
+                    error('ICESEE:ISSM:ForecastRejected', ...
+                        'ISSM physical forecast was non-finite, exceeded the speed guard or missed its time boundary');
+                end
+            end %TODO: instead of solving just take th initial solution
 
             % Save model
             filename = fullfile(folder, data_fname);
@@ -773,7 +876,24 @@ function run_model(data_fname, ens_id, rank, nprocs, k, dt, tinitial, tfinal)
             % md.transient.requested_outputs = {'default','Thickness','Surface','Base','Bed'};
 
             % Solve transient
+            if recovery_active
+                md.timestepping.time_step = dt;
+                md.timestepping.start_time = tinitial;
+                md.timestepping.final_time = tfinal;
+                md.cluster.executionpath = recovery_execution;
+                md.miscellaneous.name = sprintf('recovery_color_%d', ens_id);
+            end
             md = solve(md, 'Transient','runtimename',false);
+            if recovery_active
+                last = md.results.TransientSolution(end);
+                if any(~isfinite(last.Thickness)) || any(~isfinite(last.Surface)) || ...
+                        any(~isfinite(last.Vx)) || any(~isfinite(last.Vy)) || ...
+                        max(hypot(last.Vx, last.Vy)) > 5.0e3 || ...
+                        ~isfield(last, 'time') || abs(last.time - tfinal) > 1.0e-9 * max(1, abs(tfinal))
+                    error('ICESEE:ISSM:ForecastRejected', ...
+                        'ISSM physical forecast was non-finite, exceeded the speed guard or missed its time boundary');
+                end
+            end
 
             % Save model
             filename = fullfile(folder, data_fname);
@@ -949,6 +1069,23 @@ function run_model(data_fname, ens_id, rank, nprocs, k, dt, tinitial, tfinal)
 
         
         writeToHDF5(filename, data);
+    end
+end
+
+function data = initialStateData(md, vec_inputs)
+    % Match the exact pre-solve state used to initialize the trajectory.
+    state = struct('Thickness', md.geometry.thickness, ...
+                   'Surface', md.geometry.surface, ...
+                   'Vx', md.initialization.vx, ...
+                   'Vy', md.initialization.vy, ...
+                   'Bed', md.geometry.bed, ...
+                   'FrictionCoefficient', md.friction.coefficient);
+    data = cell(length(vec_inputs), 3);
+    for j = 1:length(vec_inputs)
+        key = vec_inputs{j};
+        data{j, 1} = sprintf('%s_0', key);
+        data{j, 2} = state;
+        data{j, 3} = key;
     end
 end
 

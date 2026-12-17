@@ -19,6 +19,9 @@ import tempfile
 import numpy as np
 
 from ICESEE.src.utils.timestep_contract import TIME_GRID_CONTRACT
+from ICESEE.src.utils.process_noise import (
+    process_noise_coefficients, process_noise_normalization,
+)
 from ICESEE.src.parallelization._mpi_forecast_functions import (
     add_member_process_noise, process_noise_is_due,
 )
@@ -32,6 +35,13 @@ def canonical_noise_identity(options):
             "k_neighbors", "num_passes", "blend",
             "process_noise_schedule", "obs_index")
     payload = {name:options.get(name) for name in keys}
+    policy = process_noise_normalization(options)
+    if policy != "legacy_run_length":
+        payload["process_noise_normalization"] = policy
+    for key in ("process_noise_correlation_time", "process_noise_start", "process_noise_vars",
+                "graph_physical_length", "graph_max_neighbors", "process_noise_start_step", "process_noise_spatial_policy"):
+        if key in options:
+            payload[key] = options[key]
     payload["time_grid_contract"] = TIME_GRID_CONTRACT
     encoded = json.dumps(payload,sort_keys=True,
                          default=lambda value:np.asarray(value).tolist())
@@ -66,12 +76,7 @@ class NativeProcessNoiseAdapter:
         self.options = dict(icesee_kwargs)
         self.options['mesh_coords'] = np.asarray(reference_coords)
         self.options['sub_rank'] = 0
-        dt, nt = float(self.options['dt']), int(self.options['nt'])
-        tau = max(500, max(200, dt))
-        alpha = 1 - dt / tau
-        if alpha <= 0 or alpha > 1:
-            alpha = .5
-        rho = np.sqrt((1/dt)*((1-alpha)**2)*(1/(nt-2*alpha-nt*alpha**2+2*alpha**(nt+1))))
+        alpha, rho, _ = process_noise_coefficients(self.options)
         self.options.update(alpha=alpha, rho=rho)
         self._last = {}
         self._scratch = None
@@ -92,7 +97,7 @@ class NativeProcessNoiseAdapter:
         # Reconstruct AR state at the saved checkpoint using exactly the same
         # generator and update order. Replay never changes physical fields.
         if member_id not in self._last:
-            for k in range(timestep):
+            for k in range(int(options.get("process_noise_start_step", 0)), timestep):
                 options['k'] = k
                 if process_noise_is_due(options, k):
                     add_member_process_noise(np.zeros(self.nd), member_id, options)
@@ -122,7 +127,15 @@ class NativeProcessNoiseAdapter:
         owned = member.pack_owned()
         if owned.shape != local_increment.shape:
             raise ValueError('native noise map does not match the owned field layout')
-        member.unpack_owned(owned + local_increment)
+        apply_noise = getattr(self.adapter, "apply_native_process_noise", None)
+        if apply_noise is None:
+            member.unpack_owned(owned + local_increment)
+        else:
+            apply_noise(member, owned, local_increment, timestep,
+                        topology=topology, icesee_kwargs=icesee_kwargs)
+        finalize_noise = getattr(self.adapter, "finalize_forecast_noise", None)
+        if finalize_noise is not None:
+            finalize_noise(member, timestep, topology=topology, icesee_kwargs=icesee_kwargs)
 
     def close(self):
         if self._scratch is not None:

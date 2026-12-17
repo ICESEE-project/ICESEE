@@ -13,6 +13,7 @@ from typing import Any, Mapping, MutableMapping, Optional
 import numpy as np
 
 from ICESEE.src.utils.performance import register_run_metadata
+from ICESEE.src.utils.timestep_contract import observation_cycle_steps
 
 
 def resolve_run_schedule(
@@ -23,16 +24,11 @@ def resolve_run_schedule(
 ) -> int:
     """Rebuild the synthetic observation schedule from the final time grid,
     print the resolved schedule once (on ``rank`` 0), and return the number
-    of analysis events the forecast loop will perform.
+    of scheduled observation events. Availability is resolved from the artifact.
 
-    Expects ``t`` (physical times, length nt+1), ``nt``, ``dt`` and
-    ``num_years`` to be the application's final, resolved values. The
-    observation window (``obs_start_time``, ``obs_max_time``, ``freq_obs``)
-    is taken as configured -- it is reported, never adjusted. When synthetic
-    observations will be generated and the window yields no observation the
-    forecast loop can reach (index < nt), a ValueError is raised before any
-    model work, instead of running a data-assimilation experiment that
-    assimilates nothing. ``details`` are extra lines for the summary.
+    A final-state observation belongs to the last forecast cycle. A regular
+    window that misses the simulation interval is rejected before model setup.
+    An explicitly empty schedule requests a forecast-only run.
     """
     from ICESEE.src.utils.utils import UtilsFunctions
 
@@ -48,11 +44,10 @@ def resolve_run_schedule(
         icesee_kwargs.update(
             {"obs_t": obs_t, "obs_index": obs_index, "number_obs_instants": count, "m_obs": count}
         )
-    obs_index = np.asarray(icesee_kwargs.get("obs_index", []), dtype=int)
-    # An observation at the final state (step nt) is a snapshot of the
-    # truth but is never assimilated: the forecast loop ends at step nt-1.
-    analysis_steps = obs_index[obs_index < nt]
-    analysis_events = int(analysis_steps.size)
+    obs_index = np.asarray(icesee_kwargs.get("obs_index", []))
+    analysis_steps = observation_cycle_steps(obs_index, nt)
+    analysis_events = len(analysis_steps)
+    explicit = "observation_times" in icesee_kwargs or "observation_time_windows" in icesee_kwargs
     register_run_metadata(observation_snapshots=int(obs_index.size))
 
     if rank == 0:
@@ -62,24 +57,23 @@ def resolve_run_schedule(
             f"nt              = {nt}",
             f"len(t)          = {t.size}",
             f"time range      = [{t[0]:g}, {t[-1]:g}]",
-            f"obs window      = [{icesee_kwargs.get('obs_start_time')}, "
-            f"{icesee_kwargs.get('obs_max_time')}] every {icesee_kwargs.get('freq_obs')}",
+            ("obs schedule    = explicit" if explicit else
+             f"obs window      = [{icesee_kwargs.get('obs_start_time')}, "
+             f"{icesee_kwargs.get('obs_max_time')}] every {icesee_kwargs.get('freq_obs')}"),
             f"obs snapshots   = {obs_index.size}"
-            + (f" (steps {obs_index.tolist()})" if obs_index.size <= 12 else ""),
-            f"analysis events = {analysis_events}"
-            + (f" (steps {analysis_steps.tolist()})" if analysis_events <= 12 else "")
-            + ("; a snapshot at the final state (step nt) is not assimilated"
-               if analysis_events < obs_index.size else ""),
+            + (f" (state columns {obs_index.tolist()})" if obs_index.size <= 12 else ""),
+            f"scheduled events = {analysis_events}"
+            + (f" (forecast cycles {analysis_steps.tolist()})" if analysis_events <= 12 else ""),
         ]
         lines += [f"{key:<16}= {value}" for key, value in (details or {}).items()]
         print("[ICESEE] Resolved run schedule:\n  " + "\n  ".join(lines), flush=True)
 
-    if analysis_events == 0 and icesee_kwargs.get("generate_synthetic_obs", True):
+    if analysis_events == 0 and not explicit and icesee_kwargs.get("generate_synthetic_obs", True):
         raise ValueError(
             "The configured observation window "
             f"[{icesee_kwargs.get('obs_start_time')}, {icesee_kwargs.get('obs_max_time')}] "
             f"(every {icesee_kwargs.get('freq_obs')}) yields no analysis event within the "
-            f"simulated interval [{t[0]:g}, {t[-1]:g}) of {nt} steps. Set --obs_start_time, "
+            f"simulated interval ({t[0]:g}, {t[-1]:g}] of {nt} steps. Set --obs_start_time, "
             "--obs_max_time and/or --freq_obs inside the run window."
         )
     return analysis_events

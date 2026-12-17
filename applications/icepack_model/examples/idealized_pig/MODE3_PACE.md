@@ -1,10 +1,6 @@
 # Idealized PIG: Mode-3 run on PACE
 
-The `features_debug` branch includes the scientific updates, upstream
-`main`, and the runtime repairs used in the successful five-year Mode-3 check.
-Modes 1 and 2 also completed the five-year confirmation after the history and
-finalization repairs. See [RUNTIME_DECISION.md](RUNTIME_DECISION.md) for evidence
-and remaining scaling limits.
+The [PIG runtime validation](RUNTIME_DECISION.md) lists the configurations, results and limits of the five-year PACE runs.
 
 ## Update your scientific checkout
 
@@ -14,8 +10,8 @@ From an existing ICESEE-project/ICESEE checkout, first inspect local changes:
 git status --short
 git remote -v
 git fetch origin
-git switch features_debug
-git merge --ff-only origin/features_debug
+git switch main
+git merge --ff-only origin/main
 ```
 
 Here `origin` must be `ICESEE-project/ICESEE`, not `ICESEE-Spack`. Keep your
@@ -36,9 +32,13 @@ sbatch run_idealized_1.sbatch
 ```
 
 Explicit `ICESEE_SOURCE_ROOT` and `ICESEE_SPACK_ROOT` exports override discovery.
-The parameter file comes from `ICESEE_PARAMS_FILE` when set, otherwise the
-adjacent `ICESEE-run-configs/idealized_pig.yaml` when present, then the tracked
-`params.yaml`. The selected paths and a parameter copy are recorded with logs.
+The launcher defaults to this example's `params.yaml`. Only an explicit
+`sbatch run_idealized_1.sbatch -F /path/to/params.yaml` selects another file.
+Execution mode, ensemble size, timestep and observation/profile schedules come
+from that YAML. Set `execution_mode: 3` and the desired `model_nprocs` there for
+native execution. The saved `pace_runs/mode3-JOBID/params.yaml` is the resolved
+snapshot actually read by the job; `params.source.yaml` preserves its source.
+Legacy configuration/scientific `ICESEE_*` overrides are ignored with a message.
 
 The existing PIG mesh, parameter, SMB and compact spin-up input files must be
 available in this checkout's `data/`. They are not downloaded by the launcher.
@@ -48,8 +48,8 @@ PACE account; override `--account` or `--partition` at submission if required by
 your allocation.
 
 Defaults are one node, eight MPI ranks, one CPU/thread per rank, 48 GB and a
-two-hour limit. Two spatial ranks per model group provide four model groups;
-24 members run in six rounds.
+two-hour limit. When the YAML requests two spatial ranks per model group, eight MPI ranks
+provide four model groups; 24 members then run in six rounds.
 For this native Icepack path the total is `model_groups * model_nprocs`;
 there is no additional coordinator rank per member. Nodes/ranks are resources,
 not the ensemble size. The script checks divisibility and uses block placement
@@ -141,7 +141,7 @@ For five years from time zero with `dt=0.05`, `checkpoint_00000099` is one final
 snapshot at year 5, not all timesteps. That example's aggregate has 101 columns:
 initial state plus 100 completed cycles numbered 0–99. Column counts follow the
 chosen duration and `dt`: `K=int(round(T/dt))` cycles and `K+1` saved times. Use
-`ICESEE_DT=0.1 sbatch run_idealized_1.sbatch` for 51 columns over five years.
+`modeling-parameters.timesteps_per_year: 0.1` in the selected YAML for 51 columns over five years.
 Actual physical labels come from the run's model times, including when `T/dt`
 is not an integer. At an analysis cycle its column
 contains the updated ensemble. Flowline diagnostics remain separate and are
@@ -155,24 +155,25 @@ for manifest inspection, disk-size estimates and finalization recovery.
 
 ## Changing allocation for a benchmark
 
-Hold the ensemble and science fixed for strong scaling. For example, four
-nodes with eight ranks each keeps two spatial ranks per model and runs two
-member rounds:
+Both examples start from the 32-member, 16-rank configuration with two ranks
+per model group. Save that configuration as `pig32.yaml` in the example
+directory. For strong scaling, keep the mesh, ensemble and science fixed.
+With four nodes and eight ranks per node, 16 groups advance 32 members in
+two rounds:
 
 ```bash
 export ICESEE_TASKS_PER_NODE=8
 export ICESEE_DATA_PATH="$PWD/_modelrun_datasets_mode3_N4"
-sbatch --nodes=4 --ntasks=32 --ntasks-per-node=8 run_idealized_1.sbatch
+sbatch --nodes=4 --ntasks=32 --ntasks-per-node=8 run_idealized_1.sbatch -F "$PWD/pig32.yaml"
 ```
 
-For weak scaling, declare which work grows. With fixed mesh, two spatial ranks
-per model, and four members per group, doubling the validated allocation to
-four nodes would use 64 members:
+For weak scaling, keep four members per group. Copy `pig32.yaml` to
+`weak64.yaml` and set `Nens: 64` under `enkf-parameters`.
 
 ```bash
-export ICESEE_NENS=64 ICESEE_TASKS_PER_NODE=8
+export ICESEE_TASKS_PER_NODE=8
 export ICESEE_DATA_PATH="$PWD/_modelrun_datasets_mode3_weak_N4"
-sbatch --nodes=4 --ntasks=32 --ntasks-per-node=8 run_idealized_1.sbatch
+sbatch --nodes=4 --ntasks=32 --ntasks-per-node=8 run_idealized_1.sbatch -F "$PWD/weak64.yaml"
 ```
 
 These are proposed benchmark commands, not measured results. Changing ensemble

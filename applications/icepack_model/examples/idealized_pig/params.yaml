@@ -83,7 +83,8 @@ enkf-parameters:
   # Statistical parameters (based on the number of state variables)
   #sig_model: [0.1,0.1,0.1,0.1,0.1] # model error standard deviation
   sig_obs: [5,0.5,0.1,0.1,0.1]   # observation error standard deviation
-  sig_Q: [0.8,0.4,0.01,0.08,0.1]    # process noise standard deviation
+  sig_Q: [0.8,0.4,0.01,0.08,0.1]    # forecast-noise amplitude coefficients
+  process_noise_normalization: per_step
   length_scale: [96,96,90,80,80]   # length scale for the covariance matrix, can be a list
 
 
@@ -103,7 +104,10 @@ enkf-parameters:
   model_name: "icepack"               # name of the model
   model_solver: "solver_weertman"     # name of the solver
   filter_type: "EnKF"                 # name of the filter: EnKF, DEnKF, EnTKF, EnRSKF
-  local_analysis: False               # local analysis flag: True, False, global analysis is default
+  enkf_observation_error_mode: stochastic_R
+  enkf_gain_formulation: prescribed_r
+  pig_thickness_analysis: auto         # native Mode 3: collocated surface observations for thickness
+  local_analysis: False               # separate generic patch-analysis switch
   n_modeltasks: 1                     # number of model tasks (for MPI)
   commandlinerun: "True"              # command line run flag: True, False
   execution_flag: 0                   #`execution flag: 0 ->default, 1 -> sequntial, 2 -> even_distribution_of_problem size, 3 -> even_distribution_of_problem size with load balancing

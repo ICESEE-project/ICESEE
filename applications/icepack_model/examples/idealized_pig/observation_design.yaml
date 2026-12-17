@@ -1,0 +1,18 @@
+# Example node IDs and acquisition times. Replace these with your survey coverage.
+observed_vars: [s, u, v]
+observed_params: []
+observation_time_windows:
+  - {start: 5, stop: 30, step: 5}
+  - {start: 51, stop: 82, step: 1}
+observation_selection:
+  s: {indices: [0, 12, 48]}
+  u: {indices: [12, 48]}
+  v: {indices: [12, 48]}
+observation_selection_by_time:
+  - time: 5
+    fields:
+      u: {indices: []}
+      v: {indices: []}
+  - time: 51
+    fields:
+      s: {indices: []}

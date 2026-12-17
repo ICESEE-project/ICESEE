@@ -18,6 +18,7 @@ import re
 import time
 import h5py
 import numpy as np
+from ICESEE.src.utils.process_noise import process_noise_coefficients
 from tqdm import tqdm
 import bigmpi4py as BM # BigMPI for large data transfer and communication
 from mpi4py import MPI
@@ -109,7 +110,11 @@ def icesee_model_data_assimilation_serial(**icesee_kwargs):
 
     _modelrun_datasets = icesee_kwargs.get("data_path") or "_modelrun_datasets"
     os.environ["ICESEE_RESULTS_DIR"] = str(_modelrun_datasets)
-    prepare_timestep_contract(MPI.COMM_WORLD, _modelrun_datasets, time_grid=icesee_kwargs.get("t"))
+    from ICESEE.src.utils.observation_coverage import bind_experiment_identity
+    bind_experiment_identity(icesee_kwargs)
+    prepare_timestep_contract(MPI.COMM_WORLD, _modelrun_datasets, time_grid=icesee_kwargs.get("t"),
+                              process_noise_normalization=icesee_kwargs.get("process_noise_normalization", "legacy_run_length"),
+                              scientific_experiment_id=icesee_kwargs.get("scientific_experiment_id"))
     if rank_world == 0 and not os.path.exists(_modelrun_datasets):
         # cretate the directory
         os.makedirs(_modelrun_datasets, exist_ok=True)
@@ -333,21 +338,9 @@ def icesee_model_data_assimilation_serial(**icesee_kwargs):
     time_forecast_ensemble_mean_generation = 0.0
     time_analysis_ensemble_mean_generation = 0.0
 
-    # specified decorrelation length scale, tau,
-    min_tau = 200
-    max_tau = 500
-    dt  = icesee_kwargs.get("dt",icesee_kwargs["dt"])
-    tau = max(max_tau,max(min_tau, dt))
-
-    # tau = max(icesee_kwargs.get("dt",icesee_kwargs["dt"]),10)
-    alpha = 1 - dt/tau
-    # make sure  0=<alpha<1
-    if alpha <= 0 or alpha > 1:
-        alpha = 0.5
-
-    n = icesee_kwargs.get("nt",icesee_kwargs["nt"])
-    # rho = np.sqrt((1-alpha**2)/(dt*(n - 2*alpha - n*alpha**2 + 2*alpha**(n+1))))
-    rho = np.sqrt((1/dt)*((1-alpha)**2)*(1/(n - (2*alpha) - (n*alpha**2) + (2*alpha**(n+1)))))
+    dt = float(icesee_kwargs["dt"])
+    n = int(icesee_kwargs["nt"])
+    alpha, rho, tau = process_noise_coefficients(icesee_kwargs)
     params_analysis_0 = np.zeros((2, Nens))
     km = 0
 
@@ -358,6 +351,10 @@ def icesee_model_data_assimilation_serial(**icesee_kwargs):
     # process noise repeating deterministically and chaining across
     # ensemble members. See EnsembleKalmanFilter.forecast_step's "serial"
     # branch in src/EnKF/python_enkf/EnKF.py.
+
+    from ICESEE.src.utils.observation_coverage import prepare_availability
+    observation_available = prepare_availability(icesee_kwargs, _synthetic_obs)
+    analysis_events_this_run = 0
 
     for k in range(icesee_kwargs.get("nt",icesee_kwargs["nt"])):
 
@@ -392,6 +389,9 @@ def icesee_model_data_assimilation_serial(**icesee_kwargs):
         ).generate_observation_schedule(**icesee_kwargs)
         icesee_kwargs.update({"number_obs_instants": m_obs, 'obs_index': ind_m})
         icesee_kwargs.update({"m_obs": m_obs, "obs_t": obs_t, "obs_index": ind_m})
+        if observation_is_due(k, km, ind_m[:m_obs]) and not observation_available[km]:
+            km += 1
+            icesee_kwargs["km"] = km
         if observation_is_due(k, km, ind_m[:m_obs]):
             _time_analysis_step = MPI.Wtime()
 
@@ -448,6 +448,7 @@ def icesee_model_data_assimilation_serial(**icesee_kwargs):
             # get synthetic observations if they exist
             with h5py.File(_synthetic_obs, 'r') as f:
                 hu_obs  = f['hu_obs'][:]
+                icesee_kwargs['hu_obs_loaded'] = hu_obs
                 icesee_kwargs['error_R'] = f['R'][:]
 
 
@@ -490,7 +491,7 @@ def icesee_model_data_assimilation_serial(**icesee_kwargs):
                 JObs_fun = utils.JObs_fun
 
             # --- Evaluate observation vector for this time step ---
-            Obs_vec = Obs_fun(hu_obs[:, km])
+            Obs_vec = Obs_fun(hu_obs[:, km], km=km) if Obs_fun == utils.Obs_fun else Obs_fun(hu_obs[:, km])
 
             # --- EnKF Analysis ---
             analysis = EnKF(
@@ -533,6 +534,7 @@ def icesee_model_data_assimilation_serial(**icesee_kwargs):
             if 0 == 0:
                 print(format_analysis_event(k, km, icesee_kwargs), flush=True)
             km += 1
+            analysis_events_this_run += 1
 
             # inflate the ensemble
             # ensemble_vec = UtilsFunctions(icesee_kwargs, ensemble_vec).inflate_ensemble(in_place=True)
@@ -621,7 +623,7 @@ def icesee_model_data_assimilation_serial(**icesee_kwargs):
         model=icesee_kwargs.get("model_name"),
         ensemble_size=icesee_kwargs.get("Nens"),
         forecast_steps=icesee_kwargs.get("nt"),
-        analysis_events=km,
+        analysis_events=analysis_events_this_run,
     )
     emit_performance_report(
         comm_world,
@@ -640,6 +642,6 @@ def icesee_model_data_assimilation_serial(**icesee_kwargs):
             "forecast_ensemble_mean": time_forecast_ensemble_mean_generation,
             "analysis_ensemble_mean": time_analysis_ensemble_mean_generation,
         },
-        counts={"forecast_step": icesee_kwargs.get("nt"), "analysis_step": km},
+        counts={"forecast_step": icesee_kwargs.get("nt"), "analysis_step": analysis_events_this_run},
         output_dir=_modelrun_datasets,
     )

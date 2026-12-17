@@ -5,7 +5,7 @@
 # @date: 2026-08-26
 # @author: Brian Kyanjo
 # ==============================================================================
-"""Production ``execution_mode: 3`` DA-cycle runner for ISSM's ISMIP_Choi.
+"""Whole-member Mode-3 execution for the ISMIP_Choi application.
 
 Why this is a round-robin, ``P_e``-bounded design, not the strict mode-3
 memory invariant
@@ -106,6 +106,9 @@ no-gather checkpoint primitive (``save_distributed_checkpoint`` /
 - ``steps/step_<k:08d>/`` for ``k`` in ``[0, nt)`` -- the analyzed (or, on
   non-observed/non-inverted steps, forecast-only) ensemble after native
   cycle ``k``.
+
+Managed continuation commits full MATLAB backend snapshots before their vector
+checkpoints and restores them without regenerating ensemble initial conditions.
 """
 
 from __future__ import annotations
@@ -137,7 +140,6 @@ from ICESEE.applications.issm_model.issm_utils.matlab2python.mat2py_utils import
     add_issm_dir_to_sys_path,
     setup_example_directory,
 )
-from ICESEE.applications.supported_models import SupportedModels
 from ICESEE.src.EnKF._generate_synthetic_observations import (
     generate_synthetic_observations,
 )
@@ -448,22 +450,15 @@ def _build_static_config(icesee_kwargs: dict, *, icesee_cwd: str,
 def _initialize_rank_server_and_mesh(icesee_kwargs: dict, *, icesee_cwd: str,
                                       issm_examples_dir: str,
                                       ensemble_slot: int) -> tuple[object, int]:
-    """Build this rank's persistent server and bootstrap the global mesh setup.
-
-    Mirrors ``run_da_issm.py`` lines 211-246 exactly, with ``ens_id =
-    ensemble_slot`` in place of ``ens_id = rank_world`` -- the only
-    substantive difference from modes 0-2's own per-rank setup. Every rank
-    calls this exactly once (see module docstring for why that is required
-    for ``initialize_model``'s embedded collective barriers).
-    """
+    """Build this rank's server and initialize the shared mesh setup once."""
 
     ens_id = int(ensemble_slot)
     icesee_kwargs_file = f'icesee_kwargs_{ens_id}.mat'
-    sio.savemat(icesee_kwargs_file, matlab_icesee_kwargs(icesee_kwargs))
+    sio.savemat(os.path.join(issm_examples_dir, icesee_kwargs_file),
+                matlab_icesee_kwargs(icesee_kwargs))
 
     shutil.copy(os.path.join(icesee_cwd, '..', '..', 'issm_utils', 'matlab2python', 'issm_env.m'), issm_examples_dir)
     shutil.copy(os.path.join(icesee_cwd, '..', '..', 'issm_utils', 'matlab2python', 'matlab_server.m'), issm_examples_dir)
-    shutil.copy(os.path.join(icesee_cwd, icesee_kwargs_file), issm_examples_dir)
     shutil.copy(os.path.join(icesee_cwd, 'Domain.exp'), issm_examples_dir)
     shutil.copy(os.path.join(icesee_cwd, icesee_kwargs.get('ParamFile')), issm_examples_dir)
 
@@ -493,9 +488,11 @@ def run_issm_execution_mode_3(**icesee_kwargs):
 
     icesee_kwargs = normalize_icesee_kwargs(icesee_kwargs)
     normalize_execution_mode(icesee_kwargs, expected=3)
-    icesee_kwargs["observed_vars_params"] = list(
-        icesee_kwargs.get("observed_vars", [])
-    ) + list(icesee_kwargs.get("observed_params", []))
+    if icesee_kwargs.get("model_module") is None:
+        from ICESEE.applications.issm_model.examples.ISMIP_Choi import _issm_enkf
+        icesee_kwargs["model_module"] = _issm_enkf
+    icesee_kwargs["vec_inputs_old"] = list(icesee_kwargs.get("vec_inputs", []))
+    icesee_kwargs["observed_vars_params"] = list(icesee_kwargs.get("observed_vars", [])) + list(icesee_kwargs.get("observed_params", []))
     icesee_kwargs["all_observed"] = icesee_kwargs["observed_vars_params"]
 
     world = MPI.COMM_WORLD
@@ -515,6 +512,9 @@ def run_issm_execution_mode_3(**icesee_kwargs):
     ensemble_slot = int(topology.ensemble_slot)
 
     icesee_cwd = os.getcwd()
+    if os.path.isabs(icesee_kwargs.get("data_path", "")):
+        # The MATLAB bridge joins this value to the scientific source directory.
+        icesee_kwargs["data_path"] = os.path.relpath(icesee_kwargs["data_path"],icesee_cwd)
     issm_dir = os.environ.get('ISSM_DIR')
     add_issm_dir_to_sys_path(issm_dir)
     issm_examples_dir = setup_example_directory(issm_dir, icesee_kwargs.get('example_name'))
@@ -525,9 +525,6 @@ def run_issm_execution_mode_3(**icesee_kwargs):
         issm_dir=issm_dir,
         issm_examples_dir=issm_examples_dir,
     )
-    icesee_kwargs["model_module"] = SupportedModels(
-        model="issm", comm=world, verbose=icesee_kwargs.get("verbose", False)
-    ).call_model()
     icesee_kwargs.update({
         'icesee_comm': MPI.COMM_SELF,
         'comm': MPI.COMM_SELF,
@@ -577,6 +574,21 @@ def run_issm_execution_mode_3(**icesee_kwargs):
     Nens = int(icesee_kwargs["Nens"])
     nt = int(icesee_kwargs["nt"])
 
+    from ICESEE.src.parallelization.forecast_recovery import ForecastRecoveryPolicy
+    from ICESEE.src.parallelization.run_control import CycleStopController, atomic_json
+    from ICESEE.src.parallelization.mode3_checkpointing import Mode3CheckpointManager, CheckpointPolicy
+    from ICESEE.src.parallelization.distributed_native_runtime import restore_native_member_pool
+    from ICESEE.applications.issm_model.issm_utils.recovery import commit_backend, recovery_identity, prune_backend
+    recovery_policy = ForecastRecoveryPolicy.from_options(icesee_kwargs)
+    managed = (recovery_policy is not None or bool(icesee_kwargs.get("issm_native_continuation", False))
+               or bool(icesee_kwargs.get("resume_from_checkpoint", False))
+               or icesee_kwargs.get("run_segment_cycles") is not None
+               or icesee_kwargs.get("run_walltime_seconds") is not None)
+    resume = bool(icesee_kwargs.get("resume_from_checkpoint", False))
+    configured_recovery_id = recovery_identity(icesee_kwargs) if managed else None
+    if managed and (icesee_kwargs.get("use_member_streaming") or icesee_kwargs.get("use_store_streaming_analysis")):
+        raise NotImplementedError("ISSM backend recovery currently requires resident whole-member state")
+
     _modelrun_datasets = icesee_kwargs.get("data_path") or "_modelrun_datasets"
     os.environ["ICESEE_RESULTS_DIR"] = str(_modelrun_datasets)
     prepare_timestep_contract(world, _modelrun_datasets, time_grid=icesee_kwargs.get("t"))
@@ -595,7 +607,7 @@ def run_issm_execution_mode_3(**icesee_kwargs):
     # exactly the identity generate_true_wrong_state forces internally. ---
     true_wrong_time = 0.0
     observation_time = 0.0
-    if world_rank == 0:
+    if world_rank == 0 and not resume:
         _t = MPI.Wtime()
         icesee_kwargs = _generate_references_and_bed_prior(icesee_kwargs)
         true_wrong_time = MPI.Wtime() - _t
@@ -611,8 +623,8 @@ def run_issm_execution_mode_3(**icesee_kwargs):
 
     adapter = ISMIP_CHOI_NATIVE_ADAPTER
     _pool_start = MPI.Wtime()
-    pool = initialize_native_member_pool(adapter, topology, icesee_kwargs)
-    ensemble_member_initialization = MPI.Wtime() - _pool_start
+    pool = None if managed else initialize_native_member_pool(adapter, topology, icesee_kwargs)
+    ensemble_member_initialization = 0.0 if managed else MPI.Wtime() - _pool_start
 
     obs_indices = np.asarray(
         UtilsFunctions(icesee_kwargs).JObs_indices(nd), dtype=np.int64
@@ -642,125 +654,176 @@ def run_issm_execution_mode_3(**icesee_kwargs):
     steps_root = os.path.join(history_root, "steps")
 
     init_file_time = 0.0
-    _t = MPI.Wtime()
-    save_distributed_checkpoint(
-        initial_root,
-        0,
-        pool.snapshot_owned(),
-        topology,
-        run_id=run_id,
-        metadata={"Nens": Nens, "description": "initial (pre-forecast) ensemble"},
-    )
-    init_file_time = MPI.Wtime() - _t
+    start_step = 0
+    manager = None
+    if managed:
+        run_id += ":" + configured_recovery_id
+        manager = Mode3CheckpointManager(history_root,run_id=run_id,topology=topology,
+            number_of_members=Nens,nt=nt,
+            analysis_steps=(np.asarray(obs_idx[:num_observations],dtype=int)-1).tolist()
+                if icesee_kwargs.get("analysis_enabled", True) else [],
+            policy=CheckpointPolicy.from_kwargs(icesee_kwargs),time_grid=icesee_kwargs["t"])
+        if int(manager.policy.every) != 1:
+            raise ValueError("ISSM managed continuation requires checkpoint_every=1")
+        if resume:
+            _pool_start = MPI.Wtime()
+            plan = manager.prepare_resume()
+            from ICESEE.src.parallelization.distributed_native_cycle import _collective_native_call
+            pool, restored = _collective_native_call(topology,
+                lambda:restore_native_member_pool(adapter,topology,icesee_kwargs,
+                    plan.checkpoint_path,expected_run_id=run_id),phase="ISSM backend restore")
+            ensemble_member_initialization = MPI.Wtime() - _pool_start
+            start_step, km = plan.start_step, plan.analyses_completed
+        else:
+            _pool_start = MPI.Wtime()
+            pool = initialize_native_member_pool(adapter,topology,icesee_kwargs)
+            ensemble_member_initialization = MPI.Wtime() - _pool_start
+            backend = commit_backend(pool,topology,icesee_kwargs,-1)
+            manager.write_initial(pool.snapshot_owned(),extra={"issm_backend":backend})
+    else:
+        init_file_time = 0.0
+        _t = MPI.Wtime()
+        save_distributed_checkpoint(
+            initial_root,
+            0,
+            pool.snapshot_owned(),
+            topology,
+            run_id=run_id,
+            metadata={"Nens": Nens, "description": "initial (pre-forecast) ensemble"},
+        )
+        init_file_time = MPI.Wtime() - _t
 
     obs_index = icesee_kwargs["obs_index"]
     m_obs = icesee_kwargs["number_obs_instants"]
     letkf_phase_times = {}
 
-    for k in range(nt):
-        icesee_kwargs.update({"k": k, "km": km})
-        do_analysis = observation_is_due(k, km, obs_index[:m_obs])
-        batches = []
-        apply_inversion = False
-        if do_analysis:
-            y_full = np.asarray(hu_obs[:, km], dtype=np.float64).copy()
-            if not is_letkf:
-                y_full[np.isnan(y_full)] = 0.0
-            active_ids = (
-                obs_indices[np.isfinite(y_full[obs_indices])]
-                if is_letkf else obs_indices
-            )
-            d = y_full[active_ids]
-            member_errors = None
-            if error_mode == "stochastic_r" and not is_letkf:
-                sigma = active_observation_std(icesee_kwargs, km, obs_indices)
-                obs_seed = base_seed + 1000003 * (km + 1)
-                rng = np.random.default_rng(obs_seed)
-                eta = rng.standard_normal((obs_indices.size, Nens)) * sigma[:, None]
-                eta -= np.mean(eta, axis=1, keepdims=True)
-                member_errors = {
-                    member_id: eta[:, member_id] for member_id in pool.member_ids
-                }
-            batches.append(
-                NativeObservationBatch(
-                    observation_ids=active_ids,
-                    values=d,
-                    member_errors=member_errors,
-                )
-            )
-
-            cycle_time, model_cycle_time = resolve_analysis_cycle_time(
-                icesee_kwargs, k, km
-            )
-            apply_inversion = (
-                inversion_enabled
-                and cycle_time + 1.0e-12 >= inversion_start_time
-            )
-            icesee_kwargs["inversion_flag"] = apply_inversion
-            if world_rank == 0 and inversion_enabled and not apply_inversion:
-                print(
-                    "[ICESEE] Deferring friction inversion at "
-                    f"observation t={cycle_time:g} yr "
-                    f"(model t={model_cycle_time:g} yr); configured start is "
-                    f"{inversion_start_time:g} yr."
-                )
-            elif world_rank == 0 and apply_inversion:
-                print(
-                    "[ICESEE] Friction inversion enabled at "
-                    f"observation t={cycle_time:g} yr "
-                    f"(model t={model_cycle_time:g} yr)."
-                )
-
-        _t = MPI.Wtime()
-
-        extra_analysis = {}
-        if is_letkf:
-            requests = []
+    completed_step = start_step
+    with CycleStopController(icesee_kwargs, world, elapsed=MPI.Wtime()-global_start_time) as control:
+        for k in range(start_step, nt):
+            icesee_kwargs.update({"k": k, "km": km})
+            do_analysis = bool(icesee_kwargs.get("analysis_enabled", True)) and observation_is_due(k, km, obs_index[:m_obs])
+            batches = []
+            apply_inversion = False
             if do_analysis:
-                requests = [nodal_request(
-                    pool.layout, icesee_kwargs["letkf_node_coordinates"], active_ids, d,
-                    active_observation_std(icesee_kwargs, km, active_ids),
-                    global_nodes=nd // int(icesee_kwargs["total_state_param_vars"]),
-                    owned_node_start=0, radius=icesee_kwargs["localization_radius"])]
-            extra_analysis["letkf_requests"] = requests
-            extra_analysis["analysis_row_controls"] = _apply_issm_letkf_controls
-        result = run_native_global_analysis_cycle(
-            pool,
-            adapter,
-            k,
-            batches,
-            number_of_batches=(1 if do_analysis else 0),
-            topology=topology,
-            icesee_kwargs=icesee_kwargs,
-            error_mode=error_mode,
-            apply_inversion=apply_inversion,
-            **extra_analysis,
-        )
-        if is_letkf:
-            for name, seconds in result.phase_times.items():
-                letkf_phase_times[name] = letkf_phase_times.get(name, 0.0) + seconds
-        time_forecast_step += MPI.Wtime() - _t
-        if do_analysis:
-            km += 1
+                y_full = np.asarray(hu_obs[:, km], dtype=np.float64).copy()
+                if not is_letkf:
+                    y_full[np.isnan(y_full)] = 0.0
+                active_ids = obs_indices[np.isfinite(y_full[obs_indices])] if is_letkf else obs_indices
+                d = y_full[active_ids]
+                member_errors = None
+                if error_mode == "stochastic_r" and not is_letkf:
+                    sigma = active_observation_std(icesee_kwargs, km, obs_indices)
+                    obs_seed = base_seed + 1000003 * (km + 1)
+                    rng = np.random.default_rng(obs_seed)
+                    eta = rng.standard_normal((obs_indices.size, Nens)) * sigma[:, None]
+                    eta -= np.mean(eta, axis=1, keepdims=True)
+                    member_errors = {
+                        member_id: eta[:, member_id] for member_id in pool.member_ids
+                    }
+                batches.append(
+                    NativeObservationBatch(
+                        observation_ids=active_ids,
+                        values=d,
+                        member_errors=member_errors,
+                        observation_variances=(sigma**2 if error_mode == "stochastic_r" and not is_letkf else None),
+                    )
+                )
 
-        _t = MPI.Wtime()
-        save_distributed_checkpoint(
-            steps_root,
-            k,
-            result.local_analysis,
-            topology,
-            run_id=run_id,
-            metadata={
-                "Nens": Nens,
-                "observation_rows": result.observation_rows,
-                "error_mode": error_mode,
-                "did_analysis": do_analysis,
-                "did_inversion": apply_inversion,
-            },
-        )
-        time_forecast_file_writing += MPI.Wtime() - _t
+                cycle_time, model_cycle_time = resolve_analysis_cycle_time(
+                    icesee_kwargs, k, km
+                )
+                apply_inversion = (
+                    inversion_enabled
+                    and cycle_time + 1.0e-12 >= inversion_start_time
+                )
+                icesee_kwargs["inversion_flag"] = apply_inversion
+                if world_rank == 0 and inversion_enabled and not apply_inversion:
+                    print(
+                        "[ICESEE] Deferring friction inversion at "
+                        f"observation t={cycle_time:g} yr "
+                        f"(model t={model_cycle_time:g} yr); configured start is "
+                        f"{inversion_start_time:g} yr."
+                    )
+                elif world_rank == 0 and apply_inversion:
+                    print(
+                        "[ICESEE] Friction inversion enabled at "
+                        f"observation t={cycle_time:g} yr "
+                        f"(model t={model_cycle_time:g} yr)."
+                    )
 
+            _t = MPI.Wtime()
+            extra_analysis = {}
+            if is_letkf:
+                requests = []
+                if do_analysis:
+                    requests = [nodal_request(
+                        pool.layout, icesee_kwargs["letkf_node_coordinates"], active_ids, d,
+                        active_observation_std(icesee_kwargs, km, active_ids),
+                        global_nodes=nd // int(icesee_kwargs["total_state_param_vars"]),
+                        owned_node_start=0, radius=icesee_kwargs["localization_radius"])]
+                extra_analysis["letkf_requests"] = requests
+                extra_analysis["analysis_row_controls"] = _apply_issm_letkf_controls
+            result = run_native_global_analysis_cycle(
+                pool,
+                adapter,
+                k,
+                batches,
+                number_of_batches=(1 if do_analysis else 0),
+                topology=topology,
+                icesee_kwargs=icesee_kwargs,
+                error_mode=error_mode,
+                apply_inversion=apply_inversion,
+                **extra_analysis,
+            )
+            if is_letkf:
+                for name, seconds in result.phase_times.items():
+                    letkf_phase_times[name] = letkf_phase_times.get(name, 0.0) + seconds
+            time_forecast_step += MPI.Wtime() - _t
+            if do_analysis:
+                km += 1
+
+            _t = MPI.Wtime()
+            if manager is not None:
+                backend = commit_backend(pool,topology,icesee_kwargs,k)
+                manager.commit_step(k,result.local_analysis,did_analysis=do_analysis,
+                    analyses_completed=km,extra={"issm_backend":backend,"did_inversion":apply_inversion})
+                prune_backend(manager,topology,icesee_kwargs)
+            else:
+                save_distributed_checkpoint(
+                    steps_root,
+                    k,
+                    result.local_analysis,
+                    topology,
+                    run_id=run_id,
+                    metadata={
+                        "Nens": Nens,
+                        "observation_rows": result.observation_rows,
+                        "error_mode": error_mode,
+                        "did_analysis": do_analysis,
+                        "did_inversion": apply_inversion,
+                    },
+                )
+            time_forecast_file_writing += MPI.Wtime() - _t
+
+            completed_step = k+1
+            if managed and control.enabled and control.after_commit(completed_step-start_step):
+                break
     world.Barrier()
+
+    if managed:
+        report_error = None
+        if world_rank == 0:
+            try:
+                atomic_json(os.path.join(_modelrun_datasets,"_continuation","segment.json"),
+                    dict(run_id=run_id,next_step=completed_step,nt=nt,
+                         model_time=float(icesee_kwargs["t"][completed_step]),
+                         analyses_completed=km,complete=completed_step==nt,
+                         reason=control.reason or "complete"))
+            except Exception as exc:
+                report_error = f"{type(exc).__name__}: {exc}"
+        report_error = world.bcast(report_error,root=0)
+        if report_error:
+            raise RuntimeError("ISSM continuation report failed: " + report_error)
 
     analysis_file_time = 0.0
     if world_rank == 0:
@@ -800,7 +863,7 @@ def run_issm_execution_mode_3(**icesee_kwargs):
     register_run_metadata(
         execution_mode=icesee_kwargs.get("execution_mode"),
         model=icesee_kwargs.get("model_name"),
-        forecast_steps=nt,
+        forecast_steps=completed_step-start_step,
         analysis_events=km,
     )
     register_topology_run_metadata(topology, Nens)
@@ -822,7 +885,7 @@ def run_issm_execution_mode_3(**icesee_kwargs):
         world,
         elapsed_s=global_elapsed_time,
         phases=phases,
-        counts={"forecast_step": nt, "analysis_step": km},
+        counts={"forecast_step": completed_step-start_step, "analysis_step": km},
         output_dir=_modelrun_datasets,
     )
 

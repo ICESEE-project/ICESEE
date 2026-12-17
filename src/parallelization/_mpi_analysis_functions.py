@@ -6,6 +6,8 @@
 #               - this formulation supports our need for mpi parallelization and no need for localizations
 # =============================================================================
 
+from ICESEE.src.utils.analysis_bounds import bound_analysis_rows
+from ICESEE.src.utils.ensemble_spread import relax_analysis_spread
 import gc
 import os
 import copy
@@ -177,6 +179,14 @@ def apply_analysis_controls_local(
 
     local_mean = np.mean(controlled, axis=1, keepdims=True)
     controlled = local_mean + inflation_vec[:, None] * (controlled - local_mean)
+    intervals = {key: (index*hdim, (index+1)*hdim) for index, key in enumerate(vec_inputs)}
+    controlled = relax_analysis_spread(
+        controlled, forecast_vec, global_rows, intervals, icesee_kwargs)
+    controlled = bound_analysis_rows(
+        controlled, global_rows,
+        intervals,
+        icesee_kwargs.get("analysis_bounds"),
+    )
     controlled = restore_frozen_analysis_vars(
         controlled,
         forecast_vec,
@@ -200,15 +210,20 @@ def apply_analysis_controls_local(
 
 # ============================ EnKF functions ============================
 def EnKF_X5(k_obs, ensemble_vec, Nens, hu_obs, icesee_kwargs, UtilsFunctions):
+    from ICESEE.src.parallelization.distributed_analysis import (
+        resolve_gain_formulation, prescribed_r_transform,
+    )
+    gain_formulation = resolve_gain_formulation(icesee_kwargs)
     comm_world = icesee_kwargs.get("comm_world")
 
     if icesee_kwargs.get("partitioned_io_flag", False):
+        if gain_formulation == "prescribed_r":
+            raise NotImplementedError("prescribed_r requires partitioned_io_flag=False in Mode 1")
         if str(icesee_kwargs.get("bed_update_domain", "all")).lower() != "all":
             raise ValueError(
                 "a restricted bed_update_domain currently requires "
                 "partitioned_io_flag=False"
             )
-        # ============================================== NEW BRANCH
         input_file = icesee_kwargs.get("_forecast_h5_path")
         timestep_forecast = icesee_kwargs.get("k")
 
@@ -219,7 +234,6 @@ def EnKF_X5(k_obs, ensemble_vec, Nens, hu_obs, icesee_kwargs, UtilsFunctions):
         obs_indices = U.JObs_indices(icesee_kwargs["nd"])
 
         y_full = hu_obs[:, k_obs].copy()
-        y_full[np.isnan(y_full)] = 0.0
         d = y_full[obs_indices]
 
         error_mode = str(
@@ -261,9 +275,7 @@ def EnKF_X5(k_obs, ensemble_vec, Nens, hu_obs, icesee_kwargs, UtilsFunctions):
         icesee_kwargs["_analysis_timestep_forecast"] = timestep_forecast
 
         return X5, local_patches
-        # ============================================== END NEW
 
-    # ---- EXISTING in-memory path, unchanged below ----
     icesee_kwargs["hu_obs_loaded"] = hu_obs
     icesee_kwargs["km"] = k_obs
 
@@ -271,7 +283,6 @@ def EnKF_X5(k_obs, ensemble_vec, Nens, hu_obs, icesee_kwargs, UtilsFunctions):
     obs_indices = U.JObs_indices(ensemble_vec.shape[0])
 
     y_full = hu_obs[:, k_obs].copy()
-    y_full[np.isnan(y_full)] = 0.0
     d = y_full[obs_indices]
 
     error_mode = str(
@@ -299,6 +310,9 @@ def EnKF_X5(k_obs, ensemble_vec, Nens, hu_obs, icesee_kwargs, UtilsFunctions):
             "enkf_observation_error_mode must be 'stochastic_R', "
             "'legacy_prior_anomalies', or 'generated_R'"
         )
+
+    if gain_formulation == "prescribed_r":
+        return prescribed_r_transform(HAprime, Dprime, sigma ** 2), None
 
     m = d.shape[0]
     nrmin = min(m, Nens)
@@ -356,7 +370,6 @@ def analysis_enkf_update(
     comm_world = icesee_kwargs.get("comm_world")
 
     if icesee_kwargs.get("partitioned_io_flag", False):
-        # ============================================== NEW BRANCH
         h5_path = icesee_kwargs.get("_analysis_h5_path")
         timestep_forecast = icesee_kwargs.get("_analysis_timestep_forecast")
 
@@ -365,9 +378,7 @@ def analysis_enkf_update(
         time_analysis_file_writing += MPI.Wtime() - t0
 
         return time_analysis_mean_generation, time_analysis_file_writing
-        # ============================================== END NEW
 
-    # ---- EXISTING Scatterv-based path, unchanged below ----
     rank_world = comm_world.Get_rank()
     size_world = comm_world.Get_size()
 

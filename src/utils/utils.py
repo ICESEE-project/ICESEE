@@ -78,107 +78,12 @@ class UtilsFunctions:
         return m.get(int(k_model), None)
 
     # ------------------------------ H -----------------------------------
-    def H_matrix(self, n_model, km=None,obs_mask_full=None):
-        """
-        Dense observation operator H.
-
-        If km is not None (obs column index), bed rows are included ONLY when:
-          - km is a bed snapshot column
-          - and the bed mask for that column is True (tracks ∩ grounded)
-
-        Non-bed observed variables are included normally (they are not time-gated here).
-        """
-
-        import numpy as np
-
-        icesee_kwargs = self.icesee_kwargs
-        # observed = icesee_kwargs["all_observed"]                 # e.g., ['h','u','v','smb','bed']
-        observed = (
-            self.icesee_kwargs.get("observed_vars", []) +
-            self.icesee_kwargs.get("observed_params", [])
-        )
-
-        if len(observed) == 0:
-            observed = self.icesee_kwargs.get("all_observed", [])
-
-        if len(observed) == 0:
-            observed = self.icesee_kwargs.get("all_observed", [])
-
-        vec_inputs = self.icesee_kwargs["vec_inputs"]      # e.g., ['h','s','u','v','bed','fric','smb']
-
-        vecs, indx_map, _ = icesee_get_index(**self.icesee_kwargs)
-
-        bed_aliases = {'bed', 'bedrock', 'bed_topography', 'bedtopo', 'bedtopography'}
-        is_bed_key = lambda k: (str(k).lower() in bed_aliases)
-
-        bed_mask_static = self.icesee_kwargs.get("bed_mask_map_static", {})  # key -> (n_bed,)
-        bed_mask_cols   = self.icesee_kwargs.get("bed_mask_map_cols", {})    # key -> (n_bed, m_obs)
-        bed_snap_cols   = set(self.icesee_kwargs.get("bed_snap_cols", []))
-
-        all_obs_indices = []
-
-        for key in observed:
-            idx = np.asarray(indx_map[key], dtype=int)
-
-            if is_bed_key(key):
-                # If we are building H for a specific obs column, include bed only if that column is a snapshot.
-                if km is not None:
-                    if int(km) not in bed_snap_cols:
-                        # no bed observations at this obs time
-                        continue
-
-                    if key in bed_mask_cols:
-                        mask = np.asarray(bed_mask_cols[key][:, int(km)], dtype=bool)  # (n_bed,)
-                    elif key in bed_mask_static:
-                        mask = np.asarray(bed_mask_static[key], dtype=bool)
-                    else:
-                        continue
-
-                    if mask.size != idx.size:
-                        raise ValueError(
-                            f"[H_matrix] bed mask size mismatch for '{key}': "
-                            f"mask={mask.size}, idx={idx.size}"
-                        )
-                    idx = idx[mask]
-
-                else:
-                    # legacy time-independent H (not recommended for grounded-only snapshots)
-                    if key in bed_mask_static:
-                        mask = np.asarray(bed_mask_static[key], dtype=bool)
-                        if mask.size != idx.size:
-                            raise ValueError(
-                                f"[H_matrix] bed static mask size mismatch for '{key}': "
-                                f"mask={mask.size}, idx={idx.size}"
-                            )
-                        idx = idx[mask]
-                    # else: include all bed points
-
-            # NEW: apply missing-data mask (NaN-driven)
-            if obs_mask_full is not None:
-                obs_mask_full = np.asarray(obs_mask_full, dtype=bool).ravel()
-                idx = idx[obs_mask_full[idx]]
-
-            if idx.size > 0:
-                all_obs_indices.append(idx)
-
-            # all_obs_indices.append(idx)
-
-        if len(all_obs_indices) == 0:
-            return np.zeros((0, n_model), dtype=float)
-
-        obs_indices = np.concatenate(all_obs_indices).astype(int)
-        if obs_indices.size == 0:
-            return np.zeros((0, n_model), dtype=float)
-
-        if obs_indices.max() >= n_model:
-            raise ValueError(
-                f"[H_matrix] obs index {obs_indices.max()} >= state size {n_model}"
-            )
-
-        m_obs = obs_indices.size
-        H = np.zeros((m_obs, n_model), dtype=float)
-        H[np.arange(m_obs), obs_indices] = 1.0
-        return H
+    def H_matrix(self, n_model, km=None, obs_mask_full=None):
+        """Dense one-hot operator using the same active rows as H_indices."""
+        rows = self.H_indices(n_model, km=km, obs_mask_full=obs_mask_full)
+        matrix = np.zeros((len(rows), n_model), dtype=float)
+        matrix[np.arange(len(rows)), rows] = 1.0
+        return matrix
 
     def H_indices(self, n_model, km=None, obs_mask_full=None):
         """
@@ -190,15 +95,9 @@ class UtilsFunctions:
         """
         import numpy as np
 
-        observed = (
-            self.icesee_kwargs.get("observed_vars", []) +
-            self.icesee_kwargs.get("observed_params", [])
-        )
-        if len(observed) == 0:
-            observed = self.icesee_kwargs.get("all_observed", [])
-        if len(observed) == 0:
-            observed = self.icesee_kwargs.get("all_observed", [])
+        from ICESEE.src.utils.observation_coverage import observed_fields
 
+        observed = observed_fields(self.icesee_kwargs)
         vec_inputs = self.icesee_kwargs["vec_inputs"]
         vecs, indx_map, _ = icesee_get_index(**self.icesee_kwargs)
 
@@ -213,6 +112,10 @@ class UtilsFunctions:
 
         for key in observed:
             idx = np.asarray(indx_map[key], dtype=int)
+            from ICESEE.src.utils.observation_coverage import field_mask, field_coordinates
+            selection = field_mask(key, idx.size, self.icesee_kwargs, column=km,
+                                   coordinates=field_coordinates(self.icesee_kwargs, key))
+            selected_rows = idx[selection]
 
             if is_bed_key(key):
                 if km is not None:
@@ -240,6 +143,7 @@ class UtilsFunctions:
                             )
                         idx = idx[mask]
 
+            idx = idx[np.isin(idx, selected_rows)]
             if obs_mask_full is not None:
                 obs_mask_full = np.asarray(obs_mask_full, dtype=bool).ravel()
                 idx = idx[obs_mask_full[idx]]
@@ -261,9 +165,9 @@ class UtilsFunctions:
         """Index-based counterpart to JObs_fun — returns obs_indices instead
         of a dense H matrix."""
         k_model = self.icesee_kwargs.get("k", None)
-        km = None
-        if k_model is not None:
-            km = self._get_obs_col_from_model_step(k_model)
+        km = self.icesee_kwargs.get("km")
+        if km is None and k_model is not None:
+            km = self._get_obs_col_from_model_step(int(k_model) + 1)
 
         hu_obs = self.icesee_kwargs.get("hu_obs_loaded", None)
         obs_mask_full = None
@@ -273,6 +177,8 @@ class UtilsFunctions:
         return self.H_indices(n_model, km=km, obs_mask_full=obs_mask_full)
 
     def Obs_fun(self, virtual_obs, H=None, km=None):
+        if km is None:
+            km = self.icesee_kwargs.get("km")
         n = 1 if np.isscalar(virtual_obs) else virtual_obs.shape[0]
         if H is None:
             hu_obs = self.icesee_kwargs.get("hu_obs_loaded", None)
@@ -288,9 +194,9 @@ class UtilsFunctions:
 
     def JObs_fun(self, n_model):
         k_model = self.icesee_kwargs.get("k", None)
-        km = None
-        if k_model is not None:
-            km = self._get_obs_col_from_model_step(k_model)
+        km = self.icesee_kwargs.get("km")
+        if km is None and k_model is not None:
+            km = self._get_obs_col_from_model_step(int(k_model) + 1)
 
         hu_obs = self.icesee_kwargs.get("hu_obs_loaded", None)
         #  read hu_obs from file
@@ -309,6 +215,10 @@ class UtilsFunctions:
         import numpy as np
         import traceback, sys
 
+        from ICESEE.src.utils.observation_coverage import explicit_schedule
+        explicit = explicit_schedule(self.icesee_kwargs, icesee_kwargs["t"])
+        if explicit is not None:
+            return explicit
         try:
             t = np.asarray(icesee_kwargs["t"], dtype=float)
             if t.ndim != 1 or t.size == 0:
@@ -398,6 +308,8 @@ class UtilsFunctions:
 
         # map model time index -> obs column
         obs_model_to_col = {int(k_model): int(col) for col, k_model in enumerate(ind_m)}
+        icesee_kwargs.update(obs_t=obs_t_req, ind_m=ind_m, obs_index=ind_m)
+        from ICESEE.src.utils.observation_coverage import field_mask, field_coordinates
 
         # Bed snapshot times (in same units as obs_t_req)
         bed_snaps = np.asarray(icesee_kwargs.get("bed_obs_snapshot", []), dtype=float).ravel()
@@ -509,6 +421,8 @@ class UtilsFunctions:
 
         # ---------------- build observations per obs column ----------------
         obs_set = set(icesee_kwargs.get("observed_vars", []) + icesee_kwargs.get("observed_params", []))
+        if not obs_set:
+            obs_set = set(icesee_kwargs.get("all_observed", []))
         for ii, key in enumerate(vec_inputs):
             if key not in obs_set:
                 continue
@@ -534,20 +448,15 @@ class UtilsFunctions:
                     continue
                 idx = np.asarray(indx_map[key], dtype=int)
 
-                # make error_R
-                # if (key in obs_set) and (not key_is_bed.get(key, False)):
-                #     sigma = float(sig_obs[vec_inputs.index(key)])
-                #     error_R[idx, km] = sigma
-
                 if (key in obs_set) and (not key_is_bed.get(key, False)):
-                    sigma = error_R[idx, km]
-                    hu_obs[idx, km] = (
-                        statevec_true[idx, k_model]
-                        + observation_rng.normal(0.0, sigma, size=idx.size)
-                    )
-                else:
-                    #  leave NaN for unobserved entries
-                    pass
+                    mask = field_mask(key, idx.size, icesee_kwargs, column=km,
+                                      coordinates=field_coordinates(icesee_kwargs, key))
+                    # Draw the full block so a changed footprint preserves the noise at shared nodes.
+                    noise = observation_rng.normal(0.0, error_R[idx, km], size=idx.size)
+                    selected = idx[mask]
+                    if selected.size:
+                        hu_obs[selected, km] = statevec_true[selected, k_model] + noise[mask]
+                    error_R[idx[~mask], km] = np.nan
 
             # Bed observations only at snapshot columns
             if km in bed_snap_cols:
@@ -582,10 +491,13 @@ class UtilsFunctions:
                     ocean_levelset = h_local + bed_local / di
                     grounded = (ocean_levelset > 0.0)
 
-                    final_mask = static_mask & grounded
+                    base_mask = static_mask & grounded
+                    final_mask = base_mask & field_mask(
+                        key, bed_idx.size, icesee_kwargs, column=km,
+                        coordinates=field_coordinates(icesee_kwargs, key))
                     bed_mask_map_cols[key][:, km] = final_mask
 
-                    idx_obs = bed_idx[final_mask]
+                    idx_obs = bed_idx[base_mask]
                     if idx_obs.size > 0:
                         # sigma_obs = error_R[idx_obs, km]
                         sigma_bed = float(sig_obs[ii])
@@ -593,11 +505,14 @@ class UtilsFunctions:
                         hu_obs[idx_obs, km] = statevec_true[idx_obs, k_model] + observation_rng.normal(
                             0.0, sigma_bed, size=idx_obs.size
                         )
+                    hu_obs[bed_idx[~final_mask], km] = np.nan
+                    error_R[bed_idx[~final_mask], km] = np.nan
 
         # ---------------- publish masks + mapping so H_matrix can match ----------------
         icesee_kwargs["obs_t"] = obs_t_req
         icesee_kwargs["ind_m"] = ind_m
         icesee_kwargs["m_obs"] = m_obs
+        icesee_kwargs["number_obs_instants"] = m_obs
         icesee_kwargs["obs_model_to_col"] = obs_model_to_col
 
         icesee_kwargs["bed_snap_cols"] = bed_snap_cols

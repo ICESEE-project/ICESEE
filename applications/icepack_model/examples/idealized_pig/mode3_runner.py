@@ -57,6 +57,9 @@ from ICESEE.src.EnKF._generate_synthetic_observations import (
 )
 from ICESEE.src.EnKF._generate_true_wrong_state import generate_true_wrong_state
 from ICESEE.src.parallelization._mpi_analysis_functions import apply_analysis_controls_local
+from ICESEE.src.parallelization.analysis_diagnostics import (
+    prepare_analysis_diagnostics, publish_analysis_diagnostics,
+)
 from ICESEE.src.parallelization.native_process_noise import (
     NativeProcessNoiseAdapter, canonical_noise_identity,
 )
@@ -65,6 +68,7 @@ from ICESEE.src.parallelization.mode3_checkpointing import (
     CheckpointPolicy,
     Mode3CheckpointManager,
     fresh_start_plan,
+    ResumePlan,
 )
 from ICESEE.src.parallelization.distributed_history_export import (
     finalize_ensemble_history,
@@ -186,34 +190,14 @@ def _build_reference_setup_context(icesee_kwargs: dict) -> int:
     return nd
 
 
-def _setup_artifacts_reusable(icesee_kwargs: dict, nd: int) -> bool:
-    """Whether a resumed run can reuse the original truth/observation files.
-
-    Reusing them (instead of regenerating the full truth trajectory) keeps
-    a resume cheap and assimilates exactly the observations the
-    interrupted run used. Shapes must match this run's configuration.
-    """
-
-    try:
-        with h5py.File(icesee_kwargs["synthetic_obs_file"], "r") as f:
-            hu_obs = f["hu_obs"]
-            if "R" not in f or hu_obs.shape[0] != nd:
-                return False
-            if hu_obs.shape[1] != int(icesee_kwargs.get("number_obs_instants", hu_obs.shape[1])):
-                return False
-        if icesee_kwargs.get("generate_true_state", True):
-            with h5py.File(icesee_kwargs["true_nurged_file"], "r") as f:
-                if f["true_state"].shape != (nd, int(icesee_kwargs["nt"]) + 1):
-                    return False
-    except (OSError, KeyError):
-        return False
-    return True
-
-
 def run_icepack_execution_mode_3(**icesee_kwargs):
     """Drive idealized_pig's full mode-3 DA cycle. Registered under ``"icepack"``."""
 
     icesee_kwargs = normalize_icesee_kwargs(icesee_kwargs)
+    from ._melt_forcing import configure_melt_experiment, resolve_stop_step, validate_reference_config, diagnostic_fork_info
+    configure_melt_experiment(icesee_kwargs)
+    from ._thickness_analysis import CollocatedThicknessAnalysis, thickness_analysis_policy
+    thickness_policy = thickness_analysis_policy(icesee_kwargs)
     normalize_execution_mode(icesee_kwargs, expected=3)
 
     world = MPI.COMM_WORLD
@@ -224,6 +208,8 @@ def run_icepack_execution_mode_3(**icesee_kwargs):
     is_letkf = str(icesee_kwargs.get("filter_type", "EnKF")).upper() == "LETKF"
     if is_letkf:
         collective_check(SimpleNamespace(world=world), lambda: validate_letkf_config(icesee_kwargs))
+    from ._reference_generation import validate_reference_only, finish_reference_generation, existing_references_match
+    reference_only = validate_reference_only(icesee_kwargs, world.Get_size())
 
     global_start_time = MPI.Wtime()
     time_forecast_step = 0.0
@@ -232,6 +218,7 @@ def run_icepack_execution_mode_3(**icesee_kwargs):
     model = icesee_kwargs.get("model_name")
     Nens = int(icesee_kwargs["Nens"])
     nt = int(icesee_kwargs["nt"])
+    stop_step = resolve_stop_step(icesee_kwargs)
     export_history = bool(icesee_kwargs.get("mode3_export_ensemble_history", False))
     export_rows = int(icesee_kwargs.get("mode3_export_row_chunk_size", 8192))
     checkpoint_policy = CheckpointPolicy.from_kwargs(icesee_kwargs)
@@ -257,7 +244,9 @@ def run_icepack_execution_mode_3(**icesee_kwargs):
 
     _modelrun_datasets = icesee_kwargs.get("data_path") or "_modelrun_datasets"
     os.environ["ICESEE_RESULTS_DIR"] = str(_modelrun_datasets)
-    prepare_timestep_contract(world, _modelrun_datasets, time_grid=icesee_kwargs.get("t"))
+    prepare_timestep_contract(world, _modelrun_datasets, time_grid=icesee_kwargs.get("t"),
+                              process_noise_normalization=icesee_kwargs.get("process_noise_normalization", "legacy_run_length"),
+                              scientific_experiment_id=icesee_kwargs.get("scientific_experiment_id"))
     if world_rank == 0 and not os.path.exists(_modelrun_datasets):
         os.makedirs(_modelrun_datasets, exist_ok=True)
     trace_init("mode3 runner entered", Nens=Nens, nt=nt,
@@ -265,8 +254,9 @@ def run_icepack_execution_mode_3(**icesee_kwargs):
     with traced_init("mode3 barrier (data_path ready)"):
         world.Barrier()
 
-    _true_nurged = f"{_modelrun_datasets}/true_nurged_states.h5"
-    _synthetic_obs = f"{_modelrun_datasets}/synthetic_obs.h5"
+    reference_root = icesee_kwargs.get("reference_data_path") or _modelrun_datasets
+    _true_nurged = f"{reference_root}/true_nurged_states.h5"
+    _synthetic_obs = f"{reference_root}/synthetic_obs.h5"
     icesee_kwargs.update(
         {"true_nurged_file": _true_nurged, "synthetic_obs_file": _synthetic_obs}
     )
@@ -279,40 +269,59 @@ def run_icepack_execution_mode_3(**icesee_kwargs):
     observation_time = 0.0
     nd = None
     reference_coords = None
+    setup_error = None
     if world_rank == 0:
-        # The single-rank reference model the truth is generated with is set
-        # up here; it is reported as its own phase so that True/Wrong State
-        # Time covers trajectory generation only, as in modes 0-2.
-        _t = MPI.Wtime()
-        with traced_init("truth model setup (COMM_SELF reference)"):
-            nd = _build_reference_setup_context(icesee_kwargs)
-            # Truth and observation rows use this serial numbering.
-            reference_coords = node_coordinates(icesee_kwargs["Q"])
-        record_phase("truth_model_setup", MPI.Wtime() - _t)
-
-        if resume and _setup_artifacts_reusable(icesee_kwargs, nd):
-            print(
-                "[ICESEE] resume: reusing existing "
-                f"{_true_nurged} and {_synthetic_obs}",
-                flush=True,
-            )
-            record_phase("truth_generation", 0.0, operations=0)
-            record_phase("wrong_reference_generation", 0.0, operations=0)
-        else:
+        try:
+            # The single-rank reference model the truth is generated with is set
+            # up here; it is reported as its own phase so that True/Wrong State
+            # Time covers trajectory generation only, as in modes 0-2.
             _t = MPI.Wtime()
-            with traced_init("truth generation", nd=nd):
-                icesee_kwargs = generate_true_wrong_state(**icesee_kwargs)
-            true_wrong_time = MPI.Wtime() - _t
+            with traced_init("truth model setup (COMM_SELF reference)"):
+                nd = _build_reference_setup_context(icesee_kwargs)
+                # Truth and observation rows use this serial numbering.
+                reference_coords = node_coordinates(icesee_kwargs["Q"])
+                icesee_kwargs["_observation_coordinates"] = reference_coords
+            record_phase("truth_model_setup", MPI.Wtime() - _t)
 
-            _t = MPI.Wtime()
-            with traced_init("observation generation"):
-                icesee_kwargs = generate_synthetic_observations(**icesee_kwargs)
-            observation_time = MPI.Wtime() - _t
+            if icesee_kwargs.get("reference_data_path"):
+                validate_reference_config(icesee_kwargs)
+                if not existing_references_match(icesee_kwargs, nd, require_truth=True):
+                    raise FileNotFoundError(f"Missing cached reference files in {reference_root}")
+                print(f"[ICESEE] read-only references: {reference_root}", flush=True)
+            elif resume and existing_references_match(icesee_kwargs, nd):
+                print(
+                    "[ICESEE] resume: reusing existing "
+                    f"{_true_nurged} and {_synthetic_obs}",
+                    flush=True,
+                )
+                record_phase("truth_generation", 0.0, operations=0)
+                record_phase("wrong_reference_generation", 0.0, operations=0)
+            else:
+                _t = MPI.Wtime()
+                with traced_init("truth generation", nd=nd):
+                    icesee_kwargs = generate_true_wrong_state(**icesee_kwargs)
+                true_wrong_time = MPI.Wtime() - _t
+
+                _t = MPI.Wtime()
+                with traced_init("observation generation"):
+                    if not reference_only or icesee_kwargs.get('generate_synthetic_obs', False):
+                        icesee_kwargs = generate_synthetic_observations(**icesee_kwargs)
+                observation_time = MPI.Wtime() - _t
+
+        except Exception as exc:
+            import traceback
+            setup_error = traceback.format_exc()
+    setup_error = world.bcast(setup_error, root=0)
+    if setup_error:
+        raise RuntimeError(f"reference setup failed: {setup_error}")
 
     with traced_init("mode3 barrier (truth/observations ready)"):
         world.Barrier()
 
     icesee_kwargs["model_nprocs"] = _model_nprocs_before_true_wrong_state
+
+    if reference_only:
+        return finish_reference_generation(icesee_kwargs, h5py)
 
     nd = int(world.bcast(nd, root=0))
     icesee_kwargs["nd"] = nd
@@ -322,6 +331,7 @@ def run_icepack_execution_mode_3(**icesee_kwargs):
         hu_obs = f["hu_obs"][:]
         error_R = f["R"][:]
     icesee_kwargs["error_R"] = error_R
+    icesee_kwargs["_observation_coordinates"] = reference_coords
 
     with traced_init("topology communicator creation",
                      model_nprocs=icesee_kwargs["model_nprocs"]):
@@ -354,21 +364,63 @@ def run_icepack_execution_mode_3(**icesee_kwargs):
         {"obs_t": obs_t, "obs_index": ind_m, "number_obs_instants": m_obs, "m_obs": m_obs}
     )
 
+    if "observation_times" in icesee_kwargs or "observation_time_windows" in icesee_kwargs:
+        observation_max_time = float(obs_t[-1]) if m_obs else 0.0
+    else:
+        observation_max_time = float(icesee_kwargs["obs_max_time"])
+
+    from ICESEE.src.utils.observation_coverage import active_plan, validate_artifact, configuration_identity
+    with h5py.File(_synthetic_obs, "r") as handle:
+        validate_artifact(handle, icesee_kwargs, ind_m)
+    obs_indices = np.asarray(UtilsFunctions(icesee_kwargs).JObs_indices(nd), dtype=np.int64)
+    observation_plan = active_plan(obs_indices, hu_obs, icesee_kwargs, coordinates=reference_coords)
+    active_indices = np.asarray(ind_m)[observation_plan.active_columns]
+    fork = None
+    fork_error = None
+    if world_rank == 0:
+        try:
+            fork = diagnostic_fork_info(icesee_kwargs)
+        except Exception as exc:
+            fork_error = f"{type(exc).__name__}: {exc}"
+    fork, fork_error = world.bcast((fork, fork_error), root=0)
+    if fork_error:
+        raise ValueError(fork_error)
+    if fork:
+        icesee_kwargs["process_noise_start_step"] = fork["next_step"]
     run_id = str(icesee_kwargs.get("run_id", _DEFAULT_RUN_ID)) + ":time-grid-v2:native-controls-v1:" + canonical_noise_identity(icesee_kwargs)
     if is_letkf:
         run_id += ":LETKF:" + letkf_identity(icesee_kwargs)
+    from ICESEE.src.parallelization.forecast_recovery import ForecastRecoveryPolicy
+    recovery_policy = ForecastRecoveryPolicy.from_options(icesee_kwargs)
+    if recovery_policy is not None:
+        import hashlib
+        import json
+        recovery_digest = hashlib.sha256(json.dumps(recovery_policy.describe(), sort_keys=True).encode()).hexdigest()[:16]
+        run_id += ":forecast-recovery:" + recovery_digest
+    if fork:
+        run_id += ":diagnostic-fork:" + fork["manifest_sha256"]
+    if icesee_kwargs.get("scientific_experiment_id"):
+        run_id += ":" + icesee_kwargs["scientific_experiment_id"]
+    coverage_id = configuration_identity(icesee_kwargs)
+    if coverage_id is not None:
+        run_id += ":" + coverage_id
     checkpoints = Mode3CheckpointManager(
         os.path.join(_modelrun_datasets, HISTORY_DIRNAME),
         run_id=run_id,
         topology=topology,
         number_of_members=Nens,
         nt=nt,
-        analysis_steps=observation_cycle_steps(np.asarray(ind_m)[:m_obs], nt).tolist(),
+        analysis_steps=(observation_cycle_steps(active_indices, nt).tolist()
+                        if icesee_kwargs.get("analysis_enabled", True) else []),
         policy=checkpoint_policy,
         time_grid=icesee_kwargs.get("t"),
         layout_fingerprint=native_layout_fingerprint(adapter, topology, icesee_kwargs),
     )
     plan = checkpoints.prepare_resume() if resume else fresh_start_plan()
+    if fork and not resume:
+        from pathlib import Path
+        plan = ResumePlan(True, Path(fork["path"]), fork["completed_step"], fork["next_step"], 0,
+                          notes=("diagnostic fork; new scientific policies start from the recorded parent state",))
     checkpoints.report_plan(plan)
 
     ensemble_init_time = 0.0
@@ -384,7 +436,7 @@ def run_icepack_execution_mode_3(**icesee_kwargs):
                 topology,
                 icesee_kwargs,
                 plan.checkpoint_path,
-                expected_run_id=run_id,
+                expected_run_id=None if fork and not resume else run_id,
             )
 
         restart_restore_time = MPI.Wtime() - _t
@@ -404,26 +456,7 @@ def run_icepack_execution_mode_3(**icesee_kwargs):
 
         ensemble_init_time = MPI.Wtime() - _t
 
-    obs_indices = np.asarray(
-        UtilsFunctions(icesee_kwargs).JObs_indices(nd), dtype=np.int64
-    )
-    # Route the canonical (world-identical) observation-index array to this
-    # spatial rank's owned mesh-node subset ONCE, since Firedrake's mesh
-    # partition is fixed for the whole run (see _icepack_native._shared_
-    # context's per-ensemble-group cache). `obs_positions` are indices back
-    # into `obs_indices` (and therefore into any Nobs-sized array keyed by
-    # the same canonical ordering, e.g. `d`/`member_errors` below); every
-    # analysis step subsets by `obs_positions` before building its
-    # NativeObservationBatch, whose own `observation_ids` must already be
-    # spatially local -- see run_native_global_analysis_cycle's docstring.
-    # This is the fix for the P>1 spatial-decomposition
-    # "observation rows are not owned by this spatial rank" ValueError:
-    # previously every rank was hand the full, unpartitioned `obs_indices`.
-    # Observation ids are rows of the serial reference numbering (truth and
-    # synthetic observations are generated on COMM_SELF). A model group with
-    # several spatial ranks renumbers the mesh, so translate each id to the
-    # distributed row of the same physical node before routing; order is
-    # kept, so `obs_positions` still index the canonical arrays.
+    # Route a fixed canonical superset once; each event selects its available rows.
     owned_start, global_nodes, owned_coords = owned_node_layout(
         topology=topology, icesee_kwargs=icesee_kwargs
     )
@@ -479,7 +512,9 @@ def run_icepack_execution_mode_3(**icesee_kwargs):
     base_seed = int(icesee_kwargs.get("base_seed", 42))
     # Analyses already applied before the restored checkpoint (0 when
     # starting fresh); the loop continues the same schedule from there.
-    km = plan.analyses_completed
+    from ICESEE.src.utils.timestep_contract import completed_observations
+    km = int(completed_observations(ind_m, plan.start_step))
+    analyses_completed = plan.analyses_completed
 
     # --- initial (pre-forecast) native ensemble, written once before the
     # timestep loop -- the mode-3 equivalent of modes 0-2's ensemble column
@@ -506,6 +541,7 @@ def run_icepack_execution_mode_3(**icesee_kwargs):
 
     checkpoints.storage_preflight(
         start_step=plan.start_step,
+        end_step=stop_step,
         bytes_per_checkpoint=int(pool.layout.global_size) * Nens * np.dtype(np.float64).itemsize,
         files_per_checkpoint=int(world.Get_size()) + 1,
         include_initial=True,
@@ -517,6 +553,11 @@ def run_icepack_execution_mode_3(**icesee_kwargs):
         raise ValueError(
             "store-streaming analysis requires a streaming native member pool"
         )
+    if fork and not resume:
+        checkpoints.commit_step(plan.completed_step,
+                                pool.checkpoint_row_source() if store_only else pool.snapshot_owned(),
+                                did_analysis=False,
+                                analyses_completed=0, extra={"diagnostic_parent": fork})
     if not plan.resumed:
         _initial_snapshot = (
             pool.checkpoint_row_source() if store_only else pool.snapshot_owned()
@@ -526,7 +567,7 @@ def run_icepack_execution_mode_3(**icesee_kwargs):
             _initial_snapshot, extra={
                 "description": "initial (pre-forecast) ensemble",
                 "observation_columns": np.asarray(ind_m, dtype=int).tolist(),
-                "observation_max_time": float(icesee_kwargs["obs_max_time"]),
+                "observation_max_time": observation_max_time,
                 "execution_flag": int(icesee_kwargs["execution_flag"]),
             }
         )
@@ -536,117 +577,172 @@ def run_icepack_execution_mode_3(**icesee_kwargs):
     time_analysis_cycle_steps = 0.0
     analyses_this_run = 0
 
-    for k in range(plan.start_step, nt):
-        do_analysis = observation_is_due(k, km, ind_m[:m_obs])
-        batches = []
-        if do_analysis:
-            # `d`/`sigma`/`eta` are computed over the FULL, world-identical
-            # `obs_indices` (as before the spatial-decomposition fix) so the
-            # deterministic RNG stream and scientific values are unchanged
-            # for any spatial-rank count; only the final batch handed to
-            # run_native_global_analysis_cycle is subset to this rank's
-            # owned observations (`obs_positions`/`obs_local_indices`,
-            # routed once above).
-            y_full = np.asarray(hu_obs[:, km], dtype=np.float64).copy()
-            if not is_letkf:
-                y_full[np.isnan(y_full)] = 0.0
-            d = y_full[obs_indices][obs_positions]
-            member_errors = None
-            if error_mode == "stochastic_r" and not is_letkf:
-                sigma = active_observation_std(icesee_kwargs, km, obs_indices)
-                obs_seed = base_seed + 1000003 * (km + 1)
-                rng = np.random.default_rng(obs_seed)
-                eta = rng.standard_normal((obs_indices.size, Nens)) * sigma[:, None]
-                eta -= np.mean(eta, axis=1, keepdims=True)
-                member_errors = {
-                    member_id: eta[obs_positions, member_id]
-                    for member_id in pool.member_ids
-                }
-            batches.append(
-                NativeObservationBatch(
-                    observation_ids=obs_local_indices,
-                    values=d,
-                    member_errors=member_errors,
-                )
-            )
-
-        # Report individual step wall times when verbose output is enabled.
-        _t = MPI.Wtime()
-        cycle_fn = (
-            run_native_store_streaming_analysis_cycle
-            if icesee_kwargs.get("use_store_streaming_analysis")
-            else run_native_global_analysis_cycle
-        )
-        extra_analysis = {}
-        if is_letkf:
-            requests = []
+    if stop_step < plan.start_step:
+        raise ValueError("run_stop_time precedes the restored state")
+    from ICESEE.src.parallelization.run_control import CycleStopController, atomic_json
+    with CycleStopController(icesee_kwargs, world, elapsed=MPI.Wtime() - global_start_time) as segment:
+        for k in range(plan.start_step, stop_step):
+            event_due = observation_is_due(k, km, ind_m[:m_obs])
+            do_analysis = (bool(icesee_kwargs.get("analysis_enabled", True)) and event_due
+                           and observation_plan.columns[km].size > 0)
+            icesee_kwargs["_analysis_event_active"] = bool(do_analysis)
+            batches = []
             if do_analysis:
-                sigma = active_observation_std(icesee_kwargs, km, obs_indices)[obs_positions]
+                _, local_keep, active_positions = observation_plan.local_selection(km, obs_positions)
+                active_rows = observation_plan.columns[km]
+                d = np.asarray(hu_obs[active_rows, km], dtype=np.float64)[active_positions]
+                member_errors = None
+                if error_mode == "stochastic_r" and not is_letkf:
+                    sigma = active_observation_std(icesee_kwargs, km, active_rows)
+                    if not np.all(np.isfinite(sigma)) or np.any(sigma <= 0):
+                        raise ValueError("stochastic_R requires finite positive active observation std")
+                    obs_seed = base_seed + 1000003 * (km + 1)
+                    rng = np.random.default_rng(obs_seed)
+                    eta = rng.standard_normal((active_rows.size, Nens)) * sigma[:, None]
+                    eta -= np.mean(eta, axis=1, keepdims=True)
+                    member_errors = {
+                        member_id: eta[active_positions, member_id]
+                        for member_id in pool.member_ids
+                    }
+                batches.append(
+                    NativeObservationBatch(
+                        observation_ids=obs_local_indices[local_keep],
+                        values=d,
+                        member_errors=member_errors,
+                        observation_variances=(sigma[active_positions] ** 2
+                                               if error_mode == "stochastic_r" and not is_letkf else None),
+                    )
+                )
+
+            diagnostic = None
+            if do_analysis and icesee_kwargs.get("analysis_stage_diagnostics", False):
+                diagnostic = prepare_analysis_diagnostics(
+                    pool.layout, Nens, topology, truth_file=_true_nurged,
+                    reference_rows=canonical_rows, column=k+1,
+                    field_lower_bounds={'h':float(icesee_kwargs['hThresh'])})
+
+            # Report individual step wall times when verbose output is enabled.
+            _t = MPI.Wtime()
+            cycle_fn = (
+                run_native_store_streaming_analysis_cycle
+                if icesee_kwargs.get("use_store_streaming_analysis")
+                else run_native_global_analysis_cycle
+            )
+            diagnostic_options = {"analysis_diagnostics": diagnostic} if diagnostic is not None else {}
+            row_controls = apply_analysis_controls_local
+            if do_analysis and thickness_policy == "collocated_surface":
+                thickness_analysis = CollocatedThicknessAnalysis(pool.layout)
+                diagnostic_options["observation_row_analysis"] = thickness_analysis
+                row_controls = thickness_analysis.apply_controls
+            if icesee_kwargs.get("pig_analysis_increment_policy", "unchanged") != "unchanged":
+                from ._analysis_safeguards import constrain_analysis_increment
+                diagnostic_options["analysis_ensemble_controls"] = constrain_analysis_increment
+            requests = []
+            if is_letkf and do_analysis:
+                sigma = active_observation_std(icesee_kwargs, km, active_rows)[active_positions]
                 requests = [nodal_request(
-                    pool.layout, owned_coords, obs_local_indices, d, sigma,
+                    pool.layout, owned_coords, obs_local_indices[local_keep], d, sigma,
                     global_nodes=global_nodes, owned_node_start=owned_start,
                     radius=icesee_kwargs["localization_radius"])]
-            extra_analysis["letkf_requests"] = requests
-        elif store_only:
-            extra_analysis["return_snapshot"] = False
-        if store_only and is_letkf:
-            result = run_native_letkf_store_cycle(
-                pool, adapter, k, requests, topology=topology,
-                icesee_kwargs=icesee_kwargs,
-                analysis_row_controls=apply_analysis_controls_local,
-            )
-        else:
-            result = cycle_fn(
-                pool,
-                adapter,
+            if is_letkf:
+                if diagnostic_options:
+                    raise NotImplementedError(
+                        "LETKF does not support the requested PIG analysis diagnostics or ensemble controls")
+                if not store_only:
+                    diagnostic_options["letkf_requests"] = requests
+            elif store_only:
+                diagnostic_options["return_snapshot"] = False
+            try:
+                if store_only and is_letkf:
+                    result = run_native_letkf_store_cycle(
+                        pool, adapter, k, requests, topology=topology,
+                        icesee_kwargs=icesee_kwargs, analysis_row_controls=row_controls)
+                else:
+                    result = cycle_fn(
+                        pool, adapter, k, batches,
+                        number_of_batches=(1 if do_analysis else 0),
+                        topology=topology, icesee_kwargs=icesee_kwargs,
+                        error_mode=error_mode, analysis_row_controls=row_controls,
+                        **diagnostic_options,
+                    )
+            except RuntimeError as exc:
+                if diagnostic is not None and str(exc).startswith(('native analysis finalization failed:', 'native analysis increment control failed:')):
+                    rejected = diagnostic.finish()
+                    rejected.update(status='rejected_uncommitted', failure=str(exc))
+                    publish_analysis_diagnostics(
+                        os.path.join(_modelrun_datasets, '_analysis_rejections'), rejected,
+                        topology=topology, run_id=run_id, timestep=k,
+                        model_time=float(icesee_kwargs['t'][k+1]))
+                raise
+            _step_wall = MPI.Wtime() - _t
+            if diagnostic is not None:
+                publish_analysis_diagnostics(
+                    os.path.join(_modelrun_datasets, "_analysis_diagnostics"), result.diagnostics,
+                    topology=topology, run_id=run_id, timestep=k,
+                    model_time=float(icesee_kwargs["t"][k+1]))
+            time_forecast_step += _step_wall
+            if do_analysis:
+                time_analysis_cycle_steps += _step_wall
+            # Report individual step wall times when verbose output is enabled.
+            if icesee_kwargs.get("verbose") and world_rank == 0:
+                print(f"[ICESEE] mode3 forecast step {k}: wall={_step_wall:.4f}s did_analysis={do_analysis}", flush=True)
+            if do_analysis:
+                if world_rank == 0:
+                    print(format_analysis_event(k, km, icesee_kwargs), flush=True)
+                analyses_completed += 1
+                analyses_this_run += 1
+            if event_due:
+                if not do_analysis and world_rank == 0:
+                    print(f"[ICESEE] observation column {km} skipped: no active analysis", flush=True)
+                km += 1
+
+            # Restart checkpoint of the finalized physical state after cycle k.
+            # The native cycle refreshes result.local_analysis after finalization; it is
+            # exactly the pool's live state. Retention prunes older rolling
+            # checkpoints only after this one has committed.
+            checkpoint_state = pool.checkpoint_row_source() if store_only else result.local_analysis
+            _t = MPI.Wtime()
+            _written = checkpoints.commit_step(
                 k,
-                batches,
-                number_of_batches=(1 if do_analysis else 0),
-                topology=topology,
-                icesee_kwargs=icesee_kwargs,
-                error_mode=error_mode,
-                analysis_row_controls=apply_analysis_controls_local,
-                **extra_analysis,
+                checkpoint_state,
+                did_analysis=do_analysis,
+                analyses_completed=analyses_completed,
+                extra={"observation_rows": result.observation_rows, "error_mode": error_mode,
+                       "gain_formulation": icesee_kwargs.get("enkf_gain_formulation", "sampled_factor"),
+                       "pig_thickness_analysis": thickness_policy,
+                       "diagnostic_parent": fork},
             )
-        _step_wall = MPI.Wtime() - _t
-        time_forecast_step += _step_wall
-        if do_analysis:
-            time_analysis_cycle_steps += _step_wall
-        # Report individual step wall times when verbose output is enabled.
-        if icesee_kwargs.get("verbose") and world_rank == 0:
-            print(f"[ICESEE] mode3 forecast step {k}: wall={_step_wall:.4f}s did_analysis={do_analysis}", flush=True)
-        if do_analysis:
-            if world_rank == 0:
-                print(format_analysis_event(k, km, icesee_kwargs), flush=True)
-            km += 1
-            analyses_this_run += 1
+            if _written is not None:
+                _checkpoint_s = MPI.Wtime() - _t
+                time_forecast_file_writing += _checkpoint_s
+                _record_checkpoint(checkpoint_state, _checkpoint_s)
 
-        # Restart checkpoint of the state after cycle k. The store-only path
-        # reads bounded rows from the finalized pool; retention runs only
-        # after the new checkpoint commits.
-        checkpoint_state = (
-            pool.checkpoint_row_source() if store_only else result.local_analysis
-        )
-        _t = MPI.Wtime()
-        _written = checkpoints.commit_step(
-            k,
-            checkpoint_state,
-            did_analysis=do_analysis,
-            analyses_completed=km,
-            extra={"observation_rows": result.observation_rows, "error_mode": error_mode},
-        )
-        if _written is not None:
-            _checkpoint_s = MPI.Wtime() - _t
-            time_forecast_file_writing += _checkpoint_s
-            _record_checkpoint(checkpoint_state, _checkpoint_s)
-
+            if segment.enabled and segment.after_commit(k + 1 - plan.start_step):
+                stop_step = k + 1
+                break
     world.Barrier()
 
     history_export_time = 0.0
-    if export_history:
+    if segment.enabled:
+        report_error = None
+        if world_rank == 0:
+            try:
+                atomic_json(os.path.join(_modelrun_datasets, "_continuation", "segment.json"),
+                    dict(run_id=run_id, next_step=stop_step, nt=nt, model_time=float(icesee_kwargs["t"][stop_step]),
+                         complete=stop_step == nt, reason=segment.reason or "requested_stop",
+                         analyses_completed=analyses_completed))
+            except Exception as exc:
+                report_error = f"{type(exc).__name__}: {exc}"
+        report_error = world.bcast(report_error, root=0)
+        if report_error:
+            raise RuntimeError("continuation report failed: " + report_error)
+
+    # Intermediate segments retain committed shards; aggregate only on completion.
+    if export_history and (not segment.enabled or stop_step == nt):
         _t = MPI.Wtime()
         with traced_init("native ensemble history finalization"):
-            finalize_ensemble_history(world, _modelrun_datasets, row_chunk_size=export_rows)
+            finalize_ensemble_history(world, _modelrun_datasets, row_chunk_size=export_rows,
+                                      allow_partial=stop_step < nt)
         if world_rank == 0:
             history_export_time = MPI.Wtime() - _t
 
@@ -704,7 +800,7 @@ def run_icepack_execution_mode_3(**icesee_kwargs):
             b_io=np.array([b_in, b_out]),
             Lxy=np.array([Lx, Ly]),
             nxy=np.array([nx, ny]),
-            obs_max_time=np.array([icesee_kwargs["obs_max_time"]]),
+            obs_max_time=np.array([observation_max_time]),
             obs_index=icesee_kwargs["obs_index"],
             run_mode=np.array([icesee_kwargs["execution_flag"]]),
         )
@@ -715,7 +811,7 @@ def run_icepack_execution_mode_3(**icesee_kwargs):
     # ─────────────────────────────────────────────────────────────
     global_elapsed_time = MPI.Wtime() - global_start_time
 
-    steps_run = nt - plan.start_step
+    steps_run = stop_step - plan.start_step
     register_run_metadata(
         execution_mode=icesee_kwargs.get("execution_mode"),
         model=icesee_kwargs.get("model_name"),
