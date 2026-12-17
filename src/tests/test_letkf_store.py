@@ -108,11 +108,11 @@ def test_store_observations_refuse_unported_member_operator(tmp_path):
     adapter.store_identity_observation = False
     with pytest.raises(NotImplementedError, match="bounded observe_stored_member_rows"):
         pool.observe_with_adapter(
-            np.array([0]), adapter, topology=_topology(), icesee_kwargs={})
+            np.array([0]), adapter, topology=_topology(), icesee_kwargs={'filter_type': 'LETKF'})
     adapter.observe_stored_member_rows = lambda member, rows, *, layout, store, **_: (
         extract_rows_from_store(layout, store, member, rows) + 1.0)
     observed = pool.observe_with_adapter(
-        np.array([0, 4]), adapter, topology=_topology(), icesee_kwargs={})
+        np.array([0, 4]), adapter, topology=_topology(), icesee_kwargs={'filter_type': 'LETKF'})
     np.testing.assert_array_equal(observed[0], [1., 5.])
     np.testing.assert_array_equal(observed[1], [11., 15.])
     pool._store.close()

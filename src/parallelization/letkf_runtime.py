@@ -93,6 +93,21 @@ def letkf_identity(kwargs):
     return hashlib.sha256(json.dumps(policy, sort_keys=True, allow_nan=False).encode()).hexdigest()
 
 
+def _letkf_metadata_fingerprint(target, observations, values, variances):
+    """Identify all metadata that must agree across ensemble slots."""
+    fingerprint = hashlib.sha256()
+    parts = getattr(observations, "observations", (observations,))
+    fingerprint.update(json.dumps({
+        "target_name": target.name,
+        "accepted_observation_kinds": target.observation_kinds,
+        "observation_parts": [(part.kind, len(part.observation_ids)) for part in parts],
+    }, sort_keys=True).encode("utf-8"))
+    for a in (target.local_rows, target.global_rows, target.coordinates,
+              observations.observation_ids, observations.coordinates, values, variances):
+        fingerprint.update(np.ascontiguousarray(a).tobytes())
+    return fingerprint.digest()
+
+
 def apply_letkf_local(forecast, target, observations, values, variances,
                       read_observations, *, radius, topology, icesee_kwargs,
                       observation_chunk_size=128, controls=None,
@@ -133,6 +148,8 @@ def apply_letkf_local(forecast, target, observations, values, variances,
             raise ValueError("observation chunk size must be positive")
         if target.local_rows.size and (target.local_rows.min() < 0 or target.local_rows.max() >= forecast.layout.owned_size):
             raise ValueError("target leaves owned slab")
+        if not np.array_equal(target.global_rows, forecast.layout.local_to_global_rows(target.local_rows)):
+            raise ValueError("LETKF target has inconsistent global rows")
         if observations.coordinates.shape[1] != target.coordinates.shape[1]:
             raise ValueError("observation/target dimensions disagree")
         if not np.isfinite(observations.coordinates).all() or not np.isfinite(target.coordinates).all():
@@ -149,7 +166,12 @@ def apply_letkf_local(forecast, target, observations, values, variances,
         # Conservative workspace reserve includes products, eigenvectors, state
         # row, observation copies and object-collective send/receive buffers.
         required = 8*(16*n*n + 8*q*n + 16*n)
-        budget = float(icesee_kwargs.get("analysis_memory_budget_mb", 256))*1024**2
+        budget_mb = float(icesee_kwargs.get("analysis_memory_budget_mb", 256))
+        if not np.isfinite(budget_mb) or budget_mb <= 0:
+            raise ValueError("analysis_memory_budget_mb must be finite and positive")
+        budget = budget_mb * 1024**2
+        if not np.isfinite(budget):
+            raise ValueError("analysis_memory_budget_mb is too large to represent in bytes")
         if required > budget:
             raise MemoryError(f"LETKF workspace reserve {required} exceeds budget {budget}")
     collective_check(topology, preflight)
@@ -161,11 +183,8 @@ def apply_letkf_local(forecast, target, observations, values, variances,
     descriptor = (letkf_identity(icesee_kwargs), radius, q, n, target_chunk_size)
     if len(set(topology.world.allgather(descriptor))) != 1:
         raise ValueError("LETKF ranks disagree on policy/batch configuration")
-    fingerprint = hashlib.sha256()
-    for a in (target.local_rows, target.coordinates, observations.observation_ids,
-              observations.coordinates, values, variances):
-        fingerprint.update(np.ascontiguousarray(a).tobytes())
-    matches = topology.ensemble_comm.allgather(fingerprint.digest())
+    fingerprint = _letkf_metadata_fingerprint(target, observations, values, variances)
+    matches = topology.ensemble_comm.allgather(fingerprint)
     collective_check(topology, lambda: _require(len(set(matches)) == 1, "ensemble metadata differs"))
     # Verify canonical observation IDs across spatial owners in bounded batches.
     for owner in range(topology.spatial_ranks):
