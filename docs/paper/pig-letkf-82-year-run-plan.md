@@ -1,21 +1,99 @@
-# Pine Island Glacier: 82-year mode 3 LETKF run
+# Pine Island Glacier: 82-year mode 3 LETKF comparison
 
-Prepared 17 December 2026. The user requested verification of mode 3 followed by a complete 82-year Icepack/Pine Island Glacier experiment. This file records the preflight state; **no 82-year job has been submitted**.
+Research record updated 17 December 2026. The objective is to compare a new
+mode 3 LETKF experiment against Jules's 82-year Icepack/Pine Island Glacier
+stochastic-EnKF experiment using the same physical problem, data and experiment
+settings. This record separates completed checks from the planned full run.
+**The full LETKF experiment has not yet been submitted or validated.**
 
-## Existing evidence and access
+## Matched reference and inputs
 
-- Post-merge ISSM LETKF bridge job `17257176` passed its deep reader. Post-merge four-rank PIG LETKF job `17257175` was running at its last successful check and its final status is unknown. The earlier PIG short simulation and restart passed before the main-branch merge; they do not establish post-merge equivalence.
-- PACE host `login-phoenix-rh9.pace.gatech.edu` resolves to an address, but repeated SSH connection attempts timed out from the current network on 17 December. The checkout remains at `6754afb`; subsequent local documentation and test commits are in the verified incremental bundle `/private/tmp/letkf-merge-followup.bundle` and must be synced only after active jobs finish.
-- Main's current PIG `params.yaml` is a five-year EnKF case with observations at years 2–4. It is not a full-duration LETKF preset. The example `observation_design.yaml` explicitly labels its node IDs illustrative.
-- The [PIG validation guide](../pig-stochastic-enkf-validation.md) describes a frozen 82-year stochastic-EnKF base, retained truth and observations, and a pre-analysis checkpoint near year 15, but uses placeholders instead of concrete PACE paths. Discover and validate those records before selecting the matching reference.
+Jules's baseline job `17256813` was running when last checked. Its frozen
+configuration uses 32 ensemble members on eight MPI ranks, one spatial rank per
+model, 82 years at a 0.05-year step (1,640 steps), and observations every two
+years from year 15 through year 65. Its truth and observations are synthetic
+and frozen; this is a controlled comparison, not a validation against field
+measurements. The baseline uses estimated-field melt forecasting, physical
+AR(1) process noise on the observation schedule, base seed 42, inflation 1.15,
+analysis diagnostics, diagnostic balance, a bounded uniform analysis increment,
+and RTPP factors of 0.9 for thickness and basal melt. Preserve its forecast
+recovery, physical bounds, ensemble initialization, observation definition and
+ensemble-history policy when constructing the LETKF case.
 
-## Required preflight
+The reference was copied directly between the authorized PACE accounts into a
+separate private directory, leaving Jules's files and running job unchanged:
 
-1. Restore SSH connectivity, inspect Slurm job `17257175`, and require a passing `validation.json`; run the post-merge fresh-process restart comparison before the full case. Preserve all existing runs.
-2. Locate the intended frozen 82-year configuration and reference data on PACE. Record source paths, scientific horizon, `dt`, mesh and input hashes, forcing policy, observation times/coverage/error units, ensemble size, seed and output policy. Verify truth and observation file compatibility rather than treating the toy observation design as data.
-3. Create a new isolated LETKF configuration, inheriting the intended physical experiment. At `dt=0.05` years, 82 years entails 1,640 forecast steps. Explicitly select mode 3, LETKF, a physical localization radius and diagonal observation variances; remove the incompatible stochastic-EnKF error policy. Record all choices and differences from the original EnKF reference.
-4. Set a reviewed rolling checkpoint and continuation policy with isolated run/output paths. Retaining full ensemble history requires an explicit resource estimate. For 54,123 nodes, five fields and 1,641 time columns, one float64 truth history alone is about 3.55 GB before solver, observation, temporary and HDF5 overhead; this is an estimate, not a measured peak. Mode 3 still replicates some reference/observation data.
-5. Test an analysis and a fresh-process restart using the intended settings before the full job. Main's `pig_thickness_analysis: auto` selects its global policy for LETKF; the stochastic-EnKF collocated thickness algorithm, ensemble-wide increment controls and optional analysis-stage diagnostics are not currently available to LETKF. Treat this as a documented scientific difference and refuse unsupported policies.
-6. Plan PACE partition, memory and segments from the tested run and scheduler limits. Submit the full experiment only when the physical configuration, observation artifacts, restart and resource checks pass. Record job IDs, environment and inputs, monitor the run and preserve the last committed checkpoint.
+`/storage/home/hcoda1/8/bkyanjo3/r-arobel3-0/ICESEE-Spack/ICESEE/pig82-fixed-reference-20261217`
 
-Short successful runs and the fixed-state analysis scaling figure do not establish full 82-year physical or scientific validity. Evaluate the completed trajectory, physical constraints, spread and held-out observations separately for the paper.
+SHA-256 checksums of the copied files match the source:
+
+| Input | SHA-256 |
+| --- | --- |
+| `data/true_nurged_states.h5` | `b043c19f4d3b9600e3a85f8e69270489d4111f992573c71cccb21acc26cf5e19` |
+| `data/synthetic_obs.h5` | `e727c8de46ca38c836ab9921d0e92e81197344fcbb3e3e9c86708a7f7627113a` |
+| Reference-generating `params.yaml` | `c3e36703cc8583abffab77a59a8eb22830efccacc11a96ebf2222aa8eba96722` |
+| Jules's compact initialization checkpoint | `d67d5a9538057fdb1965443a5e0d4dd28441441d4236246ef77c4bd16f7b01b7` |
+| Geometry `PigFull2017GeomFull.exp` | `d84a38f2b37624e6f8de40c1322204fac1db9d467350ffdd9234d1389e9a8a02` |
+| Surface mass-balance raster `OLS_Trend_plus_Resid_9b9.tif` | `3358abc7a3822f3c0e750c57cd0427763cae819df2daeb67acbd86e3f3ef8bf7` |
+
+The geometry and raster in the continuation checkout matched Jules's files.
+Its compact initialization checkpoint **did not** have the same hash as
+Jules's, so his exact checkpoint was copied and verified under the private
+reference directory. The legacy initialization YAML was also copied and
+verified. A separate case working directory should preserve the reference
+configuration's relative input paths while resolving them to these matched
+inputs. Validate reference configuration and file availability before launch.
+
+## Verification completed and still required
+
+- Post-merge PIG store-backed LETKF job `17257175` completed successfully with
+  two analyses; its deep reader checked all five fields and 54,123 nodes per
+  member.
+- Fresh-process restart job `17259279` completed the model but failed its
+  original exact-bitwise comparison. The compared fields agree at the existing
+  numerical tolerance (`rtol=1e-10`, `atol=1e-8`); maximum absolute difference
+  was approximately `9.095e-13`. This is numerical agreement, **not bitwise
+  reproducibility**. The validator now reports both results and still supports
+  requiring exact equality. Same-node exact rerun `17259451` was cancelled while
+  still queued so the checkout could be updated for the matched pilot; no
+  same-node exact result was produced.
+- Resident mode 3 LETKF now accepts the baseline's analysis diagnostics and
+  ensemble-wide increment safeguard. The focused local suite passed 72 tests,
+  and a four-rank synthetic MPI probe passed with uneven spatial ownership.
+  These checks do not establish behavior in the real PIG configuration.
+- Before the full run, execute a separate short real Icepack/PIG pilot with the
+  intended ensemble, resource layout and physical controls, including analyses
+  and a fresh-process restart. Verify its output and physical constraints. Any
+  shortened horizon or newly generated observations make that pilot a software
+  check rather than a result comparable to the full baseline.
+
+## Scientific comparison and launch plan
+
+Prepare the full LETKF configuration from Jules's frozen baseline. Retain the
+same input hashes, reference truth and observations, experiment timings,
+ensemble size, seeds, physical model, safeguards and diagnostic/output
+policies. Record the exact source commit, complete configuration, environment,
+command, input checksums, job ID and checkpoint locations alongside the run.
+Use separate output and checkpoint directories. Confirm storage and wall-time
+requirements before submission; retaining the full five-field ensemble history
+is substantial (roughly 114 GB of raw float64 state values for 32 members and
+1,641 time columns, before additional files and overhead).
+
+There are unavoidable algorithmic differences to report. Jules's baseline uses
+a stochastic EnKF with a collocated thickness analysis and global treatment of
+other fields. The planned LETKF applies local transforms to all fields, with a
+50 km Gaspari–Cohn localization radius as a stated method choice. Its
+thickness-policy setting disables the EnKF-specific collocated algorithm; it
+does not make LETKF's transform unlocalized. EnKF-only observation-error and
+gain options must be replaced with LETKF's diagonal observation-error model.
+Thus the comparison matches experiment inputs and physical controls, while
+testing different filtering and localization methods; it does not isolate
+localization or algorithm choice separately.
+
+After a successful uninterrupted or properly continued 82-year run, inspect
+the whole trajectory, observation fit, ensemble spread, physical bounds,
+analysis diagnostics, failures and checkpoint continuity before drawing paper
+conclusions. Preserve failed evidence and state any missing or divergent
+settings. Design and report strong-scaling experiments for both PIG/Icepack
+and ISSM separately from numerical-accuracy experiments; see
+[the strong-scaling plan](letkf-strong-scaling.md).
