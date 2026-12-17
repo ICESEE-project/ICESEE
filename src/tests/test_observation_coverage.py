@@ -447,3 +447,19 @@ def test_unmarked_legacy_observations_still_work_for_legacy_schedule():
     with h5py.File("coverage-test.h5", "w", driver="core", backing_store=False) as f:
         f["ind_m"] = config["obs_index"]
         validate_artifact(f, config, config["obs_index"])
+
+
+def test_mpi_schedule_validates_against_finalized_model_grid(tmp_path):
+    from mpi4py import MPI
+    from ICESEE.src.parallelization._mpi_generate_synthetic_observations import synchronize_observation_schedule
+
+    path = tmp_path / "observations.h5"
+    with h5py.File(path, "w") as f:
+        f["obs_index"] = [2, 4]
+        f["obs_t"] = [1., 2.]
+    options = dict(t=np.arange(5) * .5, obs_start_time=1., obs_max_time=2., freq_obs=1.,
+                   obs_index=[1, 2], comm_world=MPI.COMM_SELF)
+    actual = synchronize_observation_schedule(dict(options), path)
+    np.testing.assert_array_equal(actual["obs_index"], [2, 4])
+    with pytest.raises(ValueError, match="Cached observation times differ"):
+        synchronize_observation_schedule(dict(options, freq_obs=2.), path)

@@ -458,7 +458,7 @@ No top-level function/class declarations; this module supplies imports, constant
 [Source](../../src/parallelization/_mpi_generate_synthetic_observations.py)
 
 - `synchronize_observation_schedule(icesee_kwargs, obs_file=None)` ([L19](../../src/parallelization/_mpi_generate_synthetic_observations.py#L19))
-- `generate_synthetic_observations(**icesee_kwargs)` ([L128](../../src/parallelization/_mpi_generate_synthetic_observations.py#L128))
+- `generate_synthetic_observations(**icesee_kwargs)` ([L139](../../src/parallelization/_mpi_generate_synthetic_observations.py#L139))
 
 ### src/parallelization/_mpi_generate_true_wrong_state.py
 

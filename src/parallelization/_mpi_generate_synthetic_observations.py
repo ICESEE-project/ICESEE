@@ -43,8 +43,19 @@ def synchronize_observation_schedule(icesee_kwargs, obs_file=None):
                 )
             with h5py.File(path, "r") as f:
                 from ICESEE.src.utils.observation_coverage import validate_artifact
-                if "obs_index" in icesee_kwargs:
-                    validate_artifact(f,icesee_kwargs,icesee_kwargs["obs_index"])
+                # Applications can finalize the model grid after configuration
+                # parsing. Validate generated observations against that grid.
+                options = icesee_kwargs
+                synthetic = not options.get("observations_available", False)
+                schedule_configured = (
+                    "observation_times" in options or "observation_time_windows" in options
+                    or all(key in options for key in ("obs_start_time", "obs_max_time", "freq_obs"))
+                )
+                if synthetic and "t" in options and schedule_configured:
+                    times, indices, _ = UtilsFunctions(options).generate_observation_schedule(t=options["t"])
+                    validate_artifact(f, dict(options, obs_t=times), indices)
+                elif "obs_index" in options:
+                    validate_artifact(f, options, options["obs_index"])
                 if "obs_index" in f:
                     obs_index = np.asarray(f["obs_index"][:], dtype=np.int64)
                 elif "ind_m" in f:
