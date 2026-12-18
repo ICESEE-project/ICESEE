@@ -409,7 +409,11 @@ def initialize_model(**icesee_kwargs):
 
     # ---- Initial basal melt  ----
     k = 0 # time step (ICESEE uses 'k' as the time-stepping index)
-    basal_melt_field, melt_max0 = BasalMeltRate(dict(icesee_kwargs, h0=h0, s0=s0), step=k, floating=floating, Q=Q, s=s0, h=h0, scenario="control", experiment=EXPERIMENT_TRUE)
+    # Operational-style external observations have no synthetic truth
+    # scenario. Use the forecast-prior forcing for the initial model context.
+    initial_experiment = (EXPERIMENT_WRONG if icesee_kwargs.get("observation_data_file") is not None
+                          else EXPERIMENT_TRUE)
+    basal_melt_field, melt_max0 = BasalMeltRate(dict(icesee_kwargs, h0=h0, s0=s0), step=k, floating=floating, Q=Q, s=s0, h=h0, scenario="control", experiment=initial_experiment)
 
 
 

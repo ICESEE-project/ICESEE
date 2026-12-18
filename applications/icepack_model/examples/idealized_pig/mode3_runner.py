@@ -213,7 +213,14 @@ def run_icepack_execution_mode_3(**icesee_kwargs):
     is_letkf = str(icesee_kwargs.get("filter_type", "EnKF")).upper() == "LETKF"
     if is_letkf:
         collective_check(SimpleNamespace(world=world), lambda: validate_letkf_config(icesee_kwargs))
-    from ._reference_generation import validate_reference_only, finish_reference_generation, existing_references_match
+    from ._reference_generation import (validate_reference_only, finish_reference_generation,
+        existing_references_match, external_observation_path, validate_external_observation_artifact,
+        observation_file_sha256, require_consistent_observation_arrays, validate_external_active_plan)
+    external_observations = collective_check(SimpleNamespace(world=world),
+        lambda: external_observation_path(icesee_kwargs))
+    source_names = world.allgather(str(external_observations) if external_observations else None)
+    if any(name != source_names[0] for name in source_names):
+        raise ValueError('external observation source differs across ranks')
     reference_only = validate_reference_only(icesee_kwargs, world.Get_size())
 
     global_start_time = MPI.Wtime()
@@ -260,8 +267,8 @@ def run_icepack_execution_mode_3(**icesee_kwargs):
         world.Barrier()
 
     reference_root = icesee_kwargs.get("reference_data_path") or _modelrun_datasets
-    _true_nurged = f"{reference_root}/true_nurged_states.h5"
-    _synthetic_obs = f"{reference_root}/synthetic_obs.h5"
+    _true_nurged = None if external_observations else f"{reference_root}/true_nurged_states.h5"
+    _synthetic_obs = str(external_observations) if external_observations else f"{reference_root}/synthetic_obs.h5"
     icesee_kwargs.update(
         {"true_nurged_file": _true_nurged, "synthetic_obs_file": _synthetic_obs}
     )
@@ -275,6 +282,7 @@ def run_icepack_execution_mode_3(**icesee_kwargs):
     nd = None
     reference_coords = None
     setup_error = None
+    observation_source_sha256 = None
     if world_rank == 0:
         try:
             # The single-rank reference model the truth is generated with is set
@@ -288,7 +296,10 @@ def run_icepack_execution_mode_3(**icesee_kwargs):
                 icesee_kwargs["_observation_coordinates"] = reference_coords
             record_phase("truth_model_setup", MPI.Wtime() - _t)
 
-            if icesee_kwargs.get("reference_data_path"):
+            if external_observations:
+                observation_source_sha256 = observation_file_sha256(external_observations)
+                print(f"[ICESEE] external observations: {external_observations} sha256={observation_source_sha256}", flush=True)
+            elif icesee_kwargs.get("reference_data_path"):
                 validate_reference_config(icesee_kwargs)
                 if not existing_references_match(icesee_kwargs, nd, require_truth=True):
                     raise FileNotFoundError(f"Missing cached reference files in {reference_root}")
@@ -319,6 +330,7 @@ def run_icepack_execution_mode_3(**icesee_kwargs):
     setup_error = world.bcast(setup_error, root=0)
     if setup_error:
         raise RuntimeError(f"reference setup failed: {setup_error}")
+    observation_source_sha256 = world.bcast(observation_source_sha256, root=0)
 
     with traced_init("mode3 barrier (truth/observations ready)"):
         world.Barrier()
@@ -331,12 +343,29 @@ def run_icepack_execution_mode_3(**icesee_kwargs):
     nd = int(world.bcast(nd, root=0))
     icesee_kwargs["nd"] = nd
     reference_coords = world.bcast(reference_coords, root=0)
-
-    with h5py.File(_synthetic_obs, "r") as f:
-        hu_obs = f["hu_obs"][:]
-        error_R = f["R"][:]
-    icesee_kwargs["error_R"] = error_R
     icesee_kwargs["_observation_coordinates"] = reference_coords
+
+    # External input is validated against the configured schedule and shape
+    # before reading the potentially large state-by-event arrays.
+    if external_observations:
+        obs_t, ind_m, m_obs = collective_check(SimpleNamespace(world=world), lambda:
+            UtilsFunctions(icesee_kwargs).generate_observation_schedule(**icesee_kwargs))
+        icesee_kwargs.update({"obs_t": obs_t, "obs_index": ind_m,
+                              "number_obs_instants": m_obs, "m_obs": m_obs})
+
+    def _read_observations():
+        with h5py.File(_synthetic_obs, "r") as f:
+            if external_observations:
+                validate_external_observation_artifact(f, icesee_kwargs, nd, ind_m)
+            return f["hu_obs"][:], f["R"][:]
+    if external_observations:
+        hu_obs, error_R = collective_check(SimpleNamespace(world=world), _read_observations)
+        arrays_sha256 = require_consistent_observation_arrays(world, hu_obs, error_R)
+        if world_rank == 0:
+            print(f"[ICESEE] external observation arrays sha256={arrays_sha256}", flush=True)
+    else:
+        hu_obs, error_R = _read_observations()
+    icesee_kwargs["error_R"] = error_R
 
     with traced_init("topology communicator creation",
                      model_nprocs=icesee_kwargs["model_nprocs"]):
@@ -362,12 +391,13 @@ def run_icepack_execution_mode_3(**icesee_kwargs):
         )
     adapter = IDEALIZED_PIG_NATIVE_ADAPTER
 
-    obs_t, ind_m, m_obs = UtilsFunctions(icesee_kwargs).generate_observation_schedule(
-        **icesee_kwargs
-    )
-    icesee_kwargs.update(
-        {"obs_t": obs_t, "obs_index": ind_m, "number_obs_instants": m_obs, "m_obs": m_obs}
-    )
+    if not external_observations:
+        obs_t, ind_m, m_obs = UtilsFunctions(icesee_kwargs).generate_observation_schedule(
+            **icesee_kwargs
+        )
+        icesee_kwargs.update(
+            {"obs_t": obs_t, "obs_index": ind_m, "number_obs_instants": m_obs, "m_obs": m_obs}
+        )
 
     if "observation_times" in icesee_kwargs or "observation_time_windows" in icesee_kwargs:
         observation_max_time = float(obs_t[-1]) if m_obs else 0.0
@@ -375,10 +405,41 @@ def run_icepack_execution_mode_3(**icesee_kwargs):
         observation_max_time = float(icesee_kwargs["obs_max_time"])
 
     from ICESEE.src.utils.observation_coverage import active_plan, validate_artifact, configuration_identity
-    with h5py.File(_synthetic_obs, "r") as handle:
-        validate_artifact(handle, icesee_kwargs, ind_m)
+    def _validate_observations():
+        with h5py.File(_synthetic_obs, "r") as handle:
+            if external_observations:
+                validate_external_observation_artifact(handle, icesee_kwargs, nd, ind_m)
+            else:
+                validate_artifact(handle, icesee_kwargs, ind_m)
+    if external_observations:
+        collective_check(SimpleNamespace(world=world), _validate_observations)
+        # The loaded observations must correspond to the pinned input; reject
+        # replacement during setup rather than silently associating another
+        # data set with the checkpoint identity.
+        recheck_error = None
+        if world_rank == 0:
+            try:
+                if observation_file_sha256(external_observations) != observation_source_sha256:
+                    raise ValueError('external observations changed during setup')
+            except Exception as exc:
+                recheck_error = f'{type(exc).__name__}: {exc}'
+        recheck_error = world.bcast(recheck_error, root=0)
+        if recheck_error:
+            raise ValueError(recheck_error)
+    else:
+        _validate_observations()
     obs_indices = np.asarray(UtilsFunctions(icesee_kwargs).JObs_indices(nd), dtype=np.int64)
-    observation_plan = active_plan(obs_indices, hu_obs, icesee_kwargs, coordinates=reference_coords)
+    def _active_observations():
+        plan = active_plan(obs_indices, hu_obs, icesee_kwargs, coordinates=reference_coords)
+        if external_observations:
+            validate_external_active_plan(plan, icesee_kwargs)
+        return plan
+    observation_plan = (collective_check(SimpleNamespace(world=world), _active_observations)
+                        if external_observations else _active_observations())
+    if external_observations and world_rank == 0:
+        active_events = sum(bool(len(rows)) for rows in observation_plan.columns)
+        active_rows = sum(len(rows) for rows in observation_plan.columns)
+        print(f"[ICESEE] external observations: active_events={active_events} active_rows_total={active_rows}", flush=True)
     active_indices = np.asarray(ind_m)[observation_plan.active_columns]
     fork = None
     fork_error = None
@@ -393,6 +454,8 @@ def run_icepack_execution_mode_3(**icesee_kwargs):
     if fork:
         icesee_kwargs["process_noise_start_step"] = fork["next_step"]
     run_id = str(icesee_kwargs.get("run_id", _DEFAULT_RUN_ID)) + ":time-grid-v2:native-controls-v1:" + canonical_noise_identity(icesee_kwargs)
+    if observation_source_sha256 is not None:
+        run_id += ":external-observations-sha256:" + observation_source_sha256
     if is_letkf:
         run_id += ":LETKF:" + letkf_identity(icesee_kwargs)
     from ICESEE.src.parallelization.forecast_recovery import ForecastRecoveryPolicy

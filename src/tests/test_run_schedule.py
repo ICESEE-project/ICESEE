@@ -41,6 +41,14 @@ def test_schedule_is_rebuilt_from_the_final_time_grid(capsys):
     assert "scheduled events = 9" in out and "truth count     = 1" in out
 
 
+def test_external_observation_schedule_uses_final_grid_even_with_legacy_flag():
+    kwargs = _kwargs(10, 0.5, obs_start=2, obs_max=4, freq_obs=1,
+                     observations_available=True, observation_data_file="external.h5",
+                     obs_index=np.array([200]))
+    assert resolve_run_schedule(kwargs, rank=1) == 3
+    assert list(kwargs["obs_index"]) == [4, 6, 8]
+
+
 def test_production_schedule_is_unchanged():
     kwargs = _kwargs(82, 0.05, obs_start=10, obs_max=40)
     assert resolve_run_schedule(kwargs, rank=1) == 31

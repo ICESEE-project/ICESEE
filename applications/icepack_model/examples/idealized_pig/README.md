@@ -1349,6 +1349,15 @@ not area-weighted ice-sheet metrics. The balanced stage precedes any optional
 inversion. Pair a report with its committed checkpoint; a report alone does not
 prove the cycle was committed.
 
+An experimental mode-3 `observation_data_file` path can instead assimilate an
+explicit, node-aligned observation artifact without requiring a truth file.
+Metadata, physical units, model-time origin/calendar, canonical mesh ordering,
+active errors and rank agreement are validated; truth-based RMSE is unavailable.
+Current PIG cold starts share initial geometry between members and require an
+explicit acknowledgement, so this is not yet a general uncertain-prior or
+off-grid satellite-observation solution. The [observation-only record](../../../../docs/paper/observation-only-readiness.md)
+documents the input contract and remaining validation.
+
 Use `pace/prepare_diagnostic_config.py --spread-relaxation 0.5
 --spread-fields h basal_melt_field --stage-diagnostics` with the other required
 arguments to create a separate test configuration. For paired short runs sharing

@@ -22,7 +22,7 @@ def resolve_run_schedule(
     rank: int = 0,
     details: Optional[Mapping[str, Any]] = None,
 ) -> int:
-    """Rebuild the synthetic observation schedule from the final time grid,
+    """Rebuild the configured observation schedule from the final time grid,
     print the resolved schedule once (on ``rank`` 0), and return the number
     of scheduled observation events. Availability is resolved from the artifact.
 
@@ -37,7 +37,8 @@ def resolve_run_schedule(
     if t.size != nt + 1:
         raise ValueError(f"time grid has {t.size} points but nt={nt} requires {nt + 1}")
 
-    if not icesee_kwargs.get("observations_available", False):
+    if (not icesee_kwargs.get("observations_available", False)
+            or icesee_kwargs.get("observation_data_file")):
         obs_t, obs_index, count = UtilsFunctions(icesee_kwargs).generate_observation_schedule(
             **icesee_kwargs
         )
