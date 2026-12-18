@@ -32,7 +32,7 @@ def test_one_uniform_factor_preserves_every_field_increment_and_guard():
 
 def test_remote_owned_constraint_limits_every_local_member():
     prior,analysis,options,topology=case()
-    topology.world.allgather=lambda x:[x,(None,.1,0.)]
+    topology.world.allgather=lambda x:[x,x] if isinstance(x,dict) else [x,(None,.1,0.)]
     result=constrain_analysis_increment(analysis,prior,topology=topology,icesee_kwargs=options)
     np.testing.assert_allclose(result.members[1],prior.members[1]+.1*(analysis.members[1]-prior.members[1]))
 
@@ -52,6 +52,22 @@ def test_disabled_policy_preserves_object_and_identity_changes_when_enabled():
     base=dict(options,basal_melt_forecast='estimated_field',vec_inputs=['h','u','v','s','basal_melt_field'],
         basal_melt_bounds=[0,120],basal_melt_prior_scale_bounds=[0,2],pig_analysis_increment_policy='unchanged')
     assert melt_experiment_identity(base)!=melt_experiment_identity(dict(base,pig_analysis_increment_policy='bounded_uniform'))
+
+
+def test_adaptive_checkpoint_identity_includes_each_fallback_limit():
+    _, _, options, _ = case()
+    base = dict(options, basal_melt_forecast='estimated_field',
+        vec_inputs=['h','u','v','s','basal_melt_field'], basal_melt_bounds=[0,120],
+        basal_melt_prior_scale_bounds=[0,2], pig_analysis_increment_policy='bounded_adaptive',
+        pig_local_collocation_verified=True,
+        pig_local_fallback_threshold=.5, pig_local_min_analysis_step=.01,
+        pig_max_local_limited_fraction=.1)
+    identity = melt_experiment_identity(base)
+    for key, value in [('pig_local_fallback_threshold', .6),
+                       ('pig_local_min_analysis_step', .02),
+                       ('pig_max_local_limited_fraction', .2)]:
+        assert identity != melt_experiment_identity(dict(base, **{key: value}))
+    assert identity != melt_experiment_identity(dict(base, pig_analysis_increment_policy='bounded_uniform'))
 
 
 @pytest.mark.parametrize('changes',[{'pig_min_analysis_step':0},{'pig_max_thickness_projection':float('nan')},

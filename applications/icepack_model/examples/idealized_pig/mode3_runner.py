@@ -194,13 +194,18 @@ def run_icepack_execution_mode_3(**icesee_kwargs):
     """Drive idealized_pig's full mode-3 DA cycle. Registered under ``"icepack"``."""
 
     icesee_kwargs = normalize_icesee_kwargs(icesee_kwargs)
+    world = MPI.COMM_WORLD
+    # A rank must not independently omit a collective analysis callback or
+    # fail configuration while its peers enter one. Check routing before the
+    # model, policy initialization, or any rank-dependent analysis branch.
+    from ._analysis_safeguards import validate_increment_routing
+    validate_increment_routing(world, icesee_kwargs)
     from ._melt_forcing import configure_melt_experiment, resolve_stop_step, validate_reference_config, diagnostic_fork_info
     configure_melt_experiment(icesee_kwargs)
     from ._thickness_analysis import CollocatedThicknessAnalysis, thickness_analysis_policy
     thickness_policy = thickness_analysis_policy(icesee_kwargs)
     normalize_execution_mode(icesee_kwargs, expected=3)
 
-    world = MPI.COMM_WORLD
     world_rank = int(world.Get_rank())
     from ICESEE.src.parallelization.letkf_runtime import collective_check, validate_letkf_config, letkf_identity
     from ICESEE.src.parallelization.letkf_bindings import nodal_request

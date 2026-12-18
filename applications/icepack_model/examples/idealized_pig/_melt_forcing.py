@@ -108,7 +108,18 @@ def melt_experiment_identity(options):
     from ._analysis_safeguards import analysis_increment_settings
     increment = analysis_increment_settings(options)
     if increment is not None:
-        payload["analysis_increment_policy"] = {"method": "bounded-uniform-v1", "settings": increment}
+        policy = str(options.get("pig_analysis_increment_policy", "unchanged")).lower()
+        if policy == "bounded_adaptive":
+            payload["analysis_increment_policy"] = {
+                "method": "bounded-adaptive-node-shared-v1", "settings": increment,
+                "local_fallback_threshold": float(options["pig_local_fallback_threshold"]),
+                "local_min_analysis_step": float(options["pig_local_min_analysis_step"]),
+                "max_local_limited_fraction": float(options["pig_max_local_limited_fraction"]),
+                "collocation_verified": options.get("pig_local_collocation_verified") is True,
+            }
+        else:
+            # Keep the existing fingerprint for previously committed uniform runs.
+            payload["analysis_increment_policy"] = {"method": "bounded-uniform-v1", "settings": increment}
     for key in ("enkf_gain_formulation", "basal_melt_amplitude_trend", "analysis_enabled", "basal_melt_noise_basis"):
         if key in options:
             payload[key] = options[key]
