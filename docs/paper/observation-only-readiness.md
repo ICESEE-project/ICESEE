@@ -72,5 +72,15 @@ import, plus observation operators and error/QC models appropriate to the data.
 
 Local tests cover malformed metadata, no-truth diagnostic invariance for EnKF
 and LETKF, immutable input paths, source hashing and rank-divergent observation
-arrays. Real Icepack execution and actual observations must be checked before
+arrays. On PACE, 162 regression tests and a four-rank MPI probe passed at
+commit `5c97e69`. A short, full-Icepack 48-member test of each filter was
+submitted with 16 ranks per run on 2026-12-18. Preparation copies only the
+surface values and errors from the earlier **synthetic** observation fixture;
+unobserved rows are missing, and no truth trajectory is supplied. The jobs
+are preparation `17297141`, EnKF `17297142`, LETKF `17297143`, and dependent
+validation `17297147`. Preparation completed successfully and both filter jobs
+started; the filter and validation results remain pending. These are not
+evidence from real measurements. The validation checks diagnostics and native
+checkpoints and compares state digests against the earlier synthetic pilot.
+Real observations and a credible uncertain prior must still be checked before
 calling this path operational.
