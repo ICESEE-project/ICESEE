@@ -41,6 +41,9 @@ one immutable file, their hashes can match. SHA-256 detects changes; it does not
 establish authenticity or scientific independence. The trusted expected digest
 of this provenance file must be pinned separately, and the expected physical
 hashes must be calculated independently from the current model inputs.
+Prior field datasets must store their values inside their hashed shard: virtual
+datasets and HDF5 external raw storage are rejected because their backing data
+would not be covered by that shard's digest.
 
 The CLI's independent expected-identity JSON accepts these exact keys:
 

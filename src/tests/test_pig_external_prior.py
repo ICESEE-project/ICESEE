@@ -178,6 +178,29 @@ def test_external_hdf5_links_are_refused(prior, tmp_path):
     with pytest.raises(ValueError, match="internal HDF5 hard links"): check(prior)
 
 
+@pytest.mark.parametrize("storage", ["virtual", "external"])
+def test_field_data_must_be_in_hashed_shard(prior, tmp_path, storage):
+    path, _, data, _, _ = prior
+    shard = path / next(iter(data["shard_sha256"]))
+    outside = tmp_path / "unhashed-data"
+    with h5py.File(shard, "r+") as f:
+        del f["member_0/h"]
+        if storage == "virtual":
+            with h5py.File(outside, "w") as external_file:
+                external_file.create_dataset("h", data=[30., 31.])
+            layout = h5py.VirtualLayout(shape=(2,), dtype="f8")
+            layout[:] = h5py.VirtualSource(str(outside), "h", shape=(2,))
+            f["member_0"].create_virtual_dataset("h", layout)
+        else:
+            f["member_0"].create_dataset(
+                "h", data=[30., 31.], external=[(str(outside), 0, h5py.h5f.UNLIMITED)]
+            )
+    update_manifest(prior, lambda m: m["shards"][0].update(nbytes=shard.stat().st_size))
+    update_shard_provenance(prior)
+    with pytest.raises(ValueError, match="inside the hashed shard"):
+        check(prior)
+
+
 def test_cli_uses_independent_identity_and_emits_audit(prior, tmp_path):
     import subprocess
     import sys

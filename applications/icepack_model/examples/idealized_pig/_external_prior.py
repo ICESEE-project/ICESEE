@@ -165,6 +165,11 @@ def validate_external_initial_prior(checkpoint_path, provenance_path, *,
                     if not isinstance(group.get(field, getlink=True), h5py.HardLink):
                         raise ValueError("prior field datasets must be internal HDF5 hard links")
                     dataset = group[field]
+                    # Hard links alone do not guarantee that the dataset's raw
+                    # bytes live in the hashed shard: HDF5 virtual datasets and
+                    # external storage can resolve data from other files.
+                    if dataset.is_virtual or dataset.id.get_create_plist().get_external_count():
+                        raise ValueError("prior field datasets must store their data inside the hashed shard")
                     if dataset.dtype.kind != "f":
                         raise ValueError(f"prior field {field} must have a real floating-point dtype")
                     for offset in range(0, dataset.shape[0], int(chunk_rows)):
