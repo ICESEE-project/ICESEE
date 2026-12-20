@@ -25,7 +25,8 @@ gate="${5:-}"
 work="$case_dir/score-$algorithm-${SLURM_JOB_ID:?}"
 mkdir -m 700 "$work"
 ln -s "$ICESEE_SOURCE_ROOT" "$work/ICESEE"
-source "$ICESEE_SOURCE_ROOT/applications/icepack_model/examples/idealized_pig/pace/resolve_environment.sh"
+source "$ICESEE_SOURCE_ROOT/applications/icepack_model/examples/idealized_pig/pace/resolve_environment.sh" || exit 1
+set -euo pipefail
 export PYTHONPATH="$work:$ICESEE_SOURCE_ROOT:${PYTHONPATH:-}"
 output="$case_dir/scores-$algorithm.json"
 check="$PIG_DIR/pace/check_pig_melt_scores.py"

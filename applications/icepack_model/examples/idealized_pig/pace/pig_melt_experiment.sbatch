@@ -30,7 +30,9 @@ mkdir -m 700 "$log"
 mkdir "$log/imports"
 ln -s "$ICESEE_SOURCE_ROOT" "$log/imports/ICESEE"
 export OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1 BLIS_NUM_THREADS=1 NUMEXPR_NUM_THREADS=1 PYTHONUNBUFFERED=1
-source "$ICESEE_SOURCE_ROOT/applications/icepack_model/examples/idealized_pig/pace/resolve_environment.sh"
+source "$ICESEE_SOURCE_ROOT/applications/icepack_model/examples/idealized_pig/pace/resolve_environment.sh" || exit 1
+# Activation restores shell options from a subshell, which may clear errexit.
+set -euo pipefail
 export PYTHONPATH="$log/imports:$ICESEE_SOURCE_ROOT:${PYTHONPATH:-}"
 args=(--source "$ICESEE_SOURCE_ROOT" --case "$case_dir" --preflight "$algorithm" --log "$log" --ranks "${SLURM_NTASKS:?}")
 if [[ "${4:-}" == resume ]]; then args+=(--resume); fi

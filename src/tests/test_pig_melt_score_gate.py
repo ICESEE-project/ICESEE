@@ -61,3 +61,30 @@ def test_wrapper_rejects_bad_arguments():
                  ["/src", "/case", "/base", "letkf", "--gate"]):
         result = subprocess.run(["bash", script, *args], capture_output=True, text=True)
         assert result.returncode == 2 and "Usage:" in result.stderr
+
+
+@pytest.mark.parametrize("solver", [False, True])
+def test_activation_cannot_hide_failed_input_checks(tmp_path, solver):
+    pace = tmp_path / "applications/icepack_model/examples/idealized_pig/pace"
+    pace.mkdir(parents=True)
+    (pace / "resolve_environment.sh").write_text(
+        'set +e\nPIG_DIR="$ICESEE_SOURCE_ROOT/applications/icepack_model/examples/idealized_pig"\n')
+    case = tmp_path / "experiment"
+    (case / "enkf/full/idealized_pig").mkdir(parents=True)
+    # Simulate an input refusal, then success if anything else is launched.
+    for name in ("python", "srun"):
+        binary = tmp_path / name
+        binary.write_text('#!/bin/bash\necho "$1" >> "$TRACE"\n'
+                          'if [[ $(wc -l < "$TRACE") -eq 1 ]]; then exit 42; fi\n')
+        binary.chmod(0o755)
+    import os
+    trace = tmp_path / "calls"
+    env = dict(os.environ, PATH=f"{tmp_path}:" + os.environ["PATH"], TRACE=str(trace),
+               SLURM_JOB_ID="99", SLURM_JOB_NUM_NODES="1", SLURM_CPUS_PER_TASK="1",
+               SLURM_NTASKS="16")
+    script = "pig_melt_experiment.sbatch" if solver else "pig_melt_score.sbatch"
+    args = ["enkf"] if solver else [str(tmp_path / "base"), "enkf", "--gate"]
+    result = subprocess.run(["bash", Path(checks.__file__).with_name(script), tmp_path, case, *args],
+                            env=env, text=True, capture_output=True)
+    assert result.returncode == 42, result.stderr
+    assert len(trace.read_text().splitlines()) == 1

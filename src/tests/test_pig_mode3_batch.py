@@ -55,7 +55,11 @@ def _run(tmp_path, *, counts=None, existing=False, step_exit=0, finalizer_exit=0
     (bin_dir / "git").write_text('#!/bin/sh\nprintf "test-source\\n"\n' if git_available else '#!/bin/sh\nexit 128\n')
     for path in bin_dir.iterdir():
         path.chmod(0o755)
-    (bin_dir / "python").symlink_to(sys.executable)
+    # A second symlink outside the virtual environment loses pyvenv.cfg on macOS.
+    import shlex
+    python = bin_dir / "python"
+    python.write_text(f'#!/bin/sh\nexec {shlex.quote(sys.executable)} "$@"\n')
+    python.chmod(0o755)
     data = pig / "_modelrun_datasets"
     if existing:
         data.mkdir()

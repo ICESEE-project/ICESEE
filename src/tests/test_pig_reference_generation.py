@@ -59,8 +59,13 @@ def test_background_can_create_fresh_hdf5_and_publish_manifest(tmp_path):
 
 
 def test_reference_only_returns_before_observation_read_and_pool_allocation():
-    text=(PIG/'mode3_runner.py').read_text()
-    assert text.index('return finish_reference_generation') < text.index('hu_obs = f["hu_obs"][:]')
+    tree = ast.parse((PIG/'mode3_runner.py').read_text())
+    calls = {node.func.id: node.lineno for node in ast.walk(tree)
+             if isinstance(node, ast.Call) and isinstance(node.func, ast.Name)}
+    finish = calls["finish_reference_generation"]
+    assert finish < calls["_read_observations"]
+    assert finish < calls["initialize_native_member_pool"]
+    assert finish < calls["restore_native_member_pool"]
 
 
 def test_direct_context_preserves_initial_native_fields_and_communicator():
