@@ -179,6 +179,26 @@ RMS innovation of 0.500 m was still well below the expected 3.265 m.
 This EnKF result cannot establish recovery of the earlier LETKF failure
 at year 23. The paired LETKF awaits the full EnKF screen.
 
+## EnKF at the midpoint of the observation sequence
+
+[Offline scoring job 17403567](evidence/pig-enkf-y39-17403567.json) verified
+13 of 26 analysis dates and reproduced the six earlier comparisons exactly.
+The revised EnKF reduced thickness and basal melt RMSE on every date and
+surface RMSE on 11 of 13 dates. The exceptions were years 21 and 23.
+
+| Year | Thickness RMSE (m) | Surface RMSE (m) | Melt RMSE (m/yr) | Revised thickness RMS spread (m) |
+| ---: | ---: | ---: | ---: | ---: |
+| 37 | 6.056 → 1.559 | 1.211 → 0.421 | 5.851 → 1.251 | 7.900 |
+| 39 | 7.151 → 1.327 | 1.477 → 0.251 | 6.710 → 1.134 | 8.049 |
+
+At year 37 the EnKF accepted 65.3% of the proposed increment and retained
+the 30 m thickness floor. The learned melt trend was +1.464 m/yr² after
+year 37 and +1.316 m/yr² after year 39. The earlier failure at year 37 was
+in LETKF, which still awaits the EnKF screen. At year 39 the surface RMS
+innovation was 0.732 m against 4.574 m expected, with 54,123 finite rows.
+The marked excess spread persists despite smaller errors in the ensemble
+mean. Skill in the free forecast remains untested.
+
 ## PACE evidence on 20 December 2026
 
 The simulation source is `e824691` and the hardened launch wrappers are
@@ -196,7 +216,7 @@ The frozen truth file has SHA-256
 | 17394473, 17394568 | EnKF and LETKF four-member, three-step Icepack pilots completed. Initial forecast digests agreed in h, u, v, s and melt. All three checkpoints retained the expected amplitude history. |
 | 17394692 | A deliberately inconsistent third event drove amplitude to zero and trend to −3. A fresh process reproduced all 20 member-field arrays exactly. |
 | 17394803 | With the pilot's own forecast surface as an artificial third event, RMS innovation was zero, amplitude 33.2187 m/yr and trend +3. All 20 restarted arrays matched exactly away from the lower bound. |
-| 17394566 | Full EnKF running. The first six analyses through year 25 have been verified. Long-term skill remains open. |
+| 17394566 | Full EnKF running. The first 13 analyses through year 39 have been verified. Long-term skill remains open. |
 | 17395116 | Offline EnKF scoring and screening after a successful full run. Replaced pending job 17394567 to enforce input-check failures after environment activation. |
 | 17395117, 17395118 | Full LETKF and offline paired scoring queued with success dependencies. |
 
