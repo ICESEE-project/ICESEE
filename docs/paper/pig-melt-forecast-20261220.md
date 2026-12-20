@@ -157,6 +157,28 @@ The analyzed amplitudes were 34.599, 37.223 and 37.601 m/yr. The first
 learned slope of +0.751 m/yr² applies after year 19. These three analyses
 therefore cannot establish its contribution to forecast skill.
 
+## First analyses after trend activation
+
+[Scoring job 17400103](evidence/pig-enkf-y25-17400103.json) reproduced the
+first three scores exactly. The next three comparisons use the same original
+and revised EnKF runs. The slope in each row applies to the next forecast.
+
+| Year | Thickness RMSE (m) | Surface RMSE (m) | Melt RMSE (m/yr) | Next slope (m/yr²) |
+| ---: | ---: | ---: | ---: | ---: |
+| 21 | 1.308 → 0.845 | 0.201 → 0.225 | 2.383 → 0.576 | 0.756 |
+| 23 | 1.419 → 1.064 | 0.202 → 0.569 | 2.601 → 0.487 | 0.799 |
+| 25 | 1.752 → 0.710 | 0.263 → 0.231 | 2.830 → 0.570 | 0.933 |
+
+Thickness and melt errors decreased relative to the baseline at each date.
+Surface error increased at years 21 and 23, then fell below the baseline
+at year 25. At year 23 the revised surface bias was only +0.0045 m despite
+0.569 m RMSE. Examine spatial residuals before attributing this discrepancy
+to a uniform offset. At year 25, the thickness safeguard scaled the increment
+by 0.9594 and the minimum balanced thickness remained 30 m. The surface
+RMS innovation of 0.500 m was still well below the expected 3.265 m.
+This EnKF result cannot establish recovery of the earlier LETKF failure
+at year 23. The paired LETKF awaits the full EnKF screen.
+
 ## PACE evidence on 20 December 2026
 
 The simulation source is `e824691` and the hardened launch wrappers are
@@ -174,7 +196,7 @@ The frozen truth file has SHA-256
 | 17394473, 17394568 | EnKF and LETKF four-member, three-step Icepack pilots completed. Initial forecast digests agreed in h, u, v, s and melt. All three checkpoints retained the expected amplitude history. |
 | 17394692 | A deliberately inconsistent third event drove amplitude to zero and trend to −3. A fresh process reproduced all 20 member-field arrays exactly. |
 | 17394803 | With the pilot's own forecast surface as an artificial third event, RMS innovation was zero, amplitude 33.2187 m/yr and trend +3. All 20 restarted arrays matched exactly away from the lower bound. |
-| 17394566 | Full EnKF running. The first three analyses have been verified. Long-term skill remains open. |
+| 17394566 | Full EnKF running. The first six analyses through year 25 have been verified. Long-term skill remains open. |
 | 17395116 | Offline EnKF scoring and screening after a successful full run. Replaced pending job 17394567 to enforce input-check failures after environment activation. |
 | 17395117, 17395118 | Full LETKF and offline paired scoring queued with success dependencies. |
 
