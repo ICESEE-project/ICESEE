@@ -78,11 +78,9 @@ submitted with 16 ranks per run on 2026-12-18. Preparation copies only the
 surface values and errors from the earlier **synthetic** observation fixture;
 unobserved rows are missing, and no truth trajectory is supplied. The jobs
 are preparation `17297141`, EnKF `17297142`, LETKF `17297143`, and dependent
-validation `17297147`. Preparation and EnKF completed successfully. EnKF's
-two diagnostic records report `truth_available: false`, and all field/stage
-digests match the earlier controlled pilot. LETKF and the independent combined
-validation were still running or pending at the latest check. These are not
-evidence from real measurements. The validation checks diagnostics and native
-checkpoints and compares state digests against the earlier synthetic pilot.
+validation `17297147`. All four completed successfully. Both filters reported
+`truth_available: false` and matched the earlier synthetic pilot's field
+digests at each analysis stage. The combined validator also checked the
+native checkpoints. These tests used synthetic measurements.
 Real observations and a credible uncertain prior must still be checked before
 calling this path operational.

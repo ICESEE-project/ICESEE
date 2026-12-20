@@ -1,13 +1,11 @@
 # Pine Island Glacier: 82-year mode 3 LETKF comparison
 
-Research record updated 17 December 2026. The objective is to compare a new
-mode 3 LETKF experiment against Jules's 82-year Icepack/Pine Island Glacier
-stochastic-EnKF experiment using the same physical problem, data and experiment
-settings. The user subsequently selected a new paired 48-member EnKF and LETKF
-comparison and authorized 16 or 48 ranks. Jules's existing 32-member run is a historical
-reference, not the matched 48-member EnKF comparator. This record separates
-completed checks from the planned full runs.
-**The full LETKF experiment has not yet been submitted or validated.**
+The matched experiment uses 48 members on 16 ranks per filter. Jules's
+32-member experiment provides the historical configuration and frozen data.
+The first 48-member EnKF completed. The original LETKF stopped at year 37.
+See [adaptive recovery](adaptive-analysis-recovery.md) and the
+[melt experiment](pig-melt-forecast-20261220.md) for subsequent tests.
+The remaining sections record the original 17 December design.
 
 ## Matched reference and inputs
 
@@ -72,7 +70,7 @@ inputs. Validate reference configuration and file availability before launch.
   The case preparer and launcher now use the required directory name. Retry
   job `17260000` started with the corrected application dispatch, using the case
   `/storage/home/hcoda1/8/bkyanjo3/r-arobel3-0/ICESEE-Spack/ICESEE/pig82-letkf-matched-20261217-v2`.
-  It was cancelled at the user's direction to avoid regenerating any truth.
+  It was cancelled to reuse the frozen truth.
   Both 48-member experiments must reuse the copied 82-year truth and observations;
   real matched-control analyses and a fresh-process restart remain unverified.
   A separate short software pilot can reuse the existing truth and observations

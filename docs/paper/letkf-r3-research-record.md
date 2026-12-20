@@ -1,6 +1,12 @@
 # ICESEE LETKF revision 3: research record
 
-Updated 11 November 2026. This is the living methods and evidence record for a future paper. A result enters the paper only after its inputs, source revision, environment, run command, raw output, and validator are retained. The [experiment plan](experiment-plan.md) fixes the F3 comparison rules. The implementation status remains in [`../letkf-r3-implementation-tracker.md`](../letkf-r3-implementation-tracker.md); the full target design is the revision 3 blueprint.
+Updated 20 December 2026. The [PIG melt study](pig-melt-forecast-20261220.md)
+records the 82-year EnKF error diagnosis, matched filter design, causal
+forecast model and restart checks. Its [inflation data](evidence/pig-enkf-inflation.csv)
+cover all 26 analyses and four subsequent forecast dates. The [experiment
+plan](experiment-plan.md) fixes the F3 comparison rules. The
+[implementation tracker](../letkf-r3-implementation-tracker.md) records
+progress against the revision 3 blueprint.
 
 On 17 December 2026, the continuation merged ICESEE `origin/main` at `7afc3c1` in merge commit `35e22c4`. Main's newer forecast recovery, PIG forcing and observation-coverage changes were combined with the LETKF paths. The LETKF runtime now collectively refuses state target IDs that do not match their owned layout and nonpositive or nonfinite analysis budgets; its ensemble-slot metadata fingerprint includes physical target IDs and observation kinds. Unsupported new ensemble-wide controls, analysis diagnostics and collocated thickness policy are explicitly refused for LETKF pending implementation. Fresh post-merge ISSM job `17257176` (source `6754afb`) completed and passed the deep reader: 3,347 vertices and 10,041 accepted observations in each of two analyses, with no persistence fallback. Its `validation.json` is retained in `applications/issm_model/examples/ISMIP_Choi/pace_runs/letkf-short-17257176` on PACE. Fresh PIG job `17257175` is the corresponding post-merge gate and must be recorded only after validation.
 

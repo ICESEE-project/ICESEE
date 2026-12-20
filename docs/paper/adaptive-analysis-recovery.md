@@ -92,6 +92,13 @@ conservation or statistical quality for the PIG experiment.
 
 ## Experiments and required evidence
 
+PACE job `17296259` completed the 20 km adaptive replay to year 25.05.
+Validator `17296425` confirmed matching fields and stages through year 21
+and matching forecast, raw and controlled fields at the rejected year 23
+event. Local limiting affected one of 54,123 nodes there. This establishes
+continuation through that failure. The [melt experiment](pig-melt-forecast-20261220.md)
+addresses the separate question of forecast accuracy.
+
 - A 48-member no-assimilation control, PACE job `17296035`, was submitted from
   the EnKF's verified year-14.95 checkpoint before the first analysis. It uses
   the same source, truth, observations, seeds, physical model and observation-
