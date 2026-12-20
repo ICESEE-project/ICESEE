@@ -20,7 +20,7 @@ if [[ -z "$source_root" ]]; then
 fi
 [[ -f "$source_root/scripts/benchmarks/run_letkf_mpi_parity.py" ]] || exit 2
 export ICESEE_SOURCE_ROOT="$(cd "$source_root" && pwd -P)"
-export ICESEE_SPACK_ROOT="${ICESEE_SPACK_ROOT:-$(dirname "$(dirname "$ICESEE_SOURCE_ROOT")")}" 
+export ICESEE_SPACK_ROOT="${ICESEE_SPACK_ROOT:-$(dirname "$(dirname "$ICESEE_SOURCE_ROOT")")}"
 source "$ICESEE_SOURCE_ROOT/applications/icepack_model/examples/idealized_pig/pace/resolve_environment.sh"
 alias_dir="$PIG_DIR/pace_runs/letkf-mpi-${SLURM_JOB_ID:?}/imports"
 [[ ! -e "$alias_dir" ]] || { echo "Existing MPI run directory" >&2; exit 2; }

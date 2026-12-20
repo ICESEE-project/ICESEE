@@ -18,7 +18,7 @@ while [[ "$source_root" != / && ! -f "$source_root/applications/icepack_model/ex
 done
 [[ -f "$source_root/applications/icepack_model/examples/idealized_pig/pace/letkf_short.yaml" ]] || exit 2
 export ICESEE_SOURCE_ROOT="$(cd "$source_root" && pwd -P)"
-export ICESEE_SPACK_ROOT="${ICESEE_SPACK_ROOT:-$(dirname "$(dirname "$ICESEE_SOURCE_ROOT")")}" 
+export ICESEE_SPACK_ROOT="${ICESEE_SPACK_ROOT:-$(dirname "$(dirname "$ICESEE_SOURCE_ROOT")")}"
 export OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1
 export BLIS_NUM_THREADS=1 NUMEXPR_NUM_THREADS=1 PYTHONUNBUFFERED=1
 source "$ICESEE_SOURCE_ROOT/applications/icepack_model/examples/idealized_pig/pace/resolve_environment.sh"

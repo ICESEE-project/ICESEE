@@ -156,7 +156,7 @@ enkf-parameters:
   initial_thickness_factor_min: 0.9
   initial_thickness_factor_max: 1.1
   initial_gl_seaward_thickness_m: 0.0
-  initial_gl_seaward_width_m: 40000.0 
+  initial_gl_seaward_width_m: 40000.0
 
   initial_bed_offset_m: 0.0
   initial_bed_anomaly_m: 10.0

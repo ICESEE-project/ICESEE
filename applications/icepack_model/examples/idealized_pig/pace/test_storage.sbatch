@@ -18,7 +18,7 @@ while [[ "$source_root" != / && ! -f "$source_root/src/tests/parallel_mpi/_store
 done
 [[ -f "$source_root/src/tests/parallel_mpi/_store_checkpoint_worker.py" ]] || exit 2
 export ICESEE_SOURCE_ROOT="$(cd "$source_root" && pwd -P)"
-export ICESEE_SPACK_ROOT="${ICESEE_SPACK_ROOT:-$(dirname "$(dirname "$ICESEE_SOURCE_ROOT")")}" 
+export ICESEE_SPACK_ROOT="${ICESEE_SPACK_ROOT:-$(dirname "$(dirname "$ICESEE_SOURCE_ROOT")")}"
 source "$ICESEE_SPACK_ROOT/scripts/activate.sh"
 export OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1
 export BLIS_NUM_THREADS=1 NUMEXPR_NUM_THREADS=1 PYTHONUNBUFFERED=1

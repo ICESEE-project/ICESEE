@@ -26,7 +26,7 @@ fi
   echo "Cannot find the LETKF checkout from SLURM_SUBMIT_DIR" >&2; exit 2;
 }
 export ICESEE_SOURCE_ROOT="$(cd "$source_root" && pwd -P)"
-export ICESEE_SPACK_ROOT="${ICESEE_SPACK_ROOT:-$(dirname "$(dirname "$ICESEE_SOURCE_ROOT")")}" 
+export ICESEE_SPACK_ROOT="${ICESEE_SPACK_ROOT:-$(dirname "$(dirname "$ICESEE_SOURCE_ROOT")")}"
 [[ -f "$ICESEE_SPACK_ROOT/scripts/activate.sh" ]] || {
   echo "Set ICESEE_SPACK_ROOT to the retained installed environment" >&2; exit 2;
 }

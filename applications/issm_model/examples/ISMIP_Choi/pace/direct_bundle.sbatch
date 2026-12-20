@@ -18,7 +18,7 @@ while [[ "$source_root" != / && ! -f "$source_root/scripts/benchmarks/replay_iss
 done
 [[ -f "$source_root/scripts/benchmarks/replay_issm_native_input.py" ]] || exit 2
 source_root="$(cd "$source_root" && pwd -P)"
-spack_root="${ICESEE_SPACK_ROOT:-$(dirname "$(dirname "$source_root")")}" 
+spack_root="${ICESEE_SPACK_ROOT:-$(dirname "$(dirname "$source_root")")}"
 source "$spack_root/scripts/activate.sh"
 python_bin="$(command -v python)"
 srun_bin="$(command -v srun)"

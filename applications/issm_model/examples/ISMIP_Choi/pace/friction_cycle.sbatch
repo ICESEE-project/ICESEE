@@ -19,7 +19,7 @@ while [[ "$source_root" != / && ! -f "$source_root/native/issm_worker/friction_c
 done
 [[ -f "$source_root/native/issm_worker/friction_cycle.py" ]] || exit 2
 source_root="$(cd "$source_root" && pwd -P)"
-spack_root="${ICESEE_SPACK_ROOT:-$(dirname "$(dirname "$source_root")")}" 
+spack_root="${ICESEE_SPACK_ROOT:-$(dirname "$(dirname "$source_root")")}"
 source "$spack_root/scripts/activate.sh"
 export ICESEE_PRESERVE_ISSM_MPI_PATHS=1
 export OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1

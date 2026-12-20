@@ -21,7 +21,7 @@ while [[ "$source_root" != / && ! -f "$source_root/scripts/benchmarks/letkf_case
 done
 [[ -f "$source_root/scripts/benchmarks/letkf_case_strong_scaling.py" ]] || exit 2
 source_root="$(cd "$source_root" && pwd -P)"
-spack_root="${ICESEE_SPACK_ROOT:-$(dirname "$(dirname "$source_root")")}" 
+spack_root="${ICESEE_SPACK_ROOT:-$(dirname "$(dirname "$source_root")")}"
 export OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1
 export BLIS_NUM_THREADS=1 NUMEXPR_NUM_THREADS=1 PYTHONUNBUFFERED=1
 source "$spack_root/scripts/activate.sh"
