@@ -1,0 +1,177 @@
+{
+  "description": "Forecast-only checkpoints before first observation",
+  "truth_sha256": "b043c19f4d3b9600e3a85f8e69270489d4111f992573c71cccb21acc26cf5e19",
+  "results": [
+    {
+      "year": 1,
+      "control": {
+        "manifest_sha256": "6622d2f8d33e94122af91ed6c5adfb14f4fa0d7b72e710d70ee4538c4924f118",
+        "did_analysis": false,
+        "fields": {
+          "h": {
+            "ensemble_mean_rmse": 0.0720633136821395,
+            "ensemble_mean_bias": 0.001318480801138151,
+            "rms_member_sd": 1.419155253998445,
+            "member_min": 30.0,
+            "member_max": 4180.195451286532
+          },
+          "s": {
+            "ensemble_mean_rmse": 0.02332553847820935,
+            "ensemble_mean_bias": -0.0008506434276556097,
+            "rms_member_sd": 0.1624613545007588,
+            "member_min": 3.1347656249999964,
+            "member_max": 2631.1449618135216
+          },
+          "basal_melt_field": {
+            "ensemble_mean_rmse": 0.18048523807666655,
+            "ensemble_mean_bias": -0.00966202637391417,
+            "rms_member_sd": 1.4410465540846813,
+            "member_min": 0.0,
+            "member_max": 39.97719747099257
+          }
+        }
+      },
+      "depth": {
+        "manifest_sha256": "75201d308d25098a4276b0f222ddc54fc24236054010ad8ec87f330f70a59407",
+        "did_analysis": false,
+        "fields": {
+          "h": {
+            "ensemble_mean_rmse": 0.03005177930323426,
+            "ensemble_mean_bias": -1.2784338675357583e-05,
+            "rms_member_sd": 1.4202994761210794,
+            "member_min": 30.0,
+            "member_max": 4180.195451286532
+          },
+          "s": {
+            "ensemble_mean_rmse": 0.01830649712117311,
+            "ensemble_mean_bias": -0.0019493299506410007,
+            "rms_member_sd": 0.16286177381311553,
+            "member_min": 3.1347656249999964,
+            "member_max": 2631.1449618135216
+          },
+          "basal_melt_field": {
+            "ensemble_mean_rmse": 0.09734164697482654,
+            "ensemble_mean_bias": -0.009152604745787763,
+            "rms_member_sd": 1.4437417052187607,
+            "member_min": 0.0,
+            "member_max": 40.31780001481714
+          }
+        }
+      }
+    },
+    {
+      "year": 2,
+      "control": {
+        "manifest_sha256": "8335b2ba0ee7f27c2254f4a059ecf56ee9cce70d35603010d04808a61c0ae368",
+        "did_analysis": false,
+        "fields": {
+          "h": {
+            "ensemble_mean_rmse": 0.25833827160405565,
+            "ensemble_mean_bias": 0.03165675580290164,
+            "rms_member_sd": 2.661318186773085,
+            "member_min": 30.0,
+            "member_max": 4180.358924939816
+          },
+          "s": {
+            "ensemble_mean_rmse": 0.06945328187980901,
+            "ensemble_mean_bias": 0.01410633246997996,
+            "rms_member_sd": 0.345193161011759,
+            "member_min": 3.1347656249999964,
+            "member_max": 2631.2694147053962
+          },
+          "basal_melt_field": {
+            "ensemble_mean_rmse": 0.3617827291392066,
+            "ensemble_mean_bias": -0.02585825385250628,
+            "rms_member_sd": 1.441643888958102,
+            "member_min": 0.0,
+            "member_max": 39.97719747099257
+          }
+        }
+      },
+      "depth": {
+        "manifest_sha256": "3edb42607ebb5e3d0210011e28c8d163c1c2b18c7200072c500a3f109a1c4504",
+        "did_analysis": false,
+        "fields": {
+          "h": {
+            "ensemble_mean_rmse": 0.15216204619464094,
+            "ensemble_mean_bias": 0.03081710197909166,
+            "rms_member_sd": 2.6607909376653427,
+            "member_min": 30.0,
+            "member_max": 4180.358924939815
+          },
+          "s": {
+            "ensemble_mean_rmse": 0.03818433118673044,
+            "ensemble_mean_bias": 0.015610801955621787,
+            "rms_member_sd": 0.3475547255093347,
+            "member_min": 3.1347656249999964,
+            "member_max": 2631.2694147053962
+          },
+          "basal_melt_field": {
+            "ensemble_mean_rmse": 0.21312327663369066,
+            "ensemble_mean_bias": -0.022509969161200495,
+            "rms_member_sd": 1.43945578468062,
+            "member_min": 0.0,
+            "member_max": 41.630028992933504
+          }
+        }
+      }
+    },
+    {
+      "year": 3,
+      "control": {
+        "manifest_sha256": "bef0467b636c6e3b3023c3ab2eefde4479cb7a994d56566d86f8d8d3dff8d154",
+        "did_analysis": false,
+        "fields": {
+          "h": {
+            "ensemble_mean_rmse": 0.5627014042034622,
+            "ensemble_mean_bias": 0.04884653968307777,
+            "rms_member_sd": 3.6619912052530297,
+            "member_min": 30.0,
+            "member_max": 4180.5223887373795
+          },
+          "s": {
+            "ensemble_mean_rmse": 0.12963232307347528,
+            "ensemble_mean_bias": 6.724317548238498e-05,
+            "rms_member_sd": 0.4806535679932213,
+            "member_min": 3.1347656249999964,
+            "member_max": 2631.3922478238883
+          },
+          "basal_melt_field": {
+            "ensemble_mean_rmse": 0.5120303627550177,
+            "ensemble_mean_bias": -0.04267838549355241,
+            "rms_member_sd": 1.4422283808412169,
+            "member_min": 0.0,
+            "member_max": 39.97719747099257
+          }
+        }
+      },
+      "depth": {
+        "manifest_sha256": "a07019cfcbdb76cb84c3f1ee1af8470b14f9ec0ec0a6fab951e69495c652634a",
+        "did_analysis": false,
+        "fields": {
+          "h": {
+            "ensemble_mean_rmse": 0.36227873820214224,
+            "ensemble_mean_bias": 0.05046272688103586,
+            "rms_member_sd": 3.64646013188158,
+            "member_min": 30.0,
+            "member_max": 4180.522388737387
+          },
+          "s": {
+            "ensemble_mean_rmse": 0.05324853580678524,
+            "ensemble_mean_bias": 0.011091368394257702,
+            "rms_member_sd": 0.47699594539207485,
+            "member_min": 3.1347656249999964,
+            "member_max": 2631.392247823889
+          },
+          "basal_melt_field": {
+            "ensemble_mean_rmse": 0.30983684555631097,
+            "ensemble_mean_bias": -0.034875613680594636,
+            "rms_member_sd": 1.4184828596223669,
+            "member_min": 0.0,
+            "member_max": 41.12285269793198
+          }
+        }
+      }
+    }
+  ]
+}

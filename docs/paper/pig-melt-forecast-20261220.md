@@ -115,6 +115,26 @@ comparison must include the earlier unsuccessful runs, spread, signed bias,
 the full error trajectory and the 17-year free forecast. The [scaling
 measurements](letkf-strong-scaling.md) are separate from accuracy.
 
+## Forecast-only comparison before the first observation
+
+The offline [checkpoint scores](evidence/pig-preanalysis-17395266.json)
+from job `17395266` use the same mesh permutation, archived reference and
+48 member IDs for both runs. Each entry below is the original field forecast
+followed by the depth-law forecast. Neither run had assimilated observations
+at these dates.
+
+| Year | Thickness RMSE (m) | Surface RMSE (m) | Melt RMSE (m/yr) |
+| ---: | ---: | ---: | ---: |
+| 1 | 0.0721 → 0.0301 | 0.0233 → 0.0183 | 0.1805 → 0.0973 |
+| 2 | 0.2583 → 0.1522 | 0.0695 → 0.0382 | 0.3618 → 0.2131 |
+| 3 | 0.5627 → 0.3623 | 0.1296 → 0.0532 | 0.5120 → 0.3098 |
+
+The year-3 thickness RMS spread was 3.662 m and 3.646 m respectively.
+Both exceed the corresponding errors. Early improvement in the ensemble
+mean does not establish calibration. This comparison tests the combined
+forcing and noise changes before the first analysis at year 15. The
+learned trend cannot contribute until after the year-19 analysis.
+
 ## PACE evidence on 20 December 2026
 
 The simulation source is `e824691` and the hardened launch wrappers are
