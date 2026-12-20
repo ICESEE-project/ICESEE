@@ -12,6 +12,55 @@ from .distributed_analysis import iter_local_ensemble_row_blocks
 STAGES = ("forecast", "raw_analysis", "controlled_analysis", "balanced_analysis")
 
 
+def _identity_data(observations, intervals):
+    """Pair routed global state rows with unperturbed data and error SDs."""
+    rows, values, sigma = (np.asarray(a) for a in observations)
+    if (rows.ndim != 1 or rows.dtype.kind not in "iu"
+            or rows.shape != values.shape or rows.shape != sigma.shape
+            or not np.isfinite(values).all() or not np.isfinite(sigma).all()
+            or np.any(sigma <= 0)):
+        raise ValueError("invalid identity observations or standard deviations")
+    order = np.argsort(rows)
+    rows = rows[order]
+    count = sum(np.count_nonzero((rows >= start) & (rows < stop))
+                for start, stop in intervals.values())
+    if count != rows.size:
+        raise ValueError("identity observations must be locally owned")
+    return rows, values[order], sigma[order]
+
+
+def _observe_innovations(item, data, start, block):
+    rows, values, sigma = data
+    begin, end = np.searchsorted(rows, [start, start + len(block)])
+    if begin == end:
+        return
+    selected = block[rows[begin:end] - start]
+    valid = np.isfinite(selected).all(axis=1)
+    selected = selected[valid]
+    innovation = values[begin:end][valid] - selected.mean(axis=1)
+    variance = selected.var(axis=1, ddof=1) + sigma[begin:end][valid]**2
+    totals = item.setdefault("innovations", dict(rows=0, nonfinite=0, bias=0., square=0.,
+                                                 variance=0., normalized_square=0.))
+    totals["rows"] += len(selected)
+    totals["nonfinite"] += int((~valid).sum())
+    totals["bias"] += float(innovation.sum())
+    totals["square"] += float(np.sum(innovation**2))
+    totals["variance"] += float(variance.sum())
+    totals["normalized_square"] += float(np.sum(innovation**2 / variance))
+
+
+def _innovation_summary(parts):
+    """Marginal consistency only. Spatially correlated rows are not independent."""
+    count = sum(p["rows"] for p in parts)
+    def average(key):
+        return sum(p[key] for p in parts) / count
+    return dict(rows=count, nonfinite_rows=sum(p["nonfinite"] for p in parts),
+                mean_observation_minus_forecast=average("bias") if count else None,
+                rms_innovation=average("square")**.5 if count else None,
+                rms_expected=average("variance")**.5 if count else None,
+                mean_squared_standardized_innovation=average("normalized_square") if count else None)
+
+
 class NativeAnalysisDiagnostics:
     """Accumulate nodal moments from bounded rows, never a global ensemble.
 
@@ -21,7 +70,8 @@ class NativeAnalysisDiagnostics:
     It is used only for reporting and never passed to the analysis update.
     """
 
-    def __init__(self, layout, number_of_members, topology, truth_owned=None, field_lower_bounds=None):
+    def __init__(self, layout, number_of_members, topology, truth_owned=None, field_lower_bounds=None,
+                 identity_observations=None):
         self.layout, self.topology = layout, topology
         self.lower_bounds = dict(field_lower_bounds or {})
         if any(not np.isfinite(float(value)) for value in self.lower_bounds.values()):
@@ -36,6 +86,8 @@ class NativeAnalysisDiagnostics:
         else:
             self.fields = {"state": slice(0, layout.owned_size)}
             self.global_intervals = {"state": [layout.owned_start, layout.owned_stop]}
+        self.observations = (_identity_data(identity_observations, self.global_intervals)
+                             if identity_observations is not None else None)
         self.truth = None if truth_owned is None else np.asarray(truth_owned, dtype=float)
         if self.truth is not None and (self.truth.shape != (layout.owned_size,)
                                       or not np.isfinite(self.truth).all()):
@@ -61,6 +113,9 @@ class NativeAnalysisDiagnostics:
                     continue
                 block = np.asarray(members[begin-rows.start:end-rows.start], dtype=float)
                 item = self.stats[stage][name]
+                if stage == "forecast" and self.observations is not None:
+                    start = self.global_intervals[name][0] + begin - owned.start
+                    _observe_innovations(item, self.observations, start, block)
                 self.hashers[stage][name].update(np.ascontiguousarray(block, dtype='<f8').tobytes())
                 item["owned_digest"] = self.hashers[stage][name].hexdigest()
                 valid = np.isfinite(block).all(axis=1)
@@ -120,6 +175,9 @@ class NativeAnalysisDiagnostics:
                                                        if name in self.lower_bounds else None),
                             owned_digests=[part["owned_digest"] for part in parts],
                             owned_global_intervals=[part["owned_global_interval"] for part in parts])
+                        innovations = [part["innovations"] for part in parts if "innovations" in part]
+                        if innovations:
+                            report["stages"][stage][name]["innovations"] = _innovation_summary(innovations)
         report, error = self.topology.ensemble_comm.bcast((report, error), root=0)
         if error:
             raise RuntimeError(f"analysis diagnostics failed: {error}")
@@ -127,7 +185,8 @@ class NativeAnalysisDiagnostics:
 
 
 def prepare_analysis_diagnostics(layout, number_of_members, topology, *, truth_file=None,
-                                 reference_rows=None, column=None, field_lower_bounds=None):
+                                 reference_rows=None, column=None, field_lower_bounds=None,
+                                 identity_observations=None):
     """Read one reference snapshot on ensemble roots; broadcast setup errors."""
     truth, diagnostic, error = None, None, None
     try:
@@ -151,7 +210,8 @@ def prepare_analysis_diagnostics(layout, number_of_members, topology, *, truth_f
                     selection = (slice(int(selected[0]), int(selected[-1])+1)
                                  if np.all(np.diff(selected) == 1) else selected)
                     truth[indices] = dataset[selection, int(column)]
-        diagnostic = NativeAnalysisDiagnostics(layout, number_of_members, topology, truth, field_lower_bounds)
+        diagnostic = NativeAnalysisDiagnostics(layout, number_of_members, topology, truth,
+                                                field_lower_bounds, identity_observations)
     except Exception as exc:
         error = f"{type(exc).__name__}: {exc}"
     errors = [value for value in topology.world.allgather(error) if value]

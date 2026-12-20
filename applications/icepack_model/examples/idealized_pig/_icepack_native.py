@@ -377,8 +377,7 @@ def forecast_member(
     if mode == "estimated_depth_law":
         from ._melt_forcing import advance_melt_amplitude
         amplitude = advance_melt_amplitude(amplitude, 1.0, local_dt, icesee_kwargs)
-        next_floating = _recompute_floating(ctx, s)
-        basal_melt_field = depth_law_melt(amplitude, next_floating, ctx.Q, s, h,
+        basal_melt_field = depth_law_melt(amplitude, _floating, ctx.Q, s, h,
             step + local_dt / float(icesee_kwargs["dt"]), icesee_kwargs)
     return IcepackForecastFields(
         thickness=h,
@@ -535,7 +534,7 @@ class _IdealizedPigAdapter(IcepackNativeAdapter):
                                and i < len(sigmas) and float(sigmas[i]) != 0
                                for i, name in enumerate(names))
         if geometry_changed:
-            finalize_analysis_state(state, None, timestep,
+            finalize_analysis_state(state, icesee_kwargs.get("_before_noise_owned"), timestep,
                 topology=topology, icesee_kwargs=dict(icesee_kwargs, analysis_member_id=member.member_id), force=True)
         else:
             # Melt-only noise does not change the diagnostic velocity problem.
@@ -579,6 +578,20 @@ class _IdealizedPigAdapter(IcepackNativeAdapter):
         )
 
 
+def _remap_depth_law(state, forecast_owned, ctx, floating, surface, thickness, step, options):
+    """Fit on the geometry that carried the melt, then move to the new mask."""
+    layout = state.registry.layout
+    if forecast_owned is None or np.shape(forecast_owned) != (layout.owned_size,):
+        raise ValueError("depth-law remapping requires the pre-update geometry")
+    prior_h, prior_s = Function(ctx.Q), Function(ctx.Q)
+    prior_h.dat.data[:] = forecast_owned[layout.local_slice("h")]
+    prior_s.dat.data[:] = forecast_owned[layout.local_slice("s")]
+    prior_floating = _recompute_floating(ctx, prior_s)
+    _, amplitude = project_depth_law_melt(
+        state.basal_melt, prior_floating, ctx.Q, prior_s, prior_h, step, options)
+    return depth_law_melt(amplitude, floating, ctx.Q, surface, thickness, step, options), amplitude
+
+
 def finalize_analysis_state(state, forecast_owned, timestep, *, topology, icesee_kwargs, force=False):
     """Restore admissible geometry and diagnostic velocity after an analysis."""
     from ._melt_forcing import analysis_state_policy
@@ -618,7 +631,10 @@ def finalize_analysis_state(state, forecast_owned, timestep, *, topology, icesee
         floating=floating, grounded=grounded)
     melt = state.basal_melt
     if melt_forecast_mode(icesee_kwargs) == "estimated_depth_law":
-        melt, _ = project_depth_law_melt(melt, floating, ctx.Q, s, h, int(timestep) + 1, icesee_kwargs)
+        melt, amplitude = _remap_depth_law(
+            state, forecast_owned, ctx, floating, s, h, int(timestep) + 1, icesee_kwargs)
+        if not force and "_analyzed_melt_amplitudes" in icesee_kwargs:
+            icesee_kwargs["_analyzed_melt_amplitudes"][icesee_kwargs["analysis_member_id"]] = amplitude
     elif melt_forecast_mode(icesee_kwargs) == "estimated_field":
         melt = estimated_melt_forecast(melt, floating, ctx.Q, icesee_kwargs)
     if icesee_kwargs.get("pig_report_analysis", False):

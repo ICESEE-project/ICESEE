@@ -135,7 +135,9 @@ class NativeProcessNoiseAdapter:
                         topology=topology, icesee_kwargs=icesee_kwargs)
         finalize_noise = getattr(self.adapter, "finalize_forecast_noise", None)
         if finalize_noise is not None:
-            finalize_noise(member, timestep, topology=topology, icesee_kwargs=icesee_kwargs)
+            # Keep the pre-noise geometry available only for this callback.
+            finalize_noise(member, timestep, topology=topology,
+                           icesee_kwargs=dict(icesee_kwargs, _before_noise_owned=owned))
 
     def close(self):
         if self._scratch is not None:

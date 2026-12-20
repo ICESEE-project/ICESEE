@@ -7,7 +7,7 @@
 # ==============================================================================
 """Native distributed assimilation for Idealized PIG.
 
-World rank zero generates truth and observations on COMM_SELF. Each model
+World rank zero prepares the reference mesh and optional synthetic inputs. Each model
 group initializes persistent Firedrake fields on its spatial communicator;
 initial thickness is unperturbed. Observation rows are mapped from serial
 geometry to distributed ownership before analysis.
@@ -200,7 +200,12 @@ def run_icepack_execution_mode_3(**icesee_kwargs):
     # model, policy initialization, or any rank-dependent analysis branch.
     from ._analysis_safeguards import validate_increment_routing
     validate_increment_routing(world, icesee_kwargs)
-    from ._melt_forcing import configure_melt_experiment, resolve_stop_step, validate_reference_config, diagnostic_fork_info
+    from ._melt_forcing import (
+        configure_melt_experiment, resolve_stop_step, validate_reference_config, diagnostic_fork_info,
+        trend_settings, learned_melt_trend, update_melt_history, restore_melt_history,
+    )
+    icesee_kwargs.pop("_learned_melt_trend", None)
+    icesee_kwargs.pop("_analyzed_melt_amplitudes", None)
     configure_melt_experiment(icesee_kwargs)
     from ._thickness_analysis import CollocatedThicknessAnalysis, thickness_analysis_policy
     thickness_policy = thickness_analysis_policy(icesee_kwargs)
@@ -491,6 +496,19 @@ def run_icepack_execution_mode_3(**icesee_kwargs):
                           notes=("diagnostic fork; new scientific policies start from the recorded parent state",))
     checkpoints.report_plan(plan)
 
+    trend = trend_settings(icesee_kwargs)
+    melt_history = []
+    if trend:
+        if plan.checkpoint_path is not None:
+            import json
+            def read_trend():
+                manifest = json.loads((plan.checkpoint_path / "manifest.json").read_text())
+                times = [icesee_kwargs["t"][step + 1] for step in checkpoints.analysis_steps
+                         if step <= plan.completed_step]
+                return restore_melt_history(manifest["metadata"], times, icesee_kwargs)
+            melt_history = checkpoints._on_root(read_trend)
+        icesee_kwargs["_learned_melt_trend"] = learned_melt_trend(melt_history, trend)
+
     ensemble_init_time = 0.0
     restart_restore_time = 0.0
     _t = MPI.Wtime()
@@ -654,16 +672,18 @@ def run_icepack_execution_mode_3(**icesee_kwargs):
             do_analysis = (bool(icesee_kwargs.get("analysis_enabled", True)) and event_due
                            and observation_plan.columns[km].size > 0)
             icesee_kwargs["_analysis_event_active"] = bool(do_analysis)
+            if trend and do_analysis:
+                icesee_kwargs["_analyzed_melt_amplitudes"] = {}
             batches = []
             if do_analysis:
                 _, local_keep, active_positions = observation_plan.local_selection(km, obs_positions)
                 active_rows = observation_plan.columns[km]
                 d = np.asarray(hu_obs[active_rows, km], dtype=np.float64)[active_positions]
                 member_errors = None
-                if error_mode == "stochastic_r" and not is_letkf:
+                sigma = None
+                if is_letkf or error_mode == "stochastic_r":
                     sigma = active_observation_std(icesee_kwargs, km, active_rows)
-                    if not np.all(np.isfinite(sigma)) or np.any(sigma <= 0):
-                        raise ValueError("stochastic_R requires finite positive active observation std")
+                if error_mode == "stochastic_r" and not is_letkf:
                     obs_seed = base_seed + 1000003 * (km + 1)
                     rng = np.random.default_rng(obs_seed)
                     eta = rng.standard_normal((active_rows.size, Nens)) * sigma[:, None]
@@ -687,6 +707,8 @@ def run_icepack_execution_mode_3(**icesee_kwargs):
                 diagnostic = prepare_analysis_diagnostics(
                     pool.layout, Nens, topology, truth_file=_true_nurged,
                     reference_rows=canonical_rows, column=k+1,
+                    identity_observations=((obs_local_indices[local_keep], d, sigma[active_positions])
+                                           if sigma is not None else None),
                     field_lower_bounds={'h':float(icesee_kwargs['hThresh'])})
 
             # Report individual step wall times when verbose output is enabled.
@@ -707,9 +729,8 @@ def run_icepack_execution_mode_3(**icesee_kwargs):
                 diagnostic_options["analysis_ensemble_controls"] = constrain_analysis_increment
             requests = []
             if is_letkf and do_analysis:
-                sigma = active_observation_std(icesee_kwargs, km, active_rows)[active_positions]
                 requests = [nodal_request(
-                    pool.layout, owned_coords, obs_local_indices[local_keep], d, sigma,
+                    pool.layout, owned_coords, obs_local_indices[local_keep], d, sigma[active_positions],
                     global_nodes=global_nodes, owned_node_start=owned_start,
                     radius=icesee_kwargs["localization_radius"])]
             if is_letkf:
@@ -743,6 +764,18 @@ def run_icepack_execution_mode_3(**icesee_kwargs):
                         model_time=float(icesee_kwargs['t'][k+1]))
                 raise
             _step_wall = MPI.Wtime() - _t
+            if trend and do_analysis:
+                melt_history = update_melt_history(
+                    world, icesee_kwargs.pop("_analyzed_melt_amplitudes"),
+                    icesee_kwargs["t"][k+1], melt_history, icesee_kwargs)
+                slope = learned_melt_trend(melt_history, trend)
+                icesee_kwargs["_learned_melt_trend"] = slope
+                if world_rank == 0:
+                    print(f"[ICESEE] analyzed melt time={melt_history[-1][0]:g} "
+                          f"amplitude={melt_history[-1][1]:.6g} next_drift={slope:.6g}", flush=True)
+                if diagnostic is not None:
+                    result.diagnostics["melt_amplitude"] = melt_history[-1][1]
+                    result.diagnostics["next_melt_trend"] = slope
             if diagnostic is not None:
                 publish_analysis_diagnostics(
                     os.path.join(_modelrun_datasets, "_analysis_diagnostics"), result.diagnostics,
@@ -778,7 +811,8 @@ def run_icepack_execution_mode_3(**icesee_kwargs):
                 extra={"observation_rows": result.observation_rows, "error_mode": error_mode,
                        "gain_formulation": icesee_kwargs.get("enkf_gain_formulation", "sampled_factor"),
                        "pig_thickness_analysis": thickness_policy,
-                       "diagnostic_parent": fork},
+                       "diagnostic_parent": fork,
+                       **({"melt_amplitude_history": melt_history} if trend else {})},
             )
             if _written is not None:
                 _checkpoint_s = MPI.Wtime() - _t

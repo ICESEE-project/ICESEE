@@ -311,9 +311,12 @@ def estimated_melt_forecast(analyzed_melt, floating, Q, options):
 
 def depth_law_melt(amplitude, floating, Q, surface, thickness, step, options):
     from ._melt_forcing import melt_scenario
-    nominal, _ = BasalMeltRate(options, step, floating, Q, surface, thickness,
+    nominal, nominal_max = BasalMeltRate(options, step, floating, Q, surface, thickness,
         scenario=melt_scenario(float(step) * float(options["dt"])), experiment=EXPERIMENT_WRONG)
-    return Function(Q).interpolate((float(amplitude) / 20.0) * nominal)
+    # This is a fresh function. Scaling its nodal values avoids compiling a
+    # separate UFL interpolation kernel for each member and amplitude.
+    nominal.dat.data[:] *= float(amplitude) / float(nominal_max)
+    return nominal
 
 
 def project_depth_law_melt(analyzed_melt, floating, Q, surface, thickness, step, options, *, advance_dt=0.0):
@@ -323,7 +326,8 @@ def project_depth_law_melt(analyzed_melt, floating, Q, surface, thickness, step,
     numerator = float(assemble(analyzed_melt * basis * dx))
     denominator = float(assemble(basis * basis * dx))
     amplitude = advance_melt_amplitude(numerator, denominator, advance_dt, options)
-    return depth_law_melt(amplitude, floating, Q, surface, thickness, step, options), amplitude
+    basis.dat.data[:] *= amplitude
+    return basis, amplitude
 
 
 def profile_path(data_path, name):

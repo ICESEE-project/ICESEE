@@ -93,6 +93,9 @@ def melt_experiment_identity(options):
             "inflation_factor", "state_inflation_factor", "param_inflation_factor",
             "local_analysis", "global_analysis", "localization_flag", "localization_radius")
     payload = {key:options.get(key) for key in keys}
+    if mode == "estimated_depth_law":
+        payload["depth_projection"] = "forecast-support-v2"
+        payload["trend_settings"] = trend_settings(options)
     from ._thickness_analysis import thickness_analysis_policy
     if thickness_analysis_policy(options) == "collocated_surface":
         payload["thickness_analysis"] = "collocated-surface-v1"
@@ -141,6 +144,7 @@ def analysis_state_policy(options):
 
 
 def configure_melt_experiment(options):
+    trend_settings(options)
     from ICESEE.src.parallelization.forecast_recovery import ForecastRecoveryPolicy
     recovery = ForecastRecoveryPolicy.from_options(options)
     if recovery is not None and int(options.get("execution_mode", 3)) != 3:
@@ -213,8 +217,72 @@ def advance_melt_amplitude(numerator, denominator, dt, options):
     """
     if not np.isfinite([numerator, denominator, dt]).all() or denominator <= 0 or dt < 0:
         raise ValueError("estimated depth-law amplitude is unidentifiable or has invalid time")
-    amplitude = numerator / denominator + float(options["basal_melt_amplitude_trend"]) * dt
+    drift = options.get("_learned_melt_trend", options["basal_melt_amplitude_trend"])
+    amplitude = numerator / denominator + float(drift) * dt
     return float(np.clip(amplitude, *estimated_melt_settings(options)[1]))
+
+
+def trend_settings(options):
+    """Optional causal trend of the analyzed depth-law amplitude."""
+    if not ({"basal_melt_trend_window", "basal_melt_trend_limit"} & options.keys()):
+        return None
+    if (int(options.get("execution_mode", 3)) != 3 or melt_forecast_mode(options) != "estimated_depth_law"
+            or options.get("use_member_streaming") or options.get("use_store_streaming_analysis")
+            or options.get("diagnostic_fork_checkpoint")
+            or not options.get("analysis_enabled", True)):
+        raise ValueError("melt trend requires resident depth-law assimilation from the initial state")
+    window = options.get("basal_melt_trend_window")
+    limit = options.get("basal_melt_trend_limit")
+    if (isinstance(window, bool) or not isinstance(window, int) or window < 3
+            or isinstance(limit, bool) or not isinstance(limit, (float, int))
+            or not np.isfinite(limit) or limit <= 0):
+        raise ValueError("set an integer melt trend window >= 3 and a finite positive trend limit")
+    if float(options.get("basal_melt_amplitude_trend", np.nan)) != 0.0:
+        raise ValueError("a learned melt trend requires zero prescribed drift")
+    return {"method": "theil-sen-v1", "window": window, "limit": float(limit)}
+
+
+def learned_melt_trend(history, settings):
+    """Median pairwise slope in model years, bounded in m/yr²."""
+    history = history[-settings["window"]:]
+    if len(history) < 3:
+        return 0.0
+    times, values = np.asarray(history, dtype=float).T
+    if not np.isfinite([times, values]).all() or np.any(np.diff(times) <= 0):
+        raise ValueError("melt history requires finite, increasing analysis times")
+    i, j = np.triu_indices(len(times), 1)
+    slope = np.median((values[j] - values[i]) / (times[j] - times[i]))
+    return float(np.clip(slope, -settings["limit"], settings["limit"]))
+
+
+def update_melt_history(world, local, time, history, options):
+    """Combine one scalar per member, independently of rank scheduling."""
+    settings = trend_settings(options)
+    _, (lower, upper) = estimated_melt_settings(options)
+    values = {}
+    for part in world.allgather(local):
+        for member, amplitude in part.items():
+            if not lower <= amplitude <= upper or (member in values and values[member] != amplitude):
+                raise ValueError("inconsistent analyzed melt amplitude across spatial ranks")
+            values[member] = amplitude
+    if set(values) != set(range(int(options["Nens"]))):
+        raise ValueError("missing or unexpected member in analyzed melt amplitudes")
+    ordered = [values[i] for i in range(len(values))]
+    return (history + [[float(time), float(np.mean(ordered))]])[-settings["window"]:]
+
+
+def restore_melt_history(metadata, analysis_times, options):
+    """Bind retained values to the accepted analysis times at this restart."""
+    settings = trend_settings(options)
+    expected = list(analysis_times)[-settings["window"]:]
+    history = metadata.get("melt_amplitude_history", [])
+    _, (lower, upper) = estimated_melt_settings(options)
+    if (not isinstance(history, list) or len(history) != len(expected)
+            or any(not isinstance(row, list) or len(row) != 2 or row[0] != time
+                   or isinstance(row[1], bool) or not isinstance(row[1], (int, float))
+                   or not lower <= row[1] <= upper for row, time in zip(history, expected))):
+        raise ValueError("missing or incompatible melt amplitude history at restart")
+    return history
 
 
 def resolve_stop_step(options):

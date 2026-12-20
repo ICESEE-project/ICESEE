@@ -1,0 +1,179 @@
+"""Prepare a paired PIG sensitivity, or check its immutable inputs before launch.
+
+Use --frozen pig82-enkf-spread125-truthfree-20261218 for production, or
+--smoke --frozen pig48-truthfree-pilot-20261218 for the three-step fixture.
+Both filters share the same copied observations and physical inputs. No
+synthetic truth or baseline results are needed by the simulations.
+"""
+import argparse
+import copy
+import hashlib
+import json
+from pathlib import Path
+import shutil
+import subprocess
+
+import yaml
+
+if __package__:
+    from .comparison_pin import require_clean_source
+else:
+    from comparison_pin import require_clean_source
+
+
+# SHA-256 of the original closed case's provenance.json, including the input
+# hashes, the observation file hash and the EnKF base configuration hash.
+FROZEN = {
+    "full": "90b5812e3cffbec81f692ef253aac194fae2dc88e1558453dd462a560570a2a6",
+    "smoke": "288ea89880886e799c959f9b101a7c77c5d5c751cc3b26724eeb967b312f0441",
+}
+LETKF = dict(filter_type="LETKF", pig_thickness_analysis="global", localization_flag=True,
+             localization_radius=20000., observation_error_model="diagonal",
+             letkf_taper="gaspari_cohn", observation_row_chunk_size=512,
+             letkf_target_chunk_size=64, analysis_memory_budget_mb=256)
+
+
+def digest(path):
+    h = hashlib.sha256()
+    with path.open("rb") as stream:
+        for chunk in iter(lambda: stream.read(1024**2), b""):
+            h.update(chunk)
+    return h.hexdigest()
+
+
+def checked(path, expected):
+    if digest(path) != expected:
+        raise ValueError(f"Input hash mismatch for {path}")
+    return path
+
+
+def revision(source):
+    require_clean_source(source)
+    return subprocess.check_output(["git", "-C", str(source), "rev-parse", "HEAD"], text=True).strip()
+
+
+def configure(base, case, algorithm, smoke):
+    cfg = copy.deepcopy(base)
+    opts = cfg["enkf-parameters"]
+    if algorithm == "letkf":
+        del opts["enkf_gain_formulation"], opts["enkf_observation_error_mode"]
+        opts.update(LETKF)
+    elif algorithm != "enkf":
+        raise ValueError("expected enkf or letkf")
+    opts.update(
+        data_path=str(case / algorithm / "full/output"),
+        observation_data_file=str(case / "observation-values-only.h5"),
+        Nens=4 if smoke else 48, checkpoint_every=1 if smoke else 20,
+        checkpoint_keep_last=0, mode3_export_ensemble_history=False,
+        inflation_factor=1.15, pig_analysis_increment_policy="bounded_adaptive",
+        pig_local_collocation_verified=True, pig_local_fallback_threshold=.5,
+        pig_local_min_analysis_step=.001, pig_max_local_limited_fraction=.01,
+        pig_analysis_rejection_diagnostics=True, basal_melt_spatial_policy="fixed_initial_depth",
+        basal_melt_forecast="estimated_depth_law", basal_melt_amplitude_trend=0.,
+        basal_melt_trend_window=6, basal_melt_trend_limit=3.,
+        basal_melt_noise_basis="depth_amplitude", process_noise_vars=["basal_melt_field"],
+        process_noise_spatial_policy={"basal_melt_field": "global_scalar"},
+        process_noise_schedule="every_step", process_noise_normalization="physical_ar1",
+        process_noise_correlation_time=2., process_noise_start="stationary",
+        sig_Q=[0., 0., 0., 0., .05],
+    )
+    return cfg
+
+
+def prepare(source, case, frozen, smoke, letkf_config=None):
+    commit = revision(source)
+    kind = "smoke" if smoke else "full"
+    provenance = checked(frozen / "provenance.json", FROZEN[kind])
+    original = json.loads(provenance.read_text())
+    if any(case == p or p in case.parents or case in p.parents for p in (source, frozen)):
+        raise ValueError("case must be isolated from source and frozen inputs")
+    if letkf_config:
+        opts = yaml.safe_load(letkf_config.read_text())["enkf-parameters"]
+        if any(opts.get(k) != v for k, v in LETKF.items()):
+            raise ValueError("LETKF settings differ from the 20 km adaptive replay")
+    params = checked(frozen / "enkf/full/params.yaml", original["configuration_sha256"]["enkf"])
+    base = yaml.safe_load(params.read_text())
+    files = {f"inputs/{name}": sha for name, sha in original["physical_inputs"].items()}
+    files["observation-values-only.h5"] = original["observation_sha256"]
+    case.mkdir(mode=0o700)
+    (case / "inputs").mkdir()
+    for path, sha in files.items():
+        shutil.copyfile(checked(frozen / path, sha), case / path)
+        checked(case / path, sha)
+    for alg in ("enkf", "letkf"):
+        full = case / alg / "full"
+        work = full / "idealized_pig"
+        work.mkdir(parents=True)
+        (work / "data").symlink_to(case / "inputs", target_is_directory=True)
+        params = full / "params.yaml"
+        params.write_text(yaml.safe_dump(configure(base, case, alg, smoke), sort_keys=False))
+        files[str(params.relative_to(case))] = digest(params)
+    record = dict(kind=kind, source_commit=commit, frozen=str(frozen), frozen_sha256=FROZEN[kind],
+                  ranks=4 if smoke else 16, files=files)
+    (case / "provenance.json").write_text(json.dumps(record, sort_keys=True, indent=2) + "\n")
+    print(f"Prepared paired {kind} case {case} at {commit}")
+
+
+def preflight(source, case, algorithm, ranks, resume, log):
+    from ICESEE.src.parallelization.checkpoint_continuation import latest_progress
+    from ICESEE.src.parallelization.distributed_checkpoint import validate_distributed_checkpoint
+
+    provenance = case / "provenance.json"
+    record = json.loads(provenance.read_text())
+    if revision(source) != record["source_commit"] or ranks != record["ranks"]:
+        raise ValueError("source or ranks differ from prepared experiment")
+    for path, sha in record["files"].items():
+        checked(case / path, sha)
+    root = case / algorithm / "full"
+    output = root / "output"
+    cfg = yaml.safe_load((root / "params.yaml").read_text())
+    opts, model = cfg["enkf-parameters"], cfg["modeling-parameters"]
+    if (output.is_symlink() or Path(opts["data_path"]) != output
+            or (root / "idealized_pig/data").resolve() != case / "inputs"
+            or Path(opts["observation_data_file"]) != case / "observation-values-only.h5"):
+        raise ValueError("case paths changed since preparation")
+    pin = root / "run-pin.json"
+    identity = dict(source_commit=record["source_commit"], ranks=ranks,
+                    inputs_sha256=digest(provenance), params_sha256=digest(root / "params.yaml"))
+    if resume:
+        if json.loads(pin.read_text()) != identity:
+            raise ValueError("resume identity differs")
+        progress = latest_progress(output, nt=model["nt"], members=opts["Nens"],
+                                   dt=model["timesteps_per_year"])
+        if not 0 < progress["next_step"] < model["nt"]:
+            raise ValueError("resume requires an incomplete run with a committed checkpoint")
+        validate_distributed_checkpoint(Path(progress["manifest"]).parent,
+                                        number_of_members=opts["Nens"], deep=True)
+        (log / "resume-checkpoint.json").write_text(json.dumps(progress, indent=2))
+        opts.update(resume_from_checkpoint=True, initialize_ensemble=0)
+    else:
+        if output.exists():
+            raise FileExistsError(f"preserving existing {output}")
+        with pin.open("x") as stream:
+            json.dump(identity, stream, indent=2)
+    (log / "params.run.yaml").write_text(yaml.safe_dump(cfg, sort_keys=False))
+    shutil.copyfile(provenance, log / "provenance.json")
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    for name in ("source", "case", "frozen", "letkf-config", "log"):
+        parser.add_argument("--" + name, type=Path, required=name in ("source", "case"))
+    parser.add_argument("--smoke", action="store_true")
+    parser.add_argument("--preflight", choices=("enkf", "letkf"))
+    parser.add_argument("--ranks", type=int)
+    parser.add_argument("--resume", action="store_true")
+    args = parser.parse_args()
+    source, case = args.source.resolve(), args.case.resolve()
+    if args.preflight:
+        if not args.log or not args.ranks:
+            parser.error("--preflight requires --log and --ranks")
+        preflight(source, case, args.preflight, args.ranks, args.resume, args.log)
+    elif args.frozen:
+        prepare(source, case, args.frozen.resolve(), args.smoke, args.letkf_config)
+    else:
+        parser.error("preparation requires --frozen")
+
+
+if __name__ == "__main__":
+    main()
