@@ -1,8 +1,14 @@
 # LETKF Revision 3 implementation handoff — 11 November 2026
 
-Base: `e1e4ce8fd4f33a642f41c18fcec16f4374f0c1b0`, freshly fetched from ICESEE-project/ICESEE main. Branch: `implementation/letkf-r3-20261111`. The original checkout was not edited. No simulations or deployment were run. No on-disk AGENTS.md was found in this workspace or applicable parents; Brian supplied the ICESEE project-context instructions in chat.
+The initial implementation branched from ICESEE-project/ICESEE main at `e1e4ce8fd4f33a642f41c18fcec16f4374f0c1b0` on `implementation/letkf-r3-20261111`. This snapshot predates deployment and the PACE simulations.
 
 The complete [revision 3 blueprint](blueprints/ICESEE_LETKF_Implementation_Blueprint_2026-11-11.pdf) is included in this branch. It specifies the LETKF implementation and the subsequent MATLAB-free ISSM forecast and parallel-storage work. It remains a design document; the implemented subset and remaining gates below are authoritative for implementation status. The tested source and original evidence are preserved at `c499b6934da86f268523f465cd1627a83f7cf8ba`; the following handoff commit adds documentation and strips trailing whitespace from two evidence logs without changing code or test outcomes.
+
+The distribution copy preserves the rendered blueprint and the 12 technical
+attachments. The original delivery credential remains with the original PDF
+at `4382241`. In the distribution copy and the standalone evidence logs,
+`<python-environment>` replaces installation-specific Python paths. The test
+results are unchanged.
 
 ## Implemented
 
@@ -72,7 +78,7 @@ mpiexec -n 4 python scripts/benchmarks/run_letkf_mpi_parity.py 5
 mpiexec -n 8 python scripts/benchmarks/run_letkf_mpi_parity.py 2
 ```
 
-First inspect destination AGENTS.md and pin its numerical environment and MPI stack. Use an allocated compute node for PACE MPI checks. Do not run the import-time application config loader against an existing simulation data_path.
+Record the numerical environment and MPI stack. Use an allocated compute node for PACE MPI checks and a fresh output directory for the application configuration loader.
 
 Continue with real Icepack/ISSM integration and the remaining blueprint gates. The persistent C++ ISSM worker, MATLAB-free restart, sparse concurrent LETKF routing, and continental memory qualification remain unfinished. Preserve the existing stochastic EnKF for paired comparisons, and measure actual memory and parallel-filesystem traffic before reporting performance gains.
 

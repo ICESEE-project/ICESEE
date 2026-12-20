@@ -8,10 +8,7 @@ import shutil
 import time
 import uuid
 
-# from diagtimer import DiagnosticTimer
-# diagtimer.py
 from contextlib import contextmanager
-from time import time
 import pandas as pd
 
 class DiagnosticTimer:
@@ -20,25 +17,17 @@ class DiagnosticTimer:
 
     @contextmanager
     def time(self, **kwargs):
-        tic = time()
+        tic = time.perf_counter()
         yield
-        toc = time()
+        toc = time.perf_counter()
         kwargs['runtime'] = toc - tic
         self.diagnostics.append(kwargs)
 
     def dataframe(self):
         return pd.DataFrame(self.diagnostics)
 
-# Zarr API updates
-# try:
-#     from zarr.storage import DirectoryStore, NestedDirectoryStore
-# except Exception:  # very old zarr
-#     DirectoryStore = zarr.DirectoryStore
-#     NestedDirectoryStore = zarr.NestedDirectoryStore
-
-# Compressors now come from numcodecs
 try:
-    from numcodecs import GZip  # or Zlib; GZip matches your original intent
+    from numcodecs import GZip
 except Exception:
     GZip = None  # fall back to no compression if unavailable
 

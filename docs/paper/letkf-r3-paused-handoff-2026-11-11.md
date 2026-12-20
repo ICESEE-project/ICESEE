@@ -1,10 +1,10 @@
-# LETKF revision 3 pause handoff — 11 November 2026
+# LETKF revision 3 checkpoint — 11 November 2026
 
-The user asked to pause active work within five minutes and resume when home. Do not submit new jobs while paused. Running PACE jobs were left in place so their completed rank results and retained files are preserved. This snapshot may be older than their eventual Slurm states.
+Job states below describe the 11 November checkpoint. The [research record](letkf-r3-research-record.md) tracks subsequent results.
 
 ## Workspaces and source state
 
-- Mac checkout: `/Users/bkyanjo3/.codex/worktrees/letkf-r3-continuation/ICESEE 2`, branch `continuation/letkf-r3`. The checkout is clean after this handoff is committed.
+- The Mac checkout used branch `continuation/letkf-r3`.
 - PACE host: `bkyanjo3@login-phoenix-rh9.pace.gatech.edu`; checkout `/storage/home/hcoda1/8/bkyanjo3/r-arobel3-0/ICESEE-Spack/ICESEE/letkf-r3-continuation`, branch `continuation/letkf-r3` at `1906c91bd1ef9c4f5f1373d954a7a7d44574b391` while jobs run.
 - The Mac branch has later documentation, the paper figure script, and the committed ISSM scaling summary. A verified incremental bundle is stored at `/storage/home/hcoda1/8/bkyanjo3/r-arobel3-0/ICESEE-Spack/ICESEE/worker-probe-src/letkf-r3-paused-20261111.bundle`. **Fetch/fast-forward PACE only after all current jobs finish.** The bundle requires PACE commit `1906c91` and preserves the Mac branch head at pause.
 - The original published KYANJO transfer branch `handoff/letkf-r3-20261111` remains untouched. No continuation branch has been pushed to GitHub.
