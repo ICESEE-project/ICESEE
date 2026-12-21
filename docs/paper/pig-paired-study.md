@@ -157,3 +157,114 @@ The two case directories are `pig82-study-9ca8106-137-control` and
 scores. Its output directory is `pig82-study-9ca8106-summary`.
 The job identifiers record submission only. The notebook uses completed
 experiments and excludes these replications until the scores are verified.
+
+## Long-term estimation, 21 December 2026
+
+The large reductions relative to the original EnKF coexist with rising
+errors within the revised runs. Each value below is the square root of the
+mean squared error across equally weighted nodes and saved dates. The first
+two periods each have 13 analysis dates. The last covers the four free
+forecasts at years 70, 75, 80 and 82. These are the completed runs with the
+original seed settings, scored with the archived time convention.
+
+| Filter | Field | Years 15–39 | Years 41–65 | Free forecasts |
+| --- | --- | ---: | ---: | ---: |
+| Revised EnKF | Thickness (m) | 1.003 | 1.583 | 4.946 |
+| Revised EnKF | Surface (m) | 0.291 | 0.318 | 1.094 |
+| Revised EnKF | Melt (m/yr) | 0.833 | 2.208 | 2.332 |
+| LETKF | Thickness (m) | 0.827 | 1.264 | 4.728 |
+| LETKF | Surface (m) | 0.467 | 0.612 | 1.036 |
+| LETKF | Melt (m/yr) | 0.867 | 2.005 | 2.098 |
+
+### Time convention and spatial concentration
+
+PACE job 17431344 reproduced the archived RMSE for both filters at all
+30 dates using the 48 members at each checkpoint. The frozen reference
+saves the melt applied during step k at k+1. Native depth-law estimates
+at k use the geometry at k. For the [time-aligned comparison](evidence/pig-melt-timing.csv)
+we therefore compare estimated melt at k to forcing stored at k+1.
+Thickness and surface keep their original time indices. The last reference
+column is at year 82, so the final aligned comparison is year 80. At year
+82 the historical metric uses the reference forcing from 0.05 years earlier.
+The audit checks reference identity, the first two forcing columns, and
+the maximum of each successive field against the prescribed ramp.
+
+At year 53, time alignment changed the EnKF melt RMSE from 3.112 to 3.094
+m/yr and the LETKF value from 2.837 to 2.857 m/yr. On that date, some
+members had zero melt and others had positive melt at 2,165 of 54,123
+nodes for EnKF and 1,802 for LETKF. These nodes accounted for 99.989%
+and 99.999% of spatial squared melt error, and 88.0% and 59.0% of
+thickness squared error, respectively. The node set is computed separately
+for each filter and time. These are node counts, not fractions of glacier
+area. A zero melt value alone cannot identify grounded ice. Also record
+where all members agree on melt activity and disagree with the reference.
+A narrower ensemble can reduce disagreement while making that error worse.
+
+### Matched test of relaxation to prior perturbations
+
+The retrospective surface check above and the concentration of melt error
+motivate testing less retention of forecast perturbations. Relaxation
+and model error have distinct effects on ensemble uncertainty, as discussed by
+[Whitaker and Hamill (2012)](https://journals.ametsoc.org/view/journals/mwre/140/9/mwr-d-11-00276.1.xml).
+For thickness and melt the control uses 90% prior anomalies and 10% analysis
+anomalies. The sensitivity uses 60% and 40%. This exploratory coefficient
+was chosen before scoring the new seeds. This operation preserves the
+analysis mean before bounds and physical rebalancing. Changes to the mean
+can arise through those operations and through subsequent forecast cycles.
+
+The 48-member simulations use 16 ranks per filter. Both observations and
+the full parameter sets were checked against each same-seed control,
+allowing the weights, diagnostic export and output/input paths to change.
+The same observation file is used for both seeds. Each new run also saves
+pre-update means for offline scoring. The solver has no access to the
+synthetic truth. An update is scored only after its forecast archive hash
+matches both the committed checkpoint and the analysis diagnostic.
+
+1. Compare each seed and filter to its own control. Primary outcomes are
+   thickness RMSE pooled over years 41–65 and over the four free forecasts.
+   Retain per-seed results, surface and melt RMSE, bias, spread relative to
+   error, activity disagreements and the year-65 and year-82 endpoints.
+   Report any tradeoffs. Two seeds sharing one observation realization
+   provide a preliminary sensitivity test.
+2. At each update, subtract balanced analysis RMSE from prior forecast
+   RMSE on the same date. Positive values measure immediate improvement.
+   Separately subtract each analysis RMSE from the next prior RMSE to
+   measure regrowth over 25 intervals. For melt these comparisons use
+   time-aligned forcing. The earlier controls lack pre-update means.
+3. Compare early and late errors within each run. A smaller error than
+   the control can coexist with an upward trajectory. Starting farther
+   from the reference cannot establish an improvement. No monotonicity
+   constraint, truth-dependent gain or truth-based restart is used.
+
+| Variant | Seed | EnKF job | LETKF job | Paired score |
+| --- | ---: | ---: | ---: | ---: |
+| Three-step pilot, moderate relaxation | 137 | 17431432 | 17431433 | — |
+| Three-step pilot, uncertain background and moderate relaxation | 137 | 17431434 | 17431435 | — |
+| Full moderate relaxation | 137 | 17431495 | 17431574 | 17431575 |
+| Full moderate relaxation | 211 | 17431497 | 17431576 | 17431577 |
+
+The four pilots completed with four members, three checkpoints, two
+verified forecast archives each, finite fields and a 30 m thickness floor.
+The first forecast matched in all five fields within each filter pair.
+The shared-geometry pilot reproduced the earlier control's first forecast.
+The uncertain-background pilot drew a common smooth error in addition to
+independent member errors. Each draw used a nominal 5 m SD and 20 km
+correlation length with a taper near the floor. First forecast thickness
+RMS spread was 4.511 m compared with 0.095 m for shared geometry. The
+initial inflow, bed and underlying melt profile remain fixed. The pilots
+check execution only. The full runs use the shared starting geometry.
+
+Full solver source is pinned to 75f7925. Case names follow
+`pig82-long-75f7925-<seed>-moderate-rtpp`. Use `pig_long_term_summary.sbatch`
+with an analysis checkout, the frozen baseline and alternating paths to
+the control and moderate-relaxation directories for both seeds. It checks
+the first forecast across treatments and reproduces the earlier controls
+before computing the time-aligned diagnostics.
+
+Other available sensitivities are `background` and `background-moderate-rtpp`
+for a matched uncertain prior, `centered-noise` for zero ensemble-mean
+melt amplitude innovations before masking or clipping, and `local-limits`
+for local handling whenever a global thickness constraint would attenuate
+the update. Centering rescales noise by the square root of N/(N−1) and
+induces negative pairwise correlation. None of these settings change the
+production defaults or the full moderate-relaxation runs.

@@ -250,3 +250,44 @@ def plot_scores(record, run=None):
                loc="upper right", bbox_to_anchor=(.995, .99), labelcolor=ink)
     fig.text(.53, .025, "Model year", ha="center", color=ink)
     return fig
+
+
+def plot_melt_support(record, path=ARCHIVE.parent / "pig-melt-timing.csv"):
+    """Show melt activity disagreement and its contribution to spatial error."""
+    import matplotlib.pyplot as plt
+
+    validate_record(record)
+    with Path(path).open(newline="") as stream:
+        rows = list(csv.DictReader(stream))
+    if len(rows) != 2 * len(YEARS):
+        raise ValueError("Expected one row per filter and date")
+    fig, axes = plt.subplots(2, 2, figsize=(12, 6.6), sharex=True, layout="constrained")
+    for key, label, color, marker in (("paired_enkf", "EnKF", "#006990", "o"),
+                                      ("candidate", "LETKF", "#b74711", "^")):
+        data = [r for r in rows if r["filter"] == label]
+        if ([int(r["year"]) for r in data] != YEARS or data[-1]["melt_rmse"]
+                or not np.allclose([float(r["saved_melt_rmse"]) for r in data],
+                                   _series(record, key, "basal_melt_field"), rtol=1e-10, atol=1e-12)):
+            raise ValueError("Melt audit and archived results disagree")
+        current = data[:-1]  # The reference has no forcing sample after year 82.
+        fraction = np.array([int(r["mixed_nodes"]) / int(r["nodes"]) for r in current])
+        rmse = np.array([float(r["melt_rmse"]) for r in current])
+        share = np.array([float(r["melt_mixed_mse_fraction"]) for r in current])
+        h_share = np.array([float(r["h_mixed_mse_fraction"]) for r in current])
+        if not all(np.all((v >= 0) & (v <= 1)) for v in (fraction, share, h_share)):
+            raise ValueError("Invalid error partition")
+        for ax, y in zip(axes.flat, (100*fraction, rmse, 100*share, 100*h_share)):
+            ax.plot(YEARS[:-1], y, label=RUNS[key], color=color, marker=marker, ms=4, lw=1.7)
+    for i, (ax, title) in enumerate(zip(axes.flat, (
+            "Nodes with disagreement on melt activity (%)", "Time-aligned melt RMSE (m/yr)",
+            "Share of melt squared error at those nodes (%)", "Share of thickness squared error there (%)"))):
+        ax.set_title(title, loc="left", fontsize=11, weight="bold")
+        ax.axvspan(65, 80, facecolor="#e5eff3", zorder=-2)
+        ax.grid(axis="y", color="#d5dfe4", lw=.7)
+        ax.spines[["top", "right"]].set_visible(False)
+        ax.set_xticks([15, 25, 35, 45, 55, 65, 75, 80])
+        ax.set_xlim(14, 81)
+        ax.set_ylim(bottom=0, top=105 if i >= 2 else None)
+    axes[0, 0].legend(frameon=False, loc="upper left", fontsize=9)
+    fig.supxlabel("Model year     ·     Shading marks the free forecast after year 65", fontsize=11)
+    return fig
