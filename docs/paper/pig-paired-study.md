@@ -100,12 +100,10 @@ errors holding rate or activity fixed. The PACE task is `17450437` in
 `pig82-long-ee0d120-summary/surface-and-state-y65`. The [completed audit and forecast scores](pig-rtpp60-endpoints.md)
 include checks of the reconstructed activity masks.
 
-A targeted next experiment would vary only the thickness relaxation
-coefficient while keeping the melt coefficient, forcing, observations
-and seeds fixed. Check the frequency of unanimous wrong activity as well
-as mixed-node counts, melt RMSE, thickness RMSE and forecast uncertainty.
-A narrower ensemble can agree on the wrong activity. Keep the reference
-mask exclusively in offline diagnostics.
+The [thickness and flotation experiments](pig-thickness-flotation.md)
+vary the thickness relaxation weight, then contract thickness anomalies
+at surveyed nodes with uncertain flotation. The protocol includes
+uncertainty calibration and counts of unanimous mistakes in melt activity.
 
 ## Earlier experiments
 
