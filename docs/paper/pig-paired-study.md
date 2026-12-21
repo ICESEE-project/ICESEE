@@ -275,3 +275,23 @@ The analysis checkout is `letkf-r3-long-ee0d120`. Its expected report path
 is `pig82-long-ee0d120-summary/report-17431596/long-term.json`.
 Submission establishes no accuracy result. The notebook's new melt panel
 uses the completed archived runs only.
+
+### Surface forecasts through year 63
+
+The [figure](figures/pig-surface-innovations-y63.pdf) shows the RMS
+difference between the prior ensemble mean surface and each incoming
+survey. The [diagnostic snapshot](evidence/pig-surface-innovations-y63.csv)
+records the 25 matched surveys, job identifiers and diagnostic hashes for
+all eight runs. Year 15 precedes any treatment effect. Both filters and
+both weights produced identical forecasts for all five fields at that
+date within each seed. The two periods in the figure each contain 12
+subsequent surveys, with 54,123 nodes per survey.
+
+From years 17–39 to years 41–63, the pooled RMS difference fell by 23.0%
+and 8.5% for the 60% EnKF runs and 21.5% and 20.6% for the 60% LETKF runs
+(seeds 137 and 211, respectively). It increased by 24.9–35.0% for the 90%
+controls. The initial drop contributes to this difference. The trajectories
+fluctuate after year 29, including a rise to 0.397 m at year 43 in EnKF
+seed 211. Measurement noise contributes to these discrepancies. Assess
+state RMSE against the independent scoring file separately, especially
+after the last surface survey.

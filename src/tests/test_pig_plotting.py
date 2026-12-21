@@ -293,3 +293,21 @@ def test_original_pair_refuses_invented_dates_and_changed_metrics(tmp_path):
     (tmp_path / name).write_text("\n".join(lines))
     with pytest.raises(ValueError, match="disagree"):
         load_original(scores, tmp_path)
+
+
+def test_surface_innovation_windows_and_dates(tmp_path):
+    from ICESEE.src.postprocessing.pig_comparison import ARCHIVE, surface_innovations
+    years, values = surface_innovations()
+    np.testing.assert_array_equal(years, np.arange(15, 64, 2))
+    for key, expected in zip((("EnKF", 137), ("EnKF", 211), ("LETKF", 137), ("LETKF", 211)),
+                             (23., 8.5, 21.5, 20.6)):
+        early, late = np.sqrt(np.mean(values[(*key, .6)][1:].reshape(2, 12)**2, axis=1))
+        assert round(100 * (1 - late/early), 1) == expected
+    lines = (ARCHIVE.parent / "pig-surface-innovations-y63.csv").read_text().splitlines()
+    path = tmp_path / "dates.csv"
+    path.write_text("\n".join(lines[:-1]))
+    with pytest.raises(ValueError, match="complete matched"):
+        surface_innovations(path)
+    path.write_text("\n".join([*lines, lines[-1]]))
+    with pytest.raises(ValueError, match="Duplicate"):
+        surface_innovations(path)

@@ -291,3 +291,87 @@ def plot_melt_support(record, path=ARCHIVE.parent / "pig-melt-timing.csv"):
     axes[0, 0].legend(frameon=False, loc="upper left", fontsize=9)
     fig.supxlabel("Model year     ·     Shading marks the free forecast after year 65", fontsize=11)
     return fig
+
+
+def surface_innovations(path=ARCHIVE.parent / "pig-surface-innovations-y63.csv"):
+    """Matched pre-update RMS surface residuals at 25 dates across eight runs."""
+    years = np.arange(15, 64, 2)
+    series = {(f, seed, weight): np.full(len(years), np.nan)
+              for f in ("EnKF", "LETKF") for seed in (137, 211) for weight in (.9, .6)}
+    jobs = {}
+    with Path(path).open(newline="") as stream:
+        for row in csv.DictReader(stream):
+            key = row["filter"], int(row["seed"]), float(row["prior_weight"])
+            y, value = int(row["year"]), float(row["rms_innovation_m"])
+            if (key not in series or y not in years or int(row["n_nodes"]) != 54123
+                    or not np.isfinite(value) or value < 0
+                    or jobs.setdefault(key, row["job"]) != row["job"]):
+                raise ValueError("Invalid PIG surface diagnostic")
+            idx = (y - 15) // 2
+            if np.isfinite(series[key][idx]):
+                raise ValueError("Duplicate surface observation date")
+            series[key][idx] = value
+    if len(set(jobs.values())) != len(series) or not all(np.isfinite(a).all() for a in series.values()):
+        raise ValueError("Expected complete matched observations through year 63")
+    for seed in (137, 211):
+        if len({a[0] for (_, s, _), a in series.items() if s == seed}) != 1:
+            raise ValueError("Year-15 surface forecasts differ for the same seed")
+    return years, series
+
+
+def plot_surface_innovations():
+    """Compare both prior perturbation weights on common dates after the first update."""
+    import matplotlib.pyplot as plt
+    from matplotlib.lines import Line2D
+    from matplotlib.ticker import FixedLocator
+
+    years, series = surface_innovations()
+    # Both treatments enter year 15 with the very same pre-update forecast.
+    times = years[1:]
+    ink, muted, rule = "#132f43", "#4c6374", "#d4dfe5"
+    colors = {0.9: "#697587", 0.6: "#007966"}
+    styles = {0.9: dict(ls=(0, (4, 2.4)), marker="s", ms=4.0, lw=1.7),
+              0.6: dict(ls="-", marker="o", ms=4.6, lw=2.1)}
+    fig = plt.figure(figsize=(13.2, 8.7), facecolor="white")
+    fig.text(.026, .95, "Surface elevation forecasts at Pine Island Glacier",
+             color=ink, fontsize=21, weight="bold")
+    fig.text(.027, .906, "48 members   /   RMS difference from observations before each update   /   Lower is better",
+             color=muted, fontsize=12.5)
+    for w, x, label in ((.9, .028, "90% prior weight  ·  control"), (.6, .276, "60% prior weight  ·  experiment")):
+        fig.add_artist(Line2D([x, x+.018, x+.036], [.855]*3, color=colors[w],
+                              transform=fig.transFigure, **styles[w]))
+        fig.text(x+.046, .855, label, color=colors[w], fontsize=11.5, va="center", weight="bold")
+    columns = [.700, .805, .934]
+    for x, label in zip(columns, ("Years 17–39", "Years 41–63", "Change")):
+        fig.text(x, .812, label, ha="center", color=ink, fontsize=11, weight="bold")
+    fig.text(.143, .812, "Surface difference (m)", color=ink, fontsize=11, weight="bold")
+    starts = [.66, .486, .312, .138]
+    for i, ((name, seed), bottom) in enumerate(zip(
+            (("EnKF", 137), ("EnKF", 211), ("LETKF", 137), ("LETKF", 211)), starts)):
+        ax = fig.add_axes([.143, bottom, .494, .133])
+        ax.axvspan(40, 64, color="#edf4f7", zorder=-5)
+        ax.axvline(40, color="#b0c3ce", lw=.9, zorder=-2)
+        ax.set(xlim=(16, 64), ylim=(0, 1.2), yticks=(0, .5, 1.0), yticklabels=("0", "0.5", "1.0"))
+        ax.xaxis.set_major_locator(FixedLocator([17, 23, 29, 35, 41, 47, 53, 59, 63]))
+        ax.tick_params(axis="both", labelsize=10, colors=muted, length=0, pad=5)
+        ax.tick_params(axis="x", labelbottom=i == 3)
+        ax.spines[["top", "left", "right"]].set_visible(False)
+        ax.spines["bottom"].set_color("#b1c4cf")
+        ax.grid(axis="y", color=rule, lw=.7)
+        fig.text(.026, bottom+.075, name, color=ink, fontsize=14, weight="bold")
+        fig.text(.026, bottom+.045, f"Seed {seed}", color=muted, fontsize=11)
+        if i:
+            fig.add_artist(Line2D([.026, .977], [bottom+.154]*2, color=rule,
+                                  lw=1.2 if i == 2 else .7, transform=fig.transFigure))
+        for weight, offset in ((.9, .093), (.6, .038)):
+            residuals = series[name, seed, weight][1:]
+            ax.plot(times, residuals, color=colors[weight], **styles[weight])
+            early, late = np.sqrt(np.mean(residuals.reshape(2, 12)**2, axis=1))
+            labels = [f"{early:.3f}", f"{late:.3f}", f"{100*(late/early-1):+.1f}%".replace("-", "−")]
+            for x, label in zip(columns, labels):
+                fig.text(x, bottom+offset, label, ha="center", va="center", fontsize=13,
+                         weight="bold" if weight == .6 else "normal", color=colors[weight])
+    ax.set_xlabel("Model year", fontsize=11, color=muted, labelpad=5)
+    fig.text(.027, .029, "Each period pools 12 observation dates. Change compares the later period with the earlier one for the same run.",
+             color=muted, fontsize=11.5)
+    return fig
