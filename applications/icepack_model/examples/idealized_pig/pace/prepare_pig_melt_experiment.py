@@ -31,7 +31,8 @@ LETKF = dict(filter_type="LETKF", pig_thickness_analysis="global", localization_
              localization_radius=20000., observation_error_model="diagonal",
              letkf_taper="gaspari_cohn", observation_row_chunk_size=512,
              letkf_target_chunk_size=64, analysis_memory_budget_mb=256)
-DIAGNOSTIC_VARIANTS = ("moderate-rtpp", "centered-noise", "local-limits",
+THICKNESS_VARIANTS = ("thickness-rtpp", "flotation-rtpp")
+DIAGNOSTIC_VARIANTS = (*THICKNESS_VARIANTS, "moderate-rtpp", "centered-noise", "local-limits",
                        "background", "background-moderate-rtpp")
 VARIANTS = ("control", "no-trend", "no-noise", "no-rtpp", "lower-inflation",
             "geometry", "shifted-melt", "geometry-shifted-melt", *DIAGNOSTIC_VARIANTS)
@@ -103,9 +104,12 @@ def configure(base, case, algorithm, smoke, study_seed=None, variant="control"):
             opts["inflation_factor"] = 1.05
         if variant in DIAGNOSTIC_VARIANTS:
             opts.update(analysis_stage_diagnostics=True, pig_save_forecast_means=True)
-        if variant in ("moderate-rtpp", "background-moderate-rtpp"):
+        if variant in ("moderate-rtpp", "background-moderate-rtpp", *THICKNESS_VARIANTS):
+            weight = .35 if variant in THICKNESS_VARIANTS else .6
             opts.update(analysis_spread_relaxation_method="rtpp",
-                        analysis_spread_relaxation_factors={"h": .6, "basal_melt_field": .6})
+                        analysis_spread_relaxation_factors={"h": weight, "basal_melt_field": .6})
+        if variant == "flotation-rtpp":
+            opts["pig_flotation_contraction"] = .5
         if variant == "centered-noise":
             opts["pig_center_melt_noise"] = True
         if variant == "local-limits":

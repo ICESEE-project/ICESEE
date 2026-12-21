@@ -6,6 +6,8 @@ import numpy as np
 
 from ICESEE.src.parallelization.distributed_runtime import LocalMemberEnsemble
 
+from ._flotation_relaxation import contract_thickness, flotation_strength
+
 
 def validate_increment_routing(world, options):
     """Refuse rank-divergent callback routing before entering the DA cycle.
@@ -24,7 +26,7 @@ def validate_increment_routing(world, options):
         descriptor = (
             str(options.get("filter_type", "EnKF")).upper(),
             str(options.get("pig_analysis_increment_policy", "unchanged")).lower(),
-            settings, bool(options.get("use_store_streaming_analysis", False)),
+            settings, flotation_strength(options), bool(options.get("use_store_streaming_analysis", False)),
             str(options.get("pig_analysis_state_policy", "independent_fields")).lower(),
             bool(options.get("analysis_stage_diagnostics", False)),
             str(options.get("pig_thickness_analysis", "auto")).lower(),
@@ -82,7 +84,7 @@ def analysis_increment_settings(options):
     return floor, guard, minimum
 
 
-def constrain_analysis_increment(analysis, forecast, *, topology, icesee_kwargs):
+def constrain_analysis_increment(analysis, forecast, *, topology, icesee_kwargs, surface_rows=None):
     """Use one factor for every field, member and rank; never change the guard.
 
     Interpolate along the proposed member-wise increment from the accepted
@@ -98,7 +100,8 @@ def constrain_analysis_increment(analysis, forecast, *, topology, icesee_kwargs)
     try:
         settings = analysis_increment_settings(icesee_kwargs)
         policy = str(icesee_kwargs.get("pig_analysis_increment_policy", "unchanged")).lower()
-        preflight = (policy, settings,
+        strength = flotation_strength(icesee_kwargs)
+        preflight = (policy, settings, strength,
                      icesee_kwargs.get("pig_local_fallback_threshold"),
                      icesee_kwargs.get("pig_local_min_analysis_step"),
                      icesee_kwargs.get("pig_max_local_limited_fraction"),
@@ -115,6 +118,8 @@ def constrain_analysis_increment(analysis, forecast, *, topology, icesee_kwargs)
         raise RuntimeError("analysis increment control ranks disagree on policy or layout")
     if settings is None:
         return analysis
+    if strength:
+        analysis = contract_thickness(analysis, forecast, topology, icesee_kwargs, strength, surface_rows)
     error = None
     factor, proposed_min = 1., np.inf
     collect_detail = bool(icesee_kwargs.get("pig_analysis_rejection_diagnostics", False))

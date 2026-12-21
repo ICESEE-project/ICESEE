@@ -97,8 +97,8 @@ figure run `python scripts/benchmarks/plot_pig_melt_attribution.py`.
 The separate offline `pace/audit_melt_support.py` checks the smoothed
 flotation rule against member fields at year 53 and recomputes melt
 errors holding rate or activity fixed. The PACE task is `17450437` in
-`pig82-long-ee0d120-summary/surface-and-state-y65`. Its results still
-require verification.
+`pig82-long-ee0d120-summary/surface-and-state-y65`. The [completed audit and forecast scores](pig-rtpp60-endpoints.md)
+include checks of the reconstructed activity masks.
 
 A targeted next experiment would vary only the thickness relaxation
 coefficient while keeping the melt coefficient, forcing, observations

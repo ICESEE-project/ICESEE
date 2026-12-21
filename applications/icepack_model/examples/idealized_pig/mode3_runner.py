@@ -743,7 +743,11 @@ def run_icepack_execution_mode_3(**icesee_kwargs):
                 row_controls = thickness_analysis.apply_controls
             if icesee_kwargs.get("pig_analysis_increment_policy", "unchanged") != "unchanged":
                 from ._analysis_safeguards import constrain_analysis_increment
-                diagnostic_options["analysis_ensemble_controls"] = constrain_analysis_increment
+                control = constrain_analysis_increment
+                if do_analysis and icesee_kwargs.get("pig_flotation_contraction"):
+                    from functools import partial
+                    control = partial(control, surface_rows=obs_local_indices[local_keep])
+                diagnostic_options["analysis_ensemble_controls"] = control
             requests = []
             if is_letkf and do_analysis:
                 requests = [nodal_request(

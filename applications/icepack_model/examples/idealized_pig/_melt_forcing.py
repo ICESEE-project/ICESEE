@@ -120,6 +120,10 @@ def melt_experiment_identity(options):
         if options.get("analysis_spread_lower_bounds"):
             payload["analysis_spread_policy"]["lower_bounds"] = options["analysis_spread_lower_bounds"]
     from ._analysis_safeguards import analysis_increment_settings
+    from ._flotation_relaxation import flotation_strength
+    strength = flotation_strength(options)
+    if strength:
+        payload["flotation_contraction"] = {"method": "surveyed-forecast-mask-v1", "strength": strength}
     increment = analysis_increment_settings(options)
     if increment is not None:
         policy = str(options.get("pig_analysis_increment_policy", "unchanged")).lower()
