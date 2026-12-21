@@ -20,11 +20,37 @@ import numpy as np
 
 from ICESEE.src.utils.timestep_contract import TIME_GRID_CONTRACT
 from ICESEE.src.utils.process_noise import (
-    process_noise_coefficients, process_noise_normalization,
+    process_noise_coefficients, process_noise_normalization, process_noise_event_coefficients,
+    process_noise_spatial_mode,
 )
+from ICESEE.src.utils.random_streams import process_noise_seed
 from ICESEE.src.parallelization._mpi_forecast_functions import (
     add_member_process_noise, process_noise_is_due,
 )
+
+
+def _centered_melt_index(options):
+    enabled = options.get("pig_center_melt_noise", False)
+    if not isinstance(enabled, bool):
+        raise ValueError("pig_center_melt_noise must be a boolean")
+    if not enabled:
+        return None
+    names = list(options.get("vec_inputs", ()))[:int(options.get("num_state_vars", 0))]
+    count = options.get("Nens")
+    field = "basal_melt_field"
+    if (not isinstance(count, (int, np.integer)) or count < 2
+            or options.get("execution_mode") != 3 or names.count(field) != 1
+            or options.get("process_noise_vars") != [field]
+            or process_noise_normalization(options) != "physical_ar1"
+            or options.get("process_noise_schedule") != "every_step"
+            or options.get("basal_melt_noise_basis") != "depth_amplitude"
+            or process_noise_spatial_mode(options, names.index(field)) != "global_scalar"):
+        raise ValueError("pig_center_melt_noise requires mode 3, Nens >= 2 and every-step "
+                         "physical_ar1 global_scalar noise on melt amplitude alone")
+    index = names.index(field)
+    if len(options.get("sig_Q", ())) <= index or not 0 <= float(options["sig_Q"][index]) < np.inf:
+        raise ValueError("Expected a finite nonnegative melt sig_Q")
+    return index
 
 
 def canonical_noise_identity(options):
@@ -35,6 +61,9 @@ def canonical_noise_identity(options):
             "k_neighbors", "num_passes", "blend",
             "process_noise_schedule", "obs_index")
     payload = {name:options.get(name) for name in keys}
+    centered = _centered_melt_index(options)
+    if centered is not None:
+        payload["centered_melt_v1"] = [centered, options["Nens"]]
     policy = process_noise_normalization(options)
     if policy != "legacy_run_length":
         payload["process_noise_normalization"] = policy
@@ -74,6 +103,8 @@ class NativeProcessNoiseAdapter:
         if problem:
             raise ValueError(problem)
         self.options = dict(icesee_kwargs)
+        self._melt_index = _centered_melt_index(self.options)
+        self._melt_ar = {}
         self.options['mesh_coords'] = np.asarray(reference_coords)
         self.options['sub_rank'] = 0
         alpha, rho, _ = process_noise_coefficients(self.options)
@@ -85,6 +116,8 @@ class NativeProcessNoiseAdapter:
         return getattr(self.adapter, name)
 
     def _increment(self, member_id, timestep, kwargs):
+        if self._melt_index is not None:
+            return self._centered_increment(member_id, timestep)
         if self._scratch is None:
             self._scratch = tempfile.TemporaryDirectory(
                 prefix='icesee-native-noise-', dir=os.environ.get('TMPDIR') or None)
@@ -106,6 +139,33 @@ class NativeProcessNoiseAdapter:
         options['k'] = timestep
         increment = add_member_process_noise(np.zeros(self.nd), member_id, options)
         self._last[member_id] = timestep
+        return increment
+
+    def _centered_increment(self, member_id, timestep):
+        """Center scalar innovations before spatial masking or clipping.
+
+        Every leader can regenerate the same vector in logical member order.
+        Scaling by sqrt(N/(N-1)) preserves each member's marginal variance,
+        introducing correlation -1/(N-1) between distinct members.
+        """
+        opts, index = self.options, self._melt_index
+        count = int(opts["Nens"])
+        start = int(opts.get("process_noise_start_step", 0))
+        previous = self._last.get(member_id, start - 1)
+        if not 0 <= member_id < count or timestep <= previous:
+            raise ValueError("Invalid centered melt member or non-increasing timestep")
+        state = self._melt_ar.get(member_id, 0.)
+        # Replaying from the start reconstructs the scalar state on restart.
+        for k in range(previous + 1, timestep + 1):
+            white = np.array([np.random.default_rng(process_noise_seed(
+                opts.get("base_seed", 42), k, i, index)).standard_normal() for i in range(count)])
+            z = (white[member_id] - white.mean()) * np.sqrt(count / (count - 1))
+            alpha, _ = process_noise_event_coefficients(opts, k)
+            state = alpha * state + np.sqrt(1. - alpha**2) * z
+        self._melt_ar[member_id] = state
+        self._last[member_id] = timestep
+        increment = np.zeros(self.nd)
+        increment.reshape(int(opts["total_state_param_vars"]), -1)[index] = float(opts["sig_Q"][index]) * state
         return increment
 
     def forecast_native_member(self, member, timestep, *, topology, icesee_kwargs):

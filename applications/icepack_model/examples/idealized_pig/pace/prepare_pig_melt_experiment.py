@@ -31,8 +31,10 @@ LETKF = dict(filter_type="LETKF", pig_thickness_analysis="global", localization_
              localization_radius=20000., observation_error_model="diagonal",
              letkf_taper="gaspari_cohn", observation_row_chunk_size=512,
              letkf_target_chunk_size=64, analysis_memory_budget_mb=256)
+DIAGNOSTIC_VARIANTS = ("moderate-rtpp", "centered-noise", "local-limits",
+                       "background", "background-moderate-rtpp")
 VARIANTS = ("control", "no-trend", "no-noise", "no-rtpp", "lower-inflation",
-            "geometry", "shifted-melt", "geometry-shifted-melt")
+            "geometry", "shifted-melt", "geometry-shifted-melt", *DIAGNOSTIC_VARIANTS)
 
 
 def study_settings(seed, variant):
@@ -99,9 +101,20 @@ def configure(base, case, algorithm, smoke, study_seed=None, variant="control"):
             opts.update(analysis_spread_relaxation=0., analysis_spread_relaxation_factors={})
         elif variant == "lower-inflation":
             opts["inflation_factor"] = 1.05
-        if variant in ("geometry", "geometry-shifted-melt"):
+        if variant in DIAGNOSTIC_VARIANTS:
+            opts.update(analysis_stage_diagnostics=True, pig_save_forecast_means=True)
+        if variant in ("moderate-rtpp", "background-moderate-rtpp"):
+            opts.update(analysis_spread_relaxation_method="rtpp",
+                        analysis_spread_relaxation_factors={"h": .6, "basal_melt_field": .6})
+        if variant == "centered-noise":
+            opts["pig_center_melt_noise"] = True
+        if variant == "local-limits":
+            opts["pig_local_fallback_threshold"] = 1.
+        if variant in ("geometry", "geometry-shifted-melt", "background", "background-moderate-rtpp"):
             opts.update(pig_initial_thickness_sd_m=5., pig_initial_correlation_length_m=20000.,
                         pig_allow_shared_geometry_prior=False)
+        if variant in ("background", "background-moderate-rtpp"):
+            opts["pig_sample_background"] = True
         if variant in ("shifted-melt", "geometry-shifted-melt"):
             opts["basal_melt_fixed_profile"] = "warm"
     return cfg

@@ -223,9 +223,18 @@ def run_icepack_execution_mode_3(**icesee_kwargs):
         observation_file_sha256, require_consistent_observation_arrays, validate_external_active_plan)
     external_observations = collective_check(SimpleNamespace(world=world),
         lambda: external_observation_path(icesee_kwargs))
-    source_names = world.allgather(str(external_observations) if external_observations else None)
+    save_means = icesee_kwargs.get("pig_save_forecast_means", False)
+    source_names = world.allgather((str(external_observations) if external_observations else None, save_means))
     if any(name != source_names[0] for name in source_names):
-        raise ValueError('external observation source differs across ranks')
+        raise ValueError('external observation source or forecast means setting differs across ranks')
+    if save_means:
+        def check_mean_export():
+            if (save_means is not True or not external_observations
+                    or not icesee_kwargs.get("analysis_stage_diagnostics")
+                    or int(icesee_kwargs.get("model_nprocs") or 1) != 1):
+                raise ValueError("pig_save_forecast_means requires external observations, "
+                                 "analysis_stage_diagnostics and one rank per member")
+        collective_check(SimpleNamespace(world=world), check_mean_export)
     reference_only = validate_reference_only(icesee_kwargs, world.Get_size())
 
     global_start_time = MPI.Wtime()
@@ -459,6 +468,8 @@ def run_icepack_execution_mode_3(**icesee_kwargs):
     if fork:
         icesee_kwargs["process_noise_start_step"] = fork["next_step"]
     run_id = str(icesee_kwargs.get("run_id", _DEFAULT_RUN_ID)) + ":time-grid-v2:native-controls-v1:" + canonical_noise_identity(icesee_kwargs)
+    if save_means:
+        run_id += ":forecast-means-v1"
     if observation_source_sha256 is not None:
         run_id += ":external-observations-sha256:" + observation_source_sha256
     if is_letkf:
@@ -489,6 +500,11 @@ def run_icepack_execution_mode_3(**icesee_kwargs):
         time_grid=icesee_kwargs.get("t"),
         layout_fingerprint=native_layout_fingerprint(adapter, topology, icesee_kwargs),
     )
+    if save_means:
+        def check_mean_schedule():
+            if any(not checkpoints.should_write(step, True) for step in checkpoints.analysis_steps):
+                raise ValueError("pig_save_forecast_means requires a checkpoint at every analysis")
+        collective_check(topology, check_mean_schedule)
     plan = checkpoints.prepare_resume() if resume else fresh_start_plan()
     if fork and not resume:
         from pathlib import Path
@@ -707,6 +723,7 @@ def run_icepack_execution_mode_3(**icesee_kwargs):
                 diagnostic = prepare_analysis_diagnostics(
                     pool.layout, Nens, topology, truth_file=_true_nurged,
                     reference_rows=canonical_rows, column=k+1,
+                    forecast_mean_fields=("h", "s", "basal_melt_field") if save_means else (),
                     identity_observations=((obs_local_indices[local_keep], d, sigma[active_positions])
                                            if sigma is not None else None),
                     field_lower_bounds={'h':float(icesee_kwargs['hThresh'])})
@@ -776,7 +793,14 @@ def run_icepack_execution_mode_3(**icesee_kwargs):
                 if diagnostic is not None:
                     result.diagnostics["melt_amplitude"] = melt_history[-1][1]
                     result.diagnostics["next_melt_trend"] = slope
+            mean_metadata = {}
             if diagnostic is not None:
+                if save_means:
+                    mean_metadata["forecast_means_sha256"] = checkpoints._on_root(
+                        lambda: diagnostic.write_forecast_means(
+                            os.path.join(_modelrun_datasets, "_forecast_means"),
+                            run_id=run_id, timestep=k, model_time=float(icesee_kwargs["t"][k+1])))
+                    result.diagnostics.update(mean_metadata)
                 publish_analysis_diagnostics(
                     os.path.join(_modelrun_datasets, "_analysis_diagnostics"), result.diagnostics,
                     topology=topology, run_id=run_id, timestep=k,
@@ -812,6 +836,7 @@ def run_icepack_execution_mode_3(**icesee_kwargs):
                        "gain_formulation": icesee_kwargs.get("enkf_gain_formulation", "sampled_factor"),
                        "pig_thickness_analysis": thickness_policy,
                        "diagnostic_parent": fork,
+                       **mean_metadata,
                        **({"melt_amplitude_history": melt_history} if trend else {})},
             )
             if _written is not None:

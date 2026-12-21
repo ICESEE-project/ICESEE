@@ -17,8 +17,10 @@ def validate_increment_routing(world, options):
     error, descriptor = None, None
     try:
         settings = analysis_increment_settings(options)
+        from ._geometry_prior import geometry_prior
         from ._melt_forcing import melt_forecast_mode, trend_settings
         from ICESEE.src.parallelization.native_process_noise import canonical_noise_identity
+        prior = geometry_prior(options)
         descriptor = (
             str(options.get("filter_type", "EnKF")).upper(),
             str(options.get("pig_analysis_increment_policy", "unchanged")).lower(),
@@ -35,6 +37,7 @@ def validate_increment_routing(world, options):
             melt_forecast_mode(options), options.get("basal_melt_noise_basis", "field"),
             options.get("basal_melt_spatial_policy", "evolving_depth"),
             options.get("basal_melt_amplitude_trend"), trend_settings(options),
+            (prior, options.get("hThresh")) if prior else None,
             canonical_noise_identity(options),
         )
     except Exception as exc:

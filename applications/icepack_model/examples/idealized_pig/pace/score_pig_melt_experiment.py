@@ -20,6 +20,7 @@ from ICESEE.applications.icepack_model.examples.idealized_pig._reference_generat
 from ICESEE.applications.icepack_model.examples.idealized_pig.pace.prepare_pig_melt_experiment import (
     FROZEN, VARIANTS, checked, configure, study_settings,
 )
+from ICESEE.applications.icepack_model.examples.idealized_pig.pace.audit_pig_melt_timing import partition_errors
 from ICESEE.src.parallelization.analysis_diagnostics import STAGES
 from ICESEE.src.parallelization.distributed_checkpoint import validate_distributed_checkpoint
 from ICESEE.src.parallelization.mode3_checkpointing import schedule_digest
@@ -86,7 +87,28 @@ def metrics(members, target):
                 member_min=float(members.min()), member_max=float(members.max()))
 
 
-def score_checkpoint(root, year, run_id, baseline, fingerprint, row_maps, target):
+def score_forecast(path, year, run_id, metadata, record, row_maps, targets, analysis_rmse):
+    """Compare forecast and balanced analysis against the same field and time."""
+    digest = sha256(path)
+    require(digest == metadata.get("forecast_means_sha256") == record.get("forecast_means_sha256"),
+            "uncommitted or changed forecast means")
+    updates = {}
+    with np.load(path, allow_pickle=False) as prior:
+        require(prior["run_id"].item() == run_id and prior["timestep"].item() == year * STEPS - 1
+                and prior["model_time"].item() == year, "wrong forecast identity")
+        for name in SCORED:
+            mean = prior[name]
+            require(mean.shape == (NODES,) and np.isfinite(mean).all(), "invalid forecast mean")
+            error = mean[row_maps[name]] - targets[name]
+            before = float(np.sqrt(np.mean(error**2)))
+            after = analysis_rmse[name]
+            require(np.isfinite([before, after]).all(), "nonfinite update score")
+            updates[name] = dict(forecast_rmse=before, analysis_rmse=after,
+                                 reduction=before - after, skill=1 - after / before if before else None)
+    return updates
+
+
+def score_checkpoint(root, year, run_id, baseline, fingerprint, row_maps, target, current_melt=None):
     column = year * STEPS
     step = column - 1
     path = root / "output/_mode3_state_history/steps" / f"checkpoint_{step:08d}"
@@ -108,7 +130,8 @@ def score_checkpoint(root, year, run_id, baseline, fingerprint, row_maps, target
     diagnostic = None
     if analysis:
         report = root / "output/_analysis_diagnostics" / f"analysis_{step:08d}.json"
-        diagnostic = check_diagnostic(json.loads(report.read_text()), year, run_id, baseline)
+        record = json.loads(report.read_text())
+        diagnostic = check_diagnostic(record, year, run_id, baseline)
     arrays = {name: np.empty((NODES, MEMBERS), dtype="<f8") for name in FIELDS}
     for shard in manifest["shards"]:
         with h5py.File(path / shard["file"], "r") as handle:
@@ -130,7 +153,20 @@ def score_checkpoint(root, year, run_id, baseline, fingerprint, row_maps, target
                 require(abs(results[name]["ensemble_mean_rmse"] - diagnostic[name]["mean_rmse"]) < 1e-10,
                         f"baseline truth mapping mismatch for {name} at year {year}")
     require(results["h"]["member_min"] >= 30 - 1e-8, f"thickness floor violated in {path}")
-    return dict(manifest_sha256=sha256(path / "manifest.json"), did_analysis=analysis, fields=results)
+    result = dict(manifest_sha256=sha256(path / "manifest.json"), did_analysis=analysis, fields=results)
+    if not baseline and current_melt is not None:
+        aligned = dict(target, basal_melt_field=current_melt)
+        partition = partition_errors({k: arrays[k][row_maps[k]] for k in SCORED}, aligned)
+        result["current_melt_partition"] = partition
+    if analysis and ":forecast-means-v1" in run_id:
+        require(not baseline and current_melt is not None, "missing contemporaneous melt target")
+        rmse = {k: results[k]["ensemble_mean_rmse"] for k in SCORED}
+        rmse["basal_melt_field"] = partition["melt_rmse"]
+        result["updates"] = score_forecast(
+            root / "output/_forecast_means" / f"forecast_{step:08d}.npz",
+            year, run_id, meta, record, row_maps, aligned, rmse)
+        result["forecast_means_sha256"] = meta["forecast_means_sha256"]
+    return result
 
 
 def verify_study(candidate, paired_enkf, study):
@@ -213,6 +249,8 @@ def compare(candidate, baseline, through_year=82, paired_enkf=None, study_seed=N
                   if through_year == 82 or int(p.stem.split("_")[-1]) < through_year * STEPS}
         require(expected == actual, f"{label} analysis schedule differs")
         run_id = json.loads((diag / min(expected)).read_text())["run_id"]
+        require((":forecast-means-v1" in run_id) == bool(opt.get("pig_save_forecast_means")),
+                "forecast mean capture disagrees with run identity")
         runs[label] = dict(run_id=run_id, filter=opt["filter_type"], root=str(root),
                            params_sha256=sha256(root / "params.yaml"))
         if label != "baseline":
@@ -257,10 +295,12 @@ def compare(candidate, baseline, through_year=82, paired_enkf=None, study_seed=N
         for year in years:
             target = {name: state[i * NODES:(i + 1) * NODES, year * STEPS]
                       for i, name in enumerate(FIELDS) if name in SCORED}
+            # The frozen forcing saved at k+1 uses geometry at k. No sample follows year 82.
+            current_melt = state[4 * NODES:5 * NODES, year * STEPS + 1] if year < 82 else None
             row = {"year": year}
             for label, root in roots.items():
                 row[label] = score_checkpoint(root, year, runs[label]["run_id"], label == "baseline",
-                                              fingerprint, maps, target)
+                                              fingerprint, maps, target, current_melt)
             row["rmse_change_vs_baseline"] = {
                 field: row["candidate"]["fields"][field]["ensemble_mean_rmse"]
                 - row["baseline"]["fields"][field]["ensemble_mean_rmse"] for field in SCORED}

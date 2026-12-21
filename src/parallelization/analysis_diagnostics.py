@@ -71,7 +71,7 @@ class NativeAnalysisDiagnostics:
     """
 
     def __init__(self, layout, number_of_members, topology, truth_owned=None, field_lower_bounds=None,
-                 identity_observations=None):
+                 identity_observations=None, forecast_mean_fields=()):
         self.layout, self.topology = layout, topology
         self.lower_bounds = dict(field_lower_bounds or {})
         if any(not np.isfinite(float(value)) for value in self.lower_bounds.values()):
@@ -86,6 +86,14 @@ class NativeAnalysisDiagnostics:
         else:
             self.fields = {"state": slice(0, layout.owned_size)}
             self.global_intervals = {"state": [layout.owned_start, layout.owned_stop]}
+        self.forecast_means = {}
+        if forecast_mean_fields:
+            if topology.spatial_ranks != 1 or not set(forecast_mean_fields).issubset(self.fields):
+                raise ValueError("Forecast means require one spatial rank and all requested fields")
+            if topology.is_ensemble_root:
+                for name in forecast_mean_fields:
+                    owned = self.fields[name]
+                    self.forecast_means[name] = np.full(owned.stop - owned.start, np.nan)
         self.observations = (_identity_data(identity_observations, self.global_intervals)
                              if identity_observations is not None else None)
         self.truth = None if truth_owned is None else np.asarray(truth_owned, dtype=float)
@@ -113,6 +121,8 @@ class NativeAnalysisDiagnostics:
                     continue
                 block = np.asarray(members[begin-rows.start:end-rows.start], dtype=float)
                 item = self.stats[stage][name]
+                if stage == "forecast" and name in self.forecast_means:
+                    self.forecast_means[name][begin-owned.start:end-owned.start] = block.mean(axis=1)
                 if stage == "forecast" and self.observations is not None:
                     start = self.global_intervals[name][0] + begin - owned.start
                     _observe_innovations(item, self.observations, start, block)
@@ -135,6 +145,33 @@ class NativeAnalysisDiagnostics:
                 item["member_max"] = high if item["member_max"] is None else max(item["member_max"], high)
         except Exception as exc:
             self.errors.append(f"{type(exc).__name__}: {exc}")
+
+    def write_forecast_means(self, directory, *, run_id, timestep, model_time):
+        """Root-only. A file is valid only with a matching committed checkpoint digest."""
+        if self.errors or not self.forecast_means:
+            raise ValueError("Missing or invalid forecast means")
+        for name, values in self.forecast_means.items():
+            item = self.stats["forecast"][name]
+            if item["rows"] != values.size or item["nonfinite"] or not np.isfinite(values).all():
+                raise ValueError(f"Incomplete or duplicated forecast rows for {name}")
+        directory = Path(directory)
+        directory.mkdir(parents=True, exist_ok=True)
+        target = directory / f"forecast_{int(timestep):08d}.npz"
+        if target.exists():
+            with np.load(target, allow_pickle=False) as saved:
+                if (saved["run_id"].item() != run_id or saved["timestep"].item() != timestep
+                        or saved["model_time"].item() != model_time):
+                    raise ValueError("Existing forecast means belong to a different run or step")
+        fd, temporary = tempfile.mkstemp(prefix=".forecast-", dir=directory)
+        try:
+            with os.fdopen(fd, "wb") as stream:
+                np.savez(stream, run_id=run_id, timestep=int(timestep), model_time=float(model_time),
+                         **self.forecast_means)
+            digest = hashlib.sha256(Path(temporary).read_bytes()).hexdigest()
+            os.replace(temporary, target)
+            return digest
+        finally:
+            Path(temporary).unlink(missing_ok=True)
 
     def observe_snapshot(self, stage, snapshot, *, row_chunk_size):
         for rows, members in iter_local_ensemble_row_blocks(
@@ -186,7 +223,7 @@ class NativeAnalysisDiagnostics:
 
 def prepare_analysis_diagnostics(layout, number_of_members, topology, *, truth_file=None,
                                  reference_rows=None, column=None, field_lower_bounds=None,
-                                 identity_observations=None):
+                                 identity_observations=None, forecast_mean_fields=()):
     """Read one reference snapshot on ensemble roots; broadcast setup errors."""
     truth, diagnostic, error = None, None, None
     try:
@@ -211,7 +248,7 @@ def prepare_analysis_diagnostics(layout, number_of_members, topology, *, truth_f
                                  if np.all(np.diff(selected) == 1) else selected)
                     truth[indices] = dataset[selection, int(column)]
         diagnostic = NativeAnalysisDiagnostics(layout, number_of_members, topology, truth,
-                                                field_lower_bounds, identity_observations)
+                                                field_lower_bounds, identity_observations, forecast_mean_fields)
     except Exception as exc:
         error = f"{type(exc).__name__}: {exc}"
     errors = [value for value in topology.world.allgather(error) if value]
