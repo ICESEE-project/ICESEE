@@ -1,0 +1,5 @@
+filter,seed,mean_amplitude_m_per_year,global_increment_factor,forecast_h_sd,raw_h_sd,controlled_h_sd,balanced_h_sd,forecast_melt_sd,raw_melt_sd,controlled_melt_sd,balanced_melt_sd
+EnKF,137,71.6508,0.722847285692371,2.185,0.461,1.371,1.592,2.784,0.052,1.539,2.114
+EnKF,211,71.6336,0.681205599690619,2.073,0.442,1.302,1.543,2.728,0.053,1.520,2.073
+LETKF,137,71.7138,1.0,1.818,0.042,1.098,1.097,2.564,0.187,1.440,1.816
+LETKF,211,71.6142,1.0,1.771,0.043,1.070,1.070,2.526,0.199,1.412,1.804

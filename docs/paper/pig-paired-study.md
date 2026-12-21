@@ -30,6 +30,83 @@ files. The CSV retains checkpoint and forecast file digests for each row.
 The source reports are `paired-<seed>-17447366.json` in
 `pig82-long-ee0d120-summary/surface-and-state-y65`.
 
+## Why analyzed melt error peaks at year 53
+
+The [error partition](evidence/pig-rtpp60-melt-partition.csv) uses the
+60% relaxation runs and the reference forcing aligned to current geometry.
+A mixed node is one where at least one member has positive basal melt and
+at least one has zero melt. Each date and seed uses its own set of mixed
+nodes. The right panel divides squared error at mixed nodes summed across
+both seeds by the corresponding total. Percentages refer to mesh nodes.
+The mesh is nonuniform, so they cannot be read as fractions of glacier area.
+
+![Melt error, mixed nodes and their contribution to squared error](figures/pig-rtpp60-melt-attribution.png)
+
+| Filter | Seed | Mixed nodes out of 54,123 | Share of squared melt error | Estimated amplitude (m/yr) |
+| --- | ---: | ---: | ---: | ---: |
+| EnKF | 137 | 377 | 99.9860% | 71.6508 |
+| EnKF | 211 | 395 | 99.9771% | 71.6336 |
+| LETKF | 137 | 255 | 99.9998% | 71.7138 |
+| LETKF | 211 | 276 | 99.9584% | 71.6142 |
+
+The reference amplitude at year 53 is 20 + 80 × 53/82 = 71.7073 m/yr.
+The [stage diagnostics](evidence/pig-rtpp60-year53-stages.csv) give the
+mean of the 48 estimated amplitudes. With the same fixed draft profile
+and reference activity at every point, the absolute error of that mean
+bounds the rate-only RMSE from above, since the unit profile ranges from
+zero to one. Pooling those upper bounds across the two seeds gives less
+than 0.067 m/yr for each filter. The measured RMSEs exceed 1.13 m/yr.
+Amplitude errors alone cannot explain the peak under this matched law.
+
+| Pooled melt RMSE (m/yr) | Year 51 after update | Year 53 before update | Year 53 after update | Reduction at year 53 |
+| --- | ---: | ---: | ---: | ---: |
+| EnKF | 1.109 | 1.570 | 1.202 | 23.4% |
+| LETKF | 1.038 | 1.483 | 1.136 | 23.4% |
+
+For both filters the error accrued during two years of forecast exceeded
+the correction at year 53. In the model, a member's fixed draft profile
+is multiplied by an estimated amplitude and a binary flotation mask.
+`modelfunc/flotationMask.py` classifies a node as floating when the smoothed
+surface minus flotation height is below −1 m. Small surface changes near
+that threshold can switch a member's melt from zero to the full local
+rate. The mixed-node partition establishes where the errors occur. It
+does not establish how close the reference was to the threshold or why
+so many nodes changed classification in this period.
+
+### Spread and the physical update
+
+At year 53 LETKF thickness spread was 1.084 m and thickness RMSE was
+0.054 m. EnKF spread was 1.568 m and RMSE was 0.271 m. The resulting ratios
+were 19.93 and 5.78. LETKF has the larger ratio despite its smaller spread
+because its mean error is very small. Pooling the 13 dates from years
+41 to 65 gives ratios of 12.04 and 5.46 respectively.
+
+For LETKF seed 137 at year 53 the raw thickness update reduced spread
+from 1.818 to 0.042 m. The configured controls, including inflation and
+relaxation toward prior perturbations, brought it back to 1.098 m. The
+final spread was 1.097 m. EnKF seed 137 went from 2.185 to 0.461 to
+1.371 to 1.592 m. The final stage includes both the thickness guard and
+physical rebalancing. The guard accepted 72.3% and 68.1% of the proposed
+EnKF increments across the domain, and 100% of both LETKF increments.
+Global attenuation alone therefore cannot account for the shared peak.
+
+The stage CSV records year-53 diagnostics from `analysis_00001059.json`
+and the analysis increment records in the solver logs. Spread values are
+rounded to three decimals and mean amplitudes to four. To regenerate the
+figure run `python scripts/benchmarks/plot_pig_melt_attribution.py`.
+The separate offline `pace/audit_melt_support.py` checks the smoothed
+flotation rule against member fields at year 53 and recomputes melt
+errors holding rate or activity fixed. The PACE task is `17450437` in
+`pig82-long-ee0d120-summary/surface-and-state-y65`. Its results still
+require verification.
+
+A targeted next experiment would vary only the thickness relaxation
+coefficient while keeping the melt coefficient, forcing, observations
+and seeds fixed. Check the frequency of unanimous wrong activity as well
+as mixed-node counts, melt RMSE, thickness RMSE and forecast uncertainty.
+A narrower ensemble can agree on the wrong activity. Keep the reference
+mask exclusively in offline diagnostics.
+
 ## Earlier experiments
 
 The [completed 82-year comparison](pig-melt-forecast-20261220.md)
