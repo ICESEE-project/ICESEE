@@ -1,4 +1,5 @@
 """Uniform-node diagnostics from the paired 48-member PIG checkpoint scores."""
+import csv
 import json
 from pathlib import Path
 
@@ -67,6 +68,123 @@ def rmse_summary(record):
     return "\n".join(lines)
 
 
+def load_original(record, directory=ARCHIVE.parent):
+    """Align original forecasts and accepted updates with verified checkpoint scores."""
+    validate_record(record)
+    directory = Path(directory)
+    partial = json.loads((directory / "pig-original-letkf-y35.json").read_text())
+    if (partial["status"] != "verified_partial" or partial["weighting"] != record["weighting"]
+            or partial["truth_sha256"] != record["truth_sha256"]
+            or partial["runs"]["enkf"]["params_sha256"] != record["runs"]["baseline"]["params_sha256"]
+            or partial["first_forecast_matched"] is not True or partial["radius_km"] != 50
+            or partial["rejected_year"] != 37 or partial["last_analysis_year"] != 35
+            or [row["year"] for row in partial["results"]] != YEARS[:11]):
+        raise ValueError("Expected original 50 km LETKF scores through year 35")
+    rows = {"enkf": [r["baseline"] for r in record["results"]], "letkf": partial["results"]}
+    with (directory / "pig-original-analyses.csv").open(newline="") as source:
+        events = list(csv.DictReader(source))
+    out = {}
+    for name, saved in rows.items():
+        years = YEARS[:len(saved)]
+        analysis = [year for year, row in zip(years, saved) if row["did_analysis"]]
+        if analysis != [y for y in years if y <= 65]:
+            raise ValueError("Unexpected original observation schedule")
+        out[name] = {}
+        for field in FIELDS:
+            data = [r for r in events if r["filter"] == name and r["field"] == field]
+            if [int(r["year"]) for r in data] != analysis:
+                raise ValueError("Missing or duplicated original analysis")
+            series = {"years": years, "analysis_years": analysis}
+            for label, metric in (("rmse", "ensemble_mean_rmse"), ("rms_sd", "rms_member_sd")):
+                values = np.array([r["fields"][field][metric] for r in saved])
+                balanced = np.array([float(r["analysis_" + label]) for r in data])
+                prior = np.array([float(r["prior_" + label]) for r in data])
+                if (not np.allclose(values[:len(data)], balanced, rtol=1e-10, atol=1e-12)
+                        or any(not np.isfinite(x).all() or (x <= 0).any() for x in (values, prior))):
+                    raise ValueError("Original diagnostics disagree with the checkpoint scores")
+                series[label], series["prior_" + label] = values, prior
+            out[name][field] = series
+    return out
+
+
+def plot_original(record, original, run=None):
+    """Four trajectories or one original run with its pre-update forecasts."""
+    import matplotlib.pyplot as plt
+    from matplotlib.ticker import FuncFormatter, LogLocator
+
+    if run not in (None, "enkf", "letkf"):
+        raise ValueError("Expected enkf or letkf")
+    partial = run == "letkf"
+    ink = "#1B3244"
+    title = {None: "Original and revised runs", "enkf": "Original EnKF",
+             "letkf": "Original LETKF   /   50 km"}[run]
+    caption = ("The year-37 update was rejected. The last accepted analysis was year 35."
+               if partial else "Shading marks the free forecast after year 65.")
+    if run is None:
+        caption += "  The original LETKF stops at year 35 before its rejected year-37 update."
+    fig, axes = plt.subplots(2, 3, sharex=True, figsize=(12, 6.5))
+    fig.subplots_adjust(left=.078, right=.986, top=.765, bottom=.105, wspace=.23, hspace=.2)
+    fig.text(.078, .945, title, color=ink, weight="bold", fontsize=15)
+    fig.text(.078, .889, caption, color=ink, fontsize=10)
+    for col, (field, label) in enumerate(FIELDS.items()):
+        upper, lower = axes[:, col]
+        upper.set_title(label, loc="left", fontsize=11, color=ink, weight="bold")
+        for ax in (upper, lower):
+            if partial:
+                ax.set_xlim(14.5, 37.5)
+                ax.set_xticks([15, 19, 23, 27, 31, 35, 37])
+                ax.axvline(37, color="#9A3840", ls="--", lw=1)
+            else:
+                ax.set_xlim(14, 83)
+                ax.set_xticks([15, 25, 35, 45, 55, 65, 82])
+                ax.axvspan(65, 83, color="#E7F0F4", zorder=0)
+            ax.grid(axis="y", color="#D4DFE5", lw=.65)
+            ax.spines[["top", "left", "right"]].set_visible(False)
+            ax.spines["bottom"].set_color("#99AAB4")
+            ax.tick_params(which="both", length=0, colors="#384F60")
+            if ax is lower and partial:
+                ax.set_yticks([.2, .4, .6, .8, 1., 1.2, 1.4, 1.6])
+                ax.set_ylim(.15, 1.7)
+            elif ax is lower or run is None:
+                ax.set_yscale("log")
+                ax.yaxis.set_major_locator(LogLocator(base=10, subs=(1, 2, 5), numticks=20))
+                ax.yaxis.set_major_formatter(FuncFormatter(lambda x, _: f"{x:g}"))
+                ax.minorticks_off()
+        lower.axhline(1, color="#465B6B", ls=":", lw=1.5)
+        def draw(years, error, spread, name, color, marker, style):
+            for ax, data in ((upper, error), (lower, spread / error)):
+                ax.plot(years, data, label=name, color=color, marker=marker,
+                        markersize=4, linewidth=1.6, linestyle=style)
+
+        if run is None:
+            for key, name, color, marker in [("enkf", "Original EnKF", "#64748B", "s"),
+                                              ("letkf", "Original LETKF", "#82458C", "D")]:
+                d = original[key][field]
+                draw(d["years"], d["rmse"], d["rms_sd"], name, color, marker, "--")
+            for key, color, marker in [("paired_enkf", "#006D91", "o"), ("candidate", "#B94715", "^")]:
+                draw(YEARS, _series(record, key, field), _series(record, key, field, "rms_member_sd"),
+                     "Revised LETKF" if key == "candidate" else RUNS[key], color, marker, "-")
+        else:
+            d = original[run][field]
+            years = d["analysis_years"]
+            n = len(years)
+            draw(years, d["prior_rmse"], d["prior_rms_sd"], "Prior forecast", "#607487", "s", "--")
+            draw(years, d["rmse"][:n], d["rms_sd"][:n], "Accepted analysis",
+                 "#82458C" if partial else "#006D91", "o", "-")
+            if not partial:
+                # The year-65 analysis initializes the unobserved forecast.
+                for ax, series in ((upper, d["rmse"]), (lower, d["rms_sd"] / d["rmse"])):
+                    ax.plot(d["years"][n-1:n+1], series[n-1:n+1], color="#B94715", lw=1.6)
+                draw(d["years"][n:], d["rmse"][n:], d["rms_sd"][n:], "Free forecast", "#B94715", "^", "-")
+            upper.set_ylim(bottom=0)
+    axes[0, 0].set_ylabel("Ensemble mean RMSE", color=ink)
+    axes[1, 0].set_ylabel("Spread / RMSE", color=ink)
+    fig.legend(*axes[0, 0].get_legend_handles_labels(), frameon=False, ncol=4, loc="upper left",
+               bbox_to_anchor=(.067, .875), labelcolor=ink)
+    fig.text(.53, .025, "Model year", ha="center", color=ink)
+    return fig
+
+
 def plot_scores(record, run=None):
     """Compare the revised pair, or show one filter's errors, spread and bias."""
     import matplotlib.pyplot as plt
@@ -96,7 +214,6 @@ def plot_scores(record, run=None):
             ax.spines[["top", "left", "right"]].set_visible(False)
             ax.spines["bottom"].set_color("#99AAB4")
             ax.tick_params(which="both", length=0, colors="#384F60")
-        upper.set_ylim(bottom=0, auto=True)
         lower.axhline(1 if both else 0, color="#465B6B", ls=":", lw=1.5)
         errors = {k: _series(record, k, field) for k in PAIR}
         spreads = {k: _series(record, k, field, "rms_member_sd") for k in PAIR}

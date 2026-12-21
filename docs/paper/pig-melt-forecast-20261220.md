@@ -1,5 +1,9 @@
 # Pine Island Glacier melt forecasts with an evolving floating mask
 
+The [results notebook](../../applications/icepack_model/examples/idealized_pig/read_results.ipynb)
+shows the paired and individual filters. The [paired study](pig-paired-study.md)
+describes replication, sensitivities and an offline uncertainty check.
+
 ## Completed 82-year comparison
 
 Both filters completed all 1,640 model steps, including 17 years without

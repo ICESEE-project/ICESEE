@@ -218,7 +218,21 @@ def test_paired_notebook_without_history(tmp_path, monkeypatch):
                 exec("".join(cell["source"]), ns)
         assert not ns["read_history"] and not ns["figures"]
         figs = ns["comparison_figures"]
-        assert set(figs) == {"enkf_vs_letkf", "revised_enkf", "letkf"}
+        assert set(figs) == {"enkf_vs_letkf", "revised_enkf", "letkf", "original_enkf",
+                             "original_letkf", "original_vs_revised"}
+        combined = figs["original_vs_revised"].axes[0].lines
+        assert [len(line.get_xdata()) for line in combined] == [30, 11, 30, 30]
+        assert [line.get_xdata()[-1] for line in combined] == [82, 35, 82, 82]
+        assert combined[1].get_ydata()[-1] == pytest.approx(16.2763, abs=.0001)
+        for key, last in (("enkf", 65), ("letkf", 35)):
+            lines = {line.get_label(): line for line in figs["original_" + key].axes[0].lines}
+            assert lines["Prior forecast"].get_xdata()[-1] == last
+            assert lines["Prior forecast"].get_ydata()[0] == pytest.approx(9.00114, abs=.00001)
+            assert lines["Accepted analysis"].get_xdata()[-1] == last
+            if key == "enkf":
+                assert list(lines["Free forecast"].get_xdata()) == [70, 75, 80, 82]
+            else:
+                assert "Free forecast" not in lines
         pair = figs["enkf_vs_letkf"].axes
         assert len(pair) == 6 and pair[3].get_yscale() == "log"
         for i, key in enumerate(["revised_enkf", "letkf"]):
@@ -256,3 +270,26 @@ def test_malformed_paired_archive():
     data["results"][0]["candidate"]["fields"]["s"]["rms_member_sd"] = np.nan
     with pytest.raises(ValueError, match="Invalid"):
         validate_record(data)
+
+
+def test_original_pair_refuses_invented_dates_and_changed_metrics(tmp_path):
+    from ICESEE.src.postprocessing.pig_comparison import ARCHIVE, load_original, load_scores
+
+    scores = load_scores()
+    name = "pig-original-letkf-y35.json"
+    original = json.loads((ARCHIVE.parent / name).read_text())
+    (tmp_path / name).write_text(json.dumps(dict(original, last_analysis_year=37)))
+    with pytest.raises(ValueError, match="year 35"):
+        load_original(scores, tmp_path)
+    (tmp_path / name).write_text(json.dumps(original))
+    name = "pig-original-analyses.csv"
+    lines = (ARCHIVE.parent / name).read_text().splitlines()
+    (tmp_path / name).write_text("\n".join(lines[:-1]))
+    with pytest.raises(ValueError, match="Missing"):
+        load_original(scores, tmp_path)
+    last = lines[-1].split(",")
+    last[5] = "1.0"
+    lines[-1] = ",".join(last)
+    (tmp_path / name).write_text("\n".join(lines))
+    with pytest.raises(ValueError, match="disagree"):
+        load_original(scores, tmp_path)
