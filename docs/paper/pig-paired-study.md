@@ -268,3 +268,10 @@ for local handling whenever a global thickness constraint would attenuate
 the update. Centering rescales noise by the square root of N/(N−1) and
 induces negative pairwise correlation. None of these settings change the
 production defaults or the full moderate-relaxation runs.
+
+The joint PACE summary job `17431596` depends on successful completion of
+all four paired scores (`17430570`, `17430573`, `17431575`, `17431577`).
+The analysis checkout is `letkf-r3-long-ee0d120`. Its expected report path
+is `pig82-long-ee0d120-summary/report-17431596/long-term.json`.
+Submission establishes no accuracy result. The notebook's new melt panel
+uses the completed archived runs only.
