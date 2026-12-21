@@ -205,3 +205,54 @@ def test_reader_import_does_not_initialize_mpi_or_model():
             "assert 'mpi4py.MPI' not in sys.modules; assert 'firedrake' not in sys.modules; "
             "assert 'ICESEE.config._utility_imports' not in sys.modules")
     subprocess.run([sys.executable, "-c", code], check=True, env=os.environ.copy())
+
+
+def test_paired_notebook_without_history(tmp_path, monkeypatch):
+    monkeypatch.delenv("ICESEE_DATA_PATH", raising=False)
+    monkeypatch.setenv("ICESEE_SOURCE_ROOT", str(ROOT))
+    monkeypatch.chdir(tmp_path)
+    ns = {"__name__": "__main__"}
+    try:
+        for cell in json.loads(NOTEBOOK.read_text())["cells"]:
+            if cell["cell_type"] == "code":
+                exec("".join(cell["source"]), ns)
+        assert not ns["read_history"] and not ns["figures"]
+        figs = ns["comparison_figures"]
+        assert set(figs) == {"enkf_vs_letkf", "revised_enkf", "letkf"}
+        pair = figs["enkf_vs_letkf"].axes
+        assert len(pair) == 6 and pair[3].get_yscale() == "log"
+        for i, key in enumerate(["revised_enkf", "letkf"]):
+            ax = figs[key].axes
+            errors, spread = (line.get_ydata() for line in ax[0].lines)
+            np.testing.assert_array_equal(pair[0].lines[i].get_ydata(), errors)
+            np.testing.assert_allclose(pair[3].lines[i+1].get_ydata(), spread / errors)
+            assert errors[-1] == pytest.approx([5.470, 4.860][i], abs=.0005)
+            assert ax[3].lines[1].get_ydata()[-1] == pytest.approx([.012, .081][i], abs=.0005)
+        for a, b in zip(figs["revised_enkf"].axes, figs["letkf"].axes):
+            assert a.get_ylim() == b.get_ylim()
+        summary = ns["rmse_summary"](ns["scores"])
+        for reduction in ("92.6%", "91.5%", "91.3%", "11.2%", "9.0%", "7.3%", "-156.8%"):
+            assert reduction in summary
+    finally:
+        plt.close("all")
+
+
+def test_malformed_paired_archive():
+    from ICESEE.src.postprocessing.pig_comparison import load_scores, validate_record
+
+    data = load_scores()
+    data["runs"]["candidate"]["filter"] = "EnKF"
+    with pytest.raises(ValueError, match="LETKF"):
+        validate_record(data)
+    data = load_scores()
+    data["runs"]["candidate"]["observation_sha256"] = "different"
+    with pytest.raises(ValueError, match="observations"):
+        validate_record(data)
+    data = load_scores()
+    data["results"][-1]["paired_enkf"]["did_analysis"] = True
+    with pytest.raises(ValueError, match="dates"):
+        validate_record(data)
+    data = load_scores()
+    data["results"][0]["candidate"]["fields"]["s"]["rms_member_sd"] = np.nan
+    with pytest.raises(ValueError, match="Invalid"):
+        validate_record(data)
