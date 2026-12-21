@@ -3,8 +3,8 @@
 The matched experiment uses 48 members on 16 ranks per filter. Jules's
 32-member experiment provides the historical configuration and frozen data.
 The first 48-member EnKF completed. The original LETKF stopped at year 37.
-See [adaptive recovery](adaptive-analysis-recovery.md) and the
-[melt experiment](pig-melt-forecast-20261220.md) for subsequent tests.
+Following the [adaptive recovery tests](adaptive-analysis-recovery.md),
+both revised filters completed the [82-year melt experiment](pig-melt-forecast-20261220.md).
 The remaining sections record the original 17 December design.
 
 ## Matched reference and inputs

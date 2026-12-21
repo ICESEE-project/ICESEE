@@ -1,8 +1,11 @@
 # ICESEE LETKF revision 3: research record
 
-Updated 20 December 2026. The [PIG melt study](pig-melt-forecast-20261220.md)
-records the 82-year EnKF error diagnosis, matched filter design, causal
-forecast model and restart checks. Its [inflation data](evidence/pig-enkf-inflation.csv)
+Updated 21 December 2026. The [completed PIG melt study](pig-melt-forecast-20261220.md)
+records the matched 82-year simulations, causal forecast model and restart
+checks. At year 82, thickness RMSE was 5.47 m for revised EnKF and 4.86 m
+for LETKF. Revised EnKF had smaller surface errors on 25 of 26 analysis
+dates. Both ensembles retained excess spread. The [accuracy figure](figures/pig-melt-comparison.pdf)
+is separate from strong scaling. The [inflation data](evidence/pig-enkf-inflation.csv)
 cover all 26 analyses and four subsequent forecast dates. The [experiment
 plan](experiment-plan.md) fixes the F3 comparison rules. The
 [implementation tracker](../letkf-r3-implementation-tracker.md) records

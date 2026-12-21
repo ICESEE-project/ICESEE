@@ -1,5 +1,69 @@
 # Pine Island Glacier melt forecasts with an evolving floating mask
 
+## Completed 82-year comparison
+
+Both filters completed all 1,640 model steps, including 17 years without
+observations. At year 82, LETKF reduced thickness RMSE by 11.2%, surface
+RMSE by 9.0% and melt RMSE by 7.3% relative to the revised EnKF. These
+differences are much smaller than the gains from changing the forcing and
+uncertainty model in the EnKF. The latter comparison changed several
+settings together and cannot isolate their individual contributions.
+
+| Year | Filter | Thickness RMSE (m) | Surface RMSE (m) | Melt RMSE (m/yr) |
+| ---: | --- | ---: | ---: | ---: |
+| 65 | Original EnKF | 24.425 | 3.362 | 20.910 |
+| 65 | Revised EnKF | 1.886 | 0.214 | 1.893 |
+| 65 | LETKF | 1.806 | 0.550 | 1.670 |
+| 82 | Original EnKF | 73.691 | 15.243 | 28.076 |
+| 82 | Revised EnKF | 5.470 | 1.303 | 2.447 |
+| 82 | LETKF | 4.860 | 1.186 | 2.269 |
+
+![Pine Island Glacier analysis and free forecast errors and spread ratios](figures/pig-melt-comparison.png)
+
+The [figure](figures/pig-melt-comparison.pdf) uses logarithmic vertical axes.
+Markers show 26 analyses and four free forecasts at years 70, 75, 80 and
+82. Lines connect sampled dates. Run
+`python scripts/benchmarks/plot_pig_melt_comparison.py` from the repository
+root to regenerate it from the [paired scores](evidence/pig-paired-y82-17395118.json).
+
+**The ranking depends on the field and date.** Compared with revised EnKF,
+LETKF had lower thickness RMSE at 22 of 26 analyses and lower melt RMSE
+at 18. Revised EnKF had lower surface RMSE at 25 of 26 analyses. The
+mean of the 26 surface RMSEs was 0.290 m for revised EnKF and 0.525 m for
+LETKF. At the four free-forecast dates LETKF had lower thickness, surface
+and melt RMSE on two, three and four dates respectively. The year-82
+advantage does not establish a uniformly better filter.
+
+**Uncertainty remains poorly calibrated.** At year 82 revised EnKF and
+LETKF thickness RMS spreads were 12.683 and 11.364 m, both more than
+twice the corresponding error. Their signed thickness biases were +0.012
+and +0.081 m. The original EnKF had too little late spread. Both revised
+ensembles have excess spread in this experiment. Multiple seeds, an
+independent prior and withheld measurements are needed to assess robustness.
+
+**Numerical recovery.** The 20 km LETKF completed both previous failure
+dates. At year 23 the full update was accepted to numerical precision.
+At year 37 local limiting affected four of 54,123 nodes with a minimum
+factor of 0.291. Across the 26 analyses, local limiting occurred 15 times,
+affected at most 26 nodes in one analysis and never suppressed an update
+entirely. Both filters retained the 30 m thickness floor at all scored
+dates. The new melt model also changed the forecasts, so the comparison
+does not isolate the effect of the limiter.
+
+**Checks and retained evidence.** The [EnKF scores](evidence/pig-enkf-y82-17395116.json)
+exactly reproduced all 26 prior analysis scores. The paired scorer reproduced
+the EnKF and original baseline values at all 30 dates. Both filters had
+identical first-forecast digests for all five fields, used the same physical
+inputs and surface observations, and reported no truth access in their
+52 analysis records. Both final checkpoint manifests contain member IDs
+0–47 exactly once. The [analysis diagnostics](evidence/pig-analysis-diagnostics.csv)
+record surface innovations, melt amplitudes and slopes, and increment limits.
+Blank limit columns indicate which of the uniform or local policies was
+inactive. Recomputing slopes from each filter's previous and current
+accepted means reproduced all 52 values. LETKF entered the free forecast
+at 83.785 m/yr with a slope of +0.996 m/yr². Its final analysis had RMS
+surface innovation 0.523 m against 1.999 m expected.
+
 ## What failed in the earlier EnKF
 
 The 48-member EnKF remained numerically stable and improved on the
@@ -177,7 +241,7 @@ to a uniform offset. At year 25, the thickness safeguard scaled the increment
 by 0.9594 and the minimum balanced thickness remained 30 m. The surface
 RMS innovation of 0.500 m was still well below the expected 3.265 m.
 This EnKF result cannot establish recovery of the earlier LETKF failure
-at year 23. The paired LETKF awaits the full EnKF screen.
+at year 23. The completed LETKF results above address that test directly.
 
 ## EnKF at the midpoint of the observation sequence
 
@@ -194,10 +258,10 @@ surface RMSE on 11 of 13 dates. The exceptions were years 21 and 23.
 At year 37 the EnKF accepted 65.3% of the proposed increment and retained
 the 30 m thickness floor. The learned melt trend was +1.464 m/yr² after
 year 37 and +1.316 m/yr² after year 39. The earlier failure at year 37 was
-in LETKF, which still awaits the EnKF screen. At year 39 the surface RMS
+in LETKF. At year 39 the surface RMS
 innovation was 0.732 m against 4.574 m expected, with 54,123 finite rows.
 The marked excess spread persists despite smaller errors in the ensemble
-mean. Skill in the free forecast remains untested.
+mean.
 
 ## Last EnKF analysis and start of the free forecast
 
@@ -221,11 +285,11 @@ minimum balanced thickness was 30 m. The last analyzed melt amplitude
 was 84.444 m/yr. Its estimated trend of +0.955 m/yr² carries into the
 17-year free forecast without further observations.
 
-Both year-65 errors required by the EnKF screen decreased. Release of
-the paired LETKF still requires successful year-82 verification. These
+Both year-65 errors required by the EnKF screen decreased. The subsequent
+year-82 comparison passed and released the paired LETKF. These
 single-seed synthetic results do not establish real-data performance.
 
-## PACE evidence on 20 December 2026
+## PACE evidence on 20–21 December 2026
 
 The simulation source is `e824691` and the hardened launch wrappers are
 at `644c7ea`. Main was current at `7afc3c1`. Case directories relative to
@@ -242,9 +306,10 @@ The frozen truth file has SHA-256
 | 17394473, 17394568 | EnKF and LETKF four-member, three-step Icepack pilots completed. Initial forecast digests agreed in h, u, v, s and melt. All three checkpoints retained the expected amplitude history. |
 | 17394692 | A deliberately inconsistent third event drove amplitude to zero and trend to −3. A fresh process reproduced all 20 member-field arrays exactly. |
 | 17394803 | With the pilot's own forecast surface as an artificial third event, RMS innovation was zero, amplitude 33.2187 m/yr and trend +3. All 20 restarted arrays matched exactly away from the lower bound. |
-| 17394566 | All 26 EnKF analyses through year 65 verified. The free forecast to year 82 is running. |
-| 17395116 | Offline EnKF scoring and screening after a successful full run. Replaced pending job 17394567 to enforce input-check failures after environment activation. |
-| 17395117, 17395118 | Full LETKF and offline paired scoring queued with success dependencies. |
+| 17394566 | EnKF completed in 10 h 07 min 54 s. |
+| 17395116 | EnKF passed all four endpoint comparisons. This replaced pending job 17394567 to enforce input-check failures after environment activation. |
+| 17395117 | LETKF completed in 11 h 34 min 03 s. |
+| 17395118 | Paired scoring passed all 30 dates. Both filters completed 78,720 member forecasts each on the first attempt. |
 
 The short pilots used two events at 0.05 and 0.10 years. Their respective
 mean squared standardized innovations were 1.00024 and 1.00253 for EnKF,
