@@ -122,8 +122,14 @@
 | `obs_max_time` | The application may declare nt explicitly because timesteps_per_year has application-specific units. Otherwise retain the historical loader default, num_years * timesteps_per_year. Application drivers resolve their own time grid before forecasting. | Unknown | Computed | No | None | Dictionary |
 | `obs_node_coords` | Add model and analysis options to the canonical runtime context. | Unknown | Computed | No | None | Dictionary |
 | `obs_start_time` | The application may declare nt explicitly because timesteps_per_year has application-specific units. Otherwise retain the historical loader default, num_years * timesteps_per_year. Application drivers resolve their own time grid before forecasting. | Unknown | Computed | No | None | Dictionary |
+| `observation_calendar` | Add model and analysis options to the canonical runtime context. | Unknown | Computed | No | None | Dictionary |
+| `observation_coordinate_system` | Add model and analysis options to the canonical runtime context. | Unknown | Computed | No | None | Dictionary |
+| `observation_coordinate_units` | Add model and analysis options to the canonical runtime context. | Unknown | Computed | No | None | Dictionary |
+| `observation_data_file` | Add model and analysis options to the canonical runtime context. | Unknown | Computed | No | None | Dictionary |
+| `observation_expected_units` | Add model and analysis options to the canonical runtime context. | Unknown | Computed | No | None | Dictionary |
 | `observation_operator_storage` | Add model and analysis options to the canonical runtime context. | Unknown | Computed | No | None | Dictionary |
 | `observation_row_chunk_size` | Add model and analysis options to the canonical runtime context. | Unknown | Computed | No | None | Dictionary |
+| `observation_time_origin` | Add model and analysis options to the canonical runtime context. | Unknown | Computed | No | None | Dictionary |
 | `observations_available` | Add model and analysis options to the canonical runtime context. | Unknown | Computed | No | None | Dictionary |
 | `observed_params` | Add model and analysis options to the canonical runtime context. | Unknown | Computed | No | None | Dictionary |
 | `observed_vars` | Add model and analysis options to the canonical runtime context. | Unknown | Computed | No | None | Dictionary |
@@ -134,10 +140,10 @@
 | `partitioned_io_flag` | Add model and analysis options to the canonical runtime context. | Unknown | Computed | No | None | Dictionary |
 | `physics_bed_inference` | Add model and analysis options to the canonical runtime context. | Unknown | Computed | No | None | Dictionary |
 | `physics_smb_inference` | Add model and analysis options to the canonical runtime context. | Unknown | Computed | No | None | Dictionary |
+| `pig_allow_shared_geometry_prior` | Add model and analysis options to the canonical runtime context. | Unknown | Computed | No | None | Dictionary |
 | `process_noise_schedule` | Add model and analysis options to the canonical runtime context. | Unknown | Computed | No | None | Dictionary |
 | `random_field_method` | Re-apply normalized and command-line-resolved values after the raw YAML update.  Without this step, e.g. ``--Nens=40`` is silently replaced by the YAML value while constructing the canonical dictionary. | Unknown | Computed(random_field_method) | No | None | Dictionary |
 | `ranks_per_model` | The application may declare nt explicitly because timesteps_per_year has application-specific units. Otherwise retain the historical loader default, num_years * timesteps_per_year. Application drivers resolve their own time grid before forecasting. | Unknown | Computed | No | None | Dictionary |
-| `reference_data_path` | YAML configuration parameter for reference data path | Unknown | None | No | None | YAML |
 | `rel_vel_weight` | Add model and analysis options to the canonical runtime context. | Unknown | Computed | No | None | Dictionary |
 | `restart_enabled` | Add model and analysis options to the canonical runtime context. | Unknown | Computed | No | None | Dictionary |
 | `resume_from_checkpoint` | Add model and analysis options to the canonical runtime context. | Unknown | Computed | No | None | Dictionary |
