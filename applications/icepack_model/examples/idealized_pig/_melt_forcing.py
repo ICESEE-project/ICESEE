@@ -12,6 +12,11 @@ def melt_spatial_policy(options):
     policy = str(options.get("basal_melt_spatial_policy", "evolving_depth")).lower()
     if policy not in {"evolving_depth", "fixed_initial_depth"}:
         raise ValueError("basal_melt_spatial_policy must be evolving_depth or fixed_initial_depth")
+    profile = options.get("basal_melt_fixed_profile", "control")
+    if profile != "control" and (profile != "warm" or policy != "fixed_initial_depth"
+                                 or not options.get("observation_data_file")
+                                 or options.get("basal_melt_forecast") != "estimated_depth_law"):
+        raise ValueError("A warm fixed profile requires external observations and fixed depth-law melt")
     return policy
 
 
@@ -93,6 +98,12 @@ def melt_experiment_identity(options):
             "inflation_factor", "state_inflation_factor", "param_inflation_factor",
             "local_analysis", "global_analysis", "localization_flag", "localization_radius")
     payload = {key:options.get(key) for key in keys}
+    from ._geometry_prior import geometry_prior
+    prior = geometry_prior(options)
+    if prior:
+        payload["initial_geometry"] = prior
+    if options.get("basal_melt_fixed_profile") == "warm":
+        payload["basal_melt_fixed_profile"] = "warm"
     if mode == "estimated_depth_law":
         payload["depth_projection"] = "forecast-support-v2"
         payload["trend_settings"] = trend_settings(options)
@@ -144,6 +155,8 @@ def analysis_state_policy(options):
 
 
 def configure_melt_experiment(options):
+    from ._geometry_prior import geometry_prior
+    geometry_prior(options)
     trend_settings(options)
     from ICESEE.src.parallelization.forecast_recovery import ForecastRecoveryPolicy
     recovery = ForecastRecoveryPolicy.from_options(options)

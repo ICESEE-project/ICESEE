@@ -9,7 +9,7 @@
 
 World rank zero prepares the reference mesh and optional synthetic inputs. Each model
 group initializes persistent Firedrake fields on its spatial communicator;
-initial thickness is unperturbed. Observation rows are mapped from serial
+initial thickness is shared unless a spatial prior is requested. Observation rows are mapped from serial
 geometry to distributed ownership before analysis.
 
 The supported observation-error modes are legacy_prior_anomalies and
@@ -565,7 +565,7 @@ def run_icepack_execution_mode_3(**icesee_kwargs):
             row_maps={block.name: reference_to_layout for block in pool.layout.blocks},
         )
     # Apply the same configured forecast noise as modes 1/2, at the native
-    # model boundary. Initial thickness remains unperturbed. Noise is keyed
+    # model boundary. Forecast noise is keyed
     # in serial reference numbering, then scattered to physical owned rows.
     canonical_rows = np.concatenate([
         block.global_offset + owned_reference_nodes for block in pool.layout.blocks
@@ -577,7 +577,7 @@ def run_icepack_execution_mode_3(**icesee_kwargs):
     )
     if world_rank == 0:
         print("[ICESEE] Native forecast noise: canonical configured schedule; "
-              "initial fields unchanged; bounded leader compatibility workspace",flush=True)
+              "bounded leader compatibility workspace",flush=True)
     del reference_coords
     obs_positions, obs_local_indices = pool.route_observation_ids(
         translate_observation_ids(obs_indices, reference_to_layout),

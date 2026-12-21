@@ -31,6 +31,18 @@ LETKF = dict(filter_type="LETKF", pig_thickness_analysis="global", localization_
              localization_radius=20000., observation_error_model="diagonal",
              letkf_taper="gaspari_cohn", observation_row_chunk_size=512,
              letkf_target_chunk_size=64, analysis_memory_budget_mb=256)
+VARIANTS = ("control", "no-trend", "no-noise", "no-rtpp", "lower-inflation",
+            "geometry", "shifted-melt", "geometry-shifted-melt")
+
+
+def study_settings(seed, variant):
+    if seed is None and variant == "control":
+        return None
+    if type(seed) is not int or not 0 <= seed < 2**31:
+        raise ValueError("a study requires --study-seed in [0, 2**31)")
+    if variant not in VARIANTS:
+        raise ValueError("unknown study variant")
+    return dict(seed=seed, variant=variant)
 
 
 def digest(path):
@@ -52,7 +64,7 @@ def revision(source):
     return subprocess.check_output(["git", "-C", str(source), "rev-parse", "HEAD"], text=True).strip()
 
 
-def configure(base, case, algorithm, smoke):
+def configure(base, case, algorithm, smoke, study_seed=None, variant="control"):
     cfg = copy.deepcopy(base)
     opts = cfg["enkf-parameters"]
     if algorithm == "letkf":
@@ -77,10 +89,26 @@ def configure(base, case, algorithm, smoke):
         process_noise_correlation_time=2., process_noise_start="stationary",
         sig_Q=[0., 0., 0., 0., .05],
     )
+    if study_settings(study_seed, variant):
+        opts.update(base_seed=study_seed, seed=study_seed)
+        if variant == "no-trend":
+            del opts["basal_melt_trend_window"], opts["basal_melt_trend_limit"]
+        elif variant == "no-noise":
+            opts["sig_Q"][-1] = 0.
+        elif variant == "no-rtpp":
+            opts.update(analysis_spread_relaxation=0., analysis_spread_relaxation_factors={})
+        elif variant == "lower-inflation":
+            opts["inflation_factor"] = 1.05
+        if variant in ("geometry", "geometry-shifted-melt"):
+            opts.update(pig_initial_thickness_sd_m=5., pig_initial_correlation_length_m=20000.,
+                        pig_allow_shared_geometry_prior=False)
+        if variant in ("shifted-melt", "geometry-shifted-melt"):
+            opts["basal_melt_fixed_profile"] = "warm"
     return cfg
 
 
-def prepare(source, case, frozen, smoke, letkf_config=None):
+def prepare(source, case, frozen, smoke, letkf_config=None, study_seed=None, variant="control"):
+    study = study_settings(study_seed, variant)
     commit = revision(source)
     kind = "smoke" if smoke else "full"
     provenance = checked(frozen / "provenance.json", FROZEN[kind])
@@ -106,10 +134,13 @@ def prepare(source, case, frozen, smoke, letkf_config=None):
         work.mkdir(parents=True)
         (work / "data").symlink_to(case / "inputs", target_is_directory=True)
         params = full / "params.yaml"
-        params.write_text(yaml.safe_dump(configure(base, case, alg, smoke), sort_keys=False))
+        config = configure(base, case, alg, smoke, study_seed, variant)
+        params.write_text(yaml.safe_dump(config, sort_keys=False))
         files[str(params.relative_to(case))] = digest(params)
     record = dict(kind=kind, source_commit=commit, frozen=str(frozen), frozen_sha256=FROZEN[kind],
                   ranks=4 if smoke else 16, files=files)
+    if study:
+        record["study"] = study
     (case / "provenance.json").write_text(json.dumps(record, sort_keys=True, indent=2) + "\n")
     print(f"Prepared paired {kind} case {case} at {commit}")
 
@@ -160,17 +191,22 @@ def main():
     for name in ("source", "case", "frozen", "letkf-config", "log"):
         parser.add_argument("--" + name, type=Path, required=name in ("source", "case"))
     parser.add_argument("--smoke", action="store_true")
+    parser.add_argument("--study-seed", type=int)
+    parser.add_argument("--variant", choices=VARIANTS, default="control")
     parser.add_argument("--preflight", choices=("enkf", "letkf"))
     parser.add_argument("--ranks", type=int)
     parser.add_argument("--resume", action="store_true")
     args = parser.parse_args()
     source, case = args.source.resolve(), args.case.resolve()
     if args.preflight:
+        if args.study_seed is not None or args.variant != "control":
+            parser.error("preflight reads study settings from the prepared case")
         if not args.log or not args.ranks:
             parser.error("--preflight requires --log and --ranks")
         preflight(source, case, args.preflight, args.ranks, args.resume, args.log)
     elif args.frozen:
-        prepare(source, case, args.frozen.resolve(), args.smoke, args.letkf_config)
+        prepare(source, case, args.frozen.resolve(), args.smoke, args.letkf_config,
+                args.study_seed, args.variant)
     else:
         parser.error("preparation requires --frozen")
 

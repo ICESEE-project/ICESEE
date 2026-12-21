@@ -113,3 +113,15 @@ def test_restart_identity_and_cached_reference_compatibility(tmp_path):
     validate_reference_config(options)
     with pytest.raises(ValueError,match='basal_melt_spatial_policy'):
         validate_reference_config(dict(options,basal_melt_spatial_policy='evolving_depth'))
+
+
+def test_shifted_forecast_profile_changes_draft_thresholds_only():
+    function, options, s, h = setup()
+    options.update(basal_melt_fixed_profile="warm", observation_data_file="external.h5",
+                   basal_melt_forecast="estimated_depth_law")
+    melt, maximum = function(options, 0, np.ones(4), "native", s, h, experiment="wrong")
+    np.testing.assert_allclose(melt.values, [20., 20., 10., 20.])
+    assert maximum == 20
+    options.pop("observation_data_file")
+    with pytest.raises(ValueError, match="external observations"):
+        melt_spatial_policy(options)

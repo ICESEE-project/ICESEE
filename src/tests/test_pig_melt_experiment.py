@@ -11,7 +11,8 @@ from ICESEE.src.parallelization.letkf_runtime import validate_letkf_config
 
 
 @pytest.mark.parametrize("smoke, ranks, members", [(True, 4, 4), (False, 16, 48)])
-def test_pair_shares_forcing_and_rejects_modified_inputs(tmp_path, monkeypatch, smoke, ranks, members):
+@pytest.mark.parametrize("variant", [None, *prep.VARIANTS])
+def test_pair_shares_forcing_and_rejects_modified_inputs(tmp_path, monkeypatch, smoke, ranks, members, variant):
     source, case, frozen = [tmp_path / p for p in ("src", "pair", "frozen")]
     (frozen / "inputs").mkdir(parents=True)
     (frozen / "enkf/full").mkdir(parents=True)
@@ -33,7 +34,8 @@ def test_pair_shares_forcing_and_rejects_modified_inputs(tmp_path, monkeypatch, 
                                         observation_sha256=prep.digest(observation))))
     monkeypatch.setitem(prep.FROZEN, "smoke" if smoke else "full", prep.digest(manifest))
     monkeypatch.setattr(prep, "revision", lambda path: "frozen-commit")
-    prep.prepare(source, case, frozen, smoke)
+    kwargs = {} if variant is None else dict(study_seed=37, variant=variant)
+    prep.prepare(source, case, frozen, smoke, **kwargs)
     prepared = {}
     for algorithm in ("enkf", "letkf"):
         root = case / algorithm / "full"

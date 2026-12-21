@@ -279,7 +279,8 @@ def _nudge_basal_melt(basal_melt_field: Any, icesee_kwargs: Mapping[str, Any], Q
 def initialize_member(
     member_id: int, *, topology: Any, icesee_kwargs: Mapping[str, Any]
 ) -> IcepackNativeState:
-    """Copy the unperturbed physical fields at the initial model time."""
+    """Start from the shared physical fields, optionally sampling a balanced prior."""
+    from ._geometry_prior import geometry_prior, sample_thickness
 
     ctx = _shared_context(topology, icesee_kwargs)
     icesee_kwargs = bind_melt_reference(icesee_kwargs, ctx)
@@ -315,13 +316,23 @@ def initialize_member(
     u = ctx.u0.copy(deepcopy=True)
     s = ctx.s0.copy(deepcopy=True)
 
-    return IcepackNativeState(
+    state = IcepackNativeState(
         thickness=h,
         velocity=u,
         surface=s,
         basal_melt=basal_melt_field if basal_melt_in_state else None,
         layout_id="icepack-idealized-pig-v1",
     )
+    if geometry_prior(icesee_kwargs):
+        original = state.registry.pack_owned()
+        state.thickness.dat.data[:] = sample_thickness(
+            ctx.h0.dat.data_ro, ctx.coords, member_id, icesee_kwargs)
+        # Step -1 maps the balanced state onto the time-zero melt support.
+        finalize_analysis_state(state, original, -1, topology=topology,
+                                icesee_kwargs=icesee_kwargs, force=True)
+        if not np.isfinite(state.registry.pack_owned()).all():
+            raise FloatingPointError("Non-finite initial PIG state")
+    return state
 
 
 def forecast_member(
@@ -558,8 +569,9 @@ class _IdealizedPigAdapter(IcepackNativeAdapter):
         )
         from ._mode3_profiles import write_member_profile
         ctx = _shared_context(topology, icesee_kwargs)
+        state = self._state(member)
         write_member_profile(
-            member_id, ctx.h0, ctx.s0, ctx.bed, step=0,
+            member_id, state.thickness, state.surface, ctx.bed, step=0,
             comm=topology.spatial_comm, icesee_kwargs=icesee_kwargs,
         )
         return member
@@ -644,7 +656,8 @@ def finalize_analysis_state(state, forecast_owned, timestep, *, topology, icesee
         if comm is None or comm.rank == 0:
             print("[ICESEE] physical_analysis " + json.dumps(dict(
                 member=icesee_kwargs.get("analysis_member_id"), timestep=int(timestep),
-                boundary="noise" if force else "analysis", min_thickness_before=min(item[1] for item in metrics),
+                boundary="initial" if timestep == -1 else ("noise" if force else "analysis"),
+                min_thickness_before=min(item[1] for item in metrics),
                 max_thickness_projection=correction, projection_volume_added=volume_added)), flush=True)
     state.update_from_forecast(IcepackForecastFields(
         thickness=h, velocity=u, surface=s, basal_melt=melt))

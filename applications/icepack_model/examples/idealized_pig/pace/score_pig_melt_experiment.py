@@ -17,6 +17,9 @@ import yaml
 from ICESEE.applications.icepack_model.examples.idealized_pig._reference_generation import (
     observation_file_sha256 as sha256,
 )
+from ICESEE.applications.icepack_model.examples.idealized_pig.pace.prepare_pig_melt_experiment import (
+    FROZEN, VARIANTS, checked, configure, study_settings,
+)
 from ICESEE.src.parallelization.analysis_diagnostics import STAGES
 from ICESEE.src.parallelization.distributed_checkpoint import validate_distributed_checkpoint
 from ICESEE.src.parallelization.mode3_checkpointing import schedule_digest
@@ -130,8 +133,43 @@ def score_checkpoint(root, year, run_id, baseline, fingerprint, row_maps, target
     return dict(manifest_sha256=sha256(path / "manifest.json"), did_analysis=analysis, fields=results)
 
 
-def compare(candidate, baseline, through_year=82, paired_enkf=None):
+def verify_study(candidate, paired_enkf, study):
+    """Rebuild both configurations from the same frozen EnKF parent."""
+    case = candidate.resolve().parents[1]
+    require(paired_enkf is not None and paired_enkf.resolve() == case / "enkf/full"
+            and candidate.resolve() == case / "letkf/full", "study requires a paired case")
+    manifest = case / "provenance.json"
+    record = json.loads(manifest.read_text())
+    require(record.get("study") == study and record["kind"] == "full",
+            "study metadata mismatch")
+    frozen = Path(record["frozen"])
+    original = json.loads(checked(frozen / "provenance.json", FROZEN["full"]).read_text())
+    parent = checked(frozen / "enkf/full/params.yaml", original["configuration_sha256"]["enkf"])
+    base = yaml.safe_load(parent.read_text())
+    checked(case / "observation-values-only.h5", original["observation_sha256"])
+    for algorithm in ("enkf", "letkf"):
+        root = case / algorithm / "full"
+        pin = json.loads((root / "run-pin.json").read_text())
+        params = root / "params.yaml"
+        require(pin == dict(source_commit=record["source_commit"], ranks=record["ranks"],
+                            inputs_sha256=sha256(manifest), params_sha256=sha256(params)),
+                "study run pin mismatch")
+        expected = configure(base, case, algorithm, False, study["seed"], study["variant"])
+        require(yaml.safe_load(params.read_text()) == expected,
+                f"{algorithm} parameters differ from the paired study")
+
+
+def compare(candidate, baseline, through_year=82, paired_enkf=None, study_seed=None, variant="control"):
     require(15 <= through_year <= 82, "through-year must be between 15 and 82")
+    study = study_settings(study_seed, variant)
+    manifest = candidate.resolve().parents[1] / "provenance.json"
+    if study is None and manifest.is_file():
+        saved = json.loads(manifest.read_text()).get("study")
+        if saved is not None:
+            study = study_settings(saved["seed"], saved["variant"])
+            require(study is not None, "missing paired study seed")
+    if study:
+        verify_study(candidate, paired_enkf, study)
     roots = {"baseline": baseline / "enkf/full", "candidate": candidate}
     if paired_enkf:
         roots["paired_enkf"] = paired_enkf
@@ -161,8 +199,9 @@ def compare(candidate, baseline, through_year=82, paired_enkf=None):
                 and opt["filter_type"].lower() in ("enkf", "letkf")
                 and opt["Nens"] == MEMBERS and opt["model_nprocs"] == 1
                 and opt["execution_mode"] == 3 and opt["vec_inputs"] == list(FIELDS)
+                and (study is not None or all(opt.get(k) == options.get(k) for k in ("base_seed", "seed")))
                 and all(opt.get(k) == options.get(k) for k in
-                        ("base_seed", "seed", "obs_start_time", "obs_max_time", "freq_obs",
+                        ("obs_start_time", "obs_max_time", "freq_obs",
                          "observed_params", "sig_obs", "forecast_recovery", "pig_max_thickness_projection")),
                 f"{label} is incompatible with the frozen physical problem or observation schedule")
         for name, entry in provenance["physical_inputs"].items():
@@ -225,13 +264,17 @@ def compare(candidate, baseline, through_year=82, paired_enkf=None):
             row["rmse_change_vs_baseline"] = {
                 field: row["candidate"]["fields"][field]["ensemble_mean_rmse"]
                 - row["baseline"]["fields"][field]["ensemble_mean_rmse"] for field in SCORED}
+            if study:
+                row["rmse_change_vs_paired_enkf"] = {
+                    field: row["candidate"]["fields"][field]["ensemble_mean_rmse"]
+                    - row["paired_enkf"]["fields"][field]["ensemble_mean_rmse"] for field in SCORED}
             results.append(row)
             print(f"Verified year {year}, candidate minus baseline RMSE {row['rmse_change_vs_baseline']}",
                   flush=True)
     return dict(status="passed", through_year=through_year, full_horizon=through_year == 82,
                 weighting="uniform nodes", truth_sha256=provenance["reference"][str(truth)],
                 analysis_events_scored=sum(y <= through_year for y in EVENTS),
-                runs=runs, results=results)
+                runs=runs, results=results, **({"study": study} if study else {}))
 
 
 def main():
@@ -239,9 +282,12 @@ def main():
     for arg in ("candidate", "baseline", "output"):
         parser.add_argument("--" + arg, type=Path, required=True)
     parser.add_argument("--paired-enkf", type=Path)
+    parser.add_argument("--study-seed", type=int)
+    parser.add_argument("--variant", choices=VARIANTS, default="control")
     parser.add_argument("--through-year", type=int, default=82)
     args = parser.parse_args()
-    result = compare(args.candidate, args.baseline, args.through_year, args.paired_enkf)
+    result = compare(args.candidate, args.baseline, args.through_year, args.paired_enkf,
+                     args.study_seed, args.variant)
     data = json.dumps(result, allow_nan=False, sort_keys=True, indent=2)
     with args.output.open("x") as stream:
         stream.write(data + "\n")

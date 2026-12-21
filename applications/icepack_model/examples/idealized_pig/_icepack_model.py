@@ -222,7 +222,7 @@ def BasalMeltRate(icesee_kwargs, step, floating, Q, s, h, scenario='control', ex
         s, h = icesee_kwargs["s0"], icesee_kwargs["h0"]
         if s.function_space() != Q or h.function_space() != Q:
             raise ValueError("fixed_initial_depth reference geometry must use the current model space")
-        scenario = "control"
+        scenario = icesee_kwargs.get("basal_melt_fixed_profile", "control")
 
     # Draft depth (negative below sea level): z = s - h
     draft = firedrake.Function(Q)

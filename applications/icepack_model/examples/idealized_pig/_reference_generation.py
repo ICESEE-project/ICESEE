@@ -71,7 +71,9 @@ def external_observation_path(options):
         raise ValueError('external observations do not support synthetic diagnostic forks')
     if not options.get('resume_from_checkpoint', False) and options.get('initial_perturbation_vars'):
         raise ValueError('PIG mode 3 cold start does not apply initial_perturbation_vars; use a supported initial ensemble instead')
-    if not options.get('resume_from_checkpoint', False) and options.get('pig_allow_shared_geometry_prior') is not True:
+    from ._geometry_prior import geometry_prior
+    prior = geometry_prior(options)
+    if not options.get('resume_from_checkpoint', False) and prior is None and options.get('pig_allow_shared_geometry_prior') is not True:
         raise ValueError('external cold start requires pig_allow_shared_geometry_prior=true to acknowledge identical initial geometry')
     if any(bool(options.get(k, False)) for k in
            ('generate_true_state', 'generate_nurged_state', 'generate_synthetic_obs')):
