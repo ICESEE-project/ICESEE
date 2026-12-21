@@ -1,7 +1,8 @@
 # Pine Island Glacier melt forecasts with an evolving floating mask
 
 The [results notebook](../../applications/icepack_model/examples/idealized_pig/read_results.ipynb)
-shows the paired and individual filters. The [paired study](pig-paired-study.md)
+now shows the 60% relaxation runs. The figures below preserve the earlier
+82-year experiment. The [paired study](pig-paired-study.md)
 describes replication, sensitivities and an offline uncertainty check.
 
 ## Completed 82-year comparison

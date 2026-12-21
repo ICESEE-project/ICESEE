@@ -218,8 +218,40 @@ def test_paired_notebook_without_history(tmp_path, monkeypatch):
                 exec("".join(cell["source"]), ns)
         assert not ns["read_history"] and not ns["figures"]
         figs = ns["comparison_figures"]
-        assert set(figs) == {"enkf_vs_letkf", "revised_enkf", "letkf", "original_enkf",
-                             "original_letkf", "original_vs_revised"}
+        assert set(figs) == {"rmse", "updates", "spread"}
+        assert [len(figs[k].axes) for k in ("rmse", "updates", "spread")] == [3, 6, 6]
+        target = ((.340, .065, .748), (.128, .057, .651))
+        for field, axis in enumerate(figs["rmse"].axes):
+            assert [line.get_label() for line in axis.lines] == ["EnKF", "LETKF"]
+            for i, line in enumerate(axis.lines):
+                np.testing.assert_array_equal(line.get_xdata(), np.arange(15, 66, 2))
+                rmse = line.get_ydata()
+                assert rmse[-1] == pytest.approx(target[i][field], abs=.00051)
+                before, after = figs["updates"].axes[3*i+field].lines
+                np.testing.assert_array_equal(after.get_ydata(), rmse)
+                assert before.get_ydata()[0] > rmse[0]
+                spread = figs["spread"].axes[field].lines[i].get_ydata()
+                ratios = figs["spread"].axes[3+field].lines[i+1].get_ydata()
+                np.testing.assert_allclose(ratios, spread/rmse)
+        assert sum("image/png" in o.get("data", {}) for c in json.loads(NOTEBOOK.read_text())["cells"]
+                   for o in c.get("outputs", [])) == 3
+    finally:
+        plt.close("all")
+
+
+def test_archived_comparison_helpers():
+    from ICESEE.src.postprocessing.pig_comparison import (
+        load_scores, load_original, plot_original, plot_scores, rmse_summary,
+    )
+    scores = load_scores()
+    original = load_original(scores)
+    try:
+        figs = {"original_vs_revised": plot_original(scores, original),
+                "original_enkf": plot_original(scores, original, run="enkf"),
+                "original_letkf": plot_original(scores, original, run="letkf"),
+                "enkf_vs_letkf": plot_scores(scores),
+                "revised_enkf": plot_scores(scores, run="paired_enkf"),
+                "letkf": plot_scores(scores, run="candidate")}
         combined = figs["original_vs_revised"].axes[0].lines
         assert [len(line.get_xdata()) for line in combined] == [30, 11, 30, 30]
         assert [line.get_xdata()[-1] for line in combined] == [82, 35, 82, 82]
@@ -244,7 +276,7 @@ def test_paired_notebook_without_history(tmp_path, monkeypatch):
             assert ax[3].lines[1].get_ydata()[-1] == pytest.approx([.012, .081][i], abs=.0005)
         for a, b in zip(figs["revised_enkf"].axes, figs["letkf"].axes):
             assert a.get_ylim() == b.get_ylim()
-        summary = ns["rmse_summary"](ns["scores"])
+        summary = rmse_summary(scores)
         for reduction in ("92.6%", "91.5%", "91.3%", "11.2%", "9.0%", "7.3%", "-156.8%"):
             assert reduction in summary
     finally:

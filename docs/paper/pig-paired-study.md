@@ -1,8 +1,39 @@
 # Paired Pine Island Glacier study
 
 The [results notebook](../../applications/icepack_model/examples/idealized_pig/read_results.ipynb)
-shows the [completed 82-year comparison](pig-melt-forecast-20261220.md).
-Its large RMSE reduction compares two EnKF configurations that changed several
+shows the 60% relaxation runs through the last observation at year 65.
+The [ensemble mean RMSE](figures/pig-rtpp60-rmse-y65.pdf),
+[before and after each update](figures/pig-rtpp60-updates-y65.pdf) and
+[spread and spread–skill ratio](figures/pig-rtpp60-spread-y65.pdf) use the
+[same two seeds and 26 dates](evidence/pig-rtpp60-y65.csv). Each RMSE
+pools squared differences from the reference across nodes and seeds before
+taking the square root. Each spread pools the sample variances of the
+48-member ensembles in the same way. Both melt errors use the forcing
+aligned to the geometry at the survey time. No free forecast is included.
+
+| Analysis RMSE at year 65 | Thickness (m) | Surface (m) | Basal melt (m/yr) |
+| --- | ---: | ---: | ---: |
+| EnKF | 0.340 | 0.065 | 0.748 |
+| LETKF | 0.128 | 0.057 | 0.651 |
+
+The pooled LETKF analysis reduced RMSE relative to its incoming forecast
+on all 26 dates for all three fields. EnKF reduced thickness and surface
+RMSE on 25 dates each and melt RMSE on 24. Melt RMSE still peaked at
+year 53 for both filters. At year 65 the ratio of thickness spread to
+RMSE was 5.41 for EnKF and 10.46 for LETKF. This indicates substantial
+spread relative to the observed errors in this two-seed experiment.
+
+PACE scoring tasks `17447366_137` and `17447366_211` ran the offline scorer
+from `ee0d120` through year 65. Each passed the run checks for the 48-member
+experiments at `75f7925` and used the same archived truth and observation
+files. The CSV retains checkpoint and forecast file digests for each row.
+The source reports are `paired-<seed>-17447366.json` in
+`pig82-long-ee0d120-summary/surface-and-state-y65`.
+
+## Earlier experiments
+
+The [completed 82-year comparison](pig-melt-forecast-20261220.md)
+compares two EnKF configurations that changed several
 assumptions together. The LETKF comparison uses the revised configuration.
 Year 65 is the final analysis, and year 82 is a forecast without additional
 observations. Report both endpoints and the field-specific time histories.
@@ -108,7 +139,7 @@ cover the 11 committed analyses through year 35. The last saved model state
 was at year 36.95. The year-37 analysis was rejected and is excluded.
 The [original forecast and analysis diagnostics](evidence/pig-original-analyses.csv)
 contain 26 EnKF and 11 LETKF dates. Each record identifies the original
-diagnostic by its SHA-256 digest. The notebook checks the accepted analysis
+diagnostic by its SHA-256 digest. The archived comparison helpers check the accepted analysis
 errors and spreads against offline scores before plotting.
 
 | Year 35 | Thickness RMSE (m) | Surface RMSE (m) | Melt RMSE (m/yr) |
@@ -273,7 +304,7 @@ The joint PACE summary job `17431596` depends on successful completion of
 all four paired scores (`17430570`, `17430573`, `17431575`, `17431577`).
 The analysis checkout is `letkf-r3-long-ee0d120`. Its expected report path
 is `pig82-long-ee0d120-summary/report-17431596/long-term.json`.
-Submission establishes no accuracy result. The notebook's new melt panel
+Submission establishes no accuracy result. The archived melt activity panel
 uses the completed archived runs only.
 
 ### Surface forecasts through year 63
