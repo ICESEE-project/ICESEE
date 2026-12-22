@@ -105,6 +105,11 @@ vary the thickness relaxation weight, then contract thickness anomalies
 at surveyed nodes with uncertain flotation. The protocol includes
 uncertainty calibration and counts of unanimous mistakes in melt activity.
 
+The [forecast experiments](pig-reforecast.md) restart the last accepted
+analysis with five melt uncertainty models. They include paired RMSE,
+distribution scores, active-melt interval coverage and annual error
+traces through year 82.
+
 ## Earlier experiments
 
 The [completed 82-year comparison](pig-melt-forecast-20261220.md)

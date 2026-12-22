@@ -1,4 +1,4 @@
-"""Check PACE audit files against the eight paired reports before archiving."""
+"""Check PACE audit files against the ten paired reports before archiving."""
 import argparse
 import ast
 import csv
@@ -10,6 +10,7 @@ EVIDENCE = Path(__file__).resolve().parents[2] / "docs/paper/evidence"
 STUDIES = {
     "4b0d73b": (17483916, ("replay", "reduced", "stationary")),
     "0bf22a3": (17484913, ("fitted",)),
+    "4338dbd": (17488356, ("trend",)),
 }
 MELT = "basal_melt_field"
 
@@ -105,11 +106,11 @@ def validate(project, first_only=False):
 
 def collect(project):
     scores, reports = validate(project)
-    summary = project / "pig82-rf-0bf22a3-summary"
-    annual = read(summary / "annual-17485188.csv")
-    regions = read(summary / "melt-regions-17485075.csv")
+    summary = project / "pig82-rf-4338dbd-summary"
+    annual = read(summary / "annual-17488358.csv")
+    regions = read(summary / "melt-regions-17488359.csv")
     series = {key(row): row for row in annual}
-    require(len(annual) == len(series) == 812 and len(regions) == 96, "Incomplete supplementary files")
+    require(len(annual) == len(series) == 1012 and len(regions) == 120, "Incomplete supplementary files")
     for k, row in scores.items():
         require(series[k]["manifest"] == row["manifest"], "Mismatched annual checkpoint")
         for metric in ("rmse", "spread", "bias"):

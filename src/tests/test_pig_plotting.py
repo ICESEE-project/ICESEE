@@ -224,11 +224,11 @@ def test_paired_notebook_without_history(tmp_path, monkeypatch):
                    for o in c.get("outputs", [])) == 5
         with (ROOT / "docs/paper/evidence/pig-reforecast.csv").open() as source:
             audit = list(csv.DictReader(source))
-        assert len(audit) == 176
+        assert len(audit) == 220
         for i, algorithm in enumerate(("enkf", "letkf")):
             for j, field in enumerate(("h", "s", "basal_melt_field")):
                 annual = figs["annual"].axes[i*3+j]
-                for k, policy in enumerate(("replay", "reduced", "stationary", "fitted")):
+                for k, policy in enumerate(("replay", "reduced", "stationary", "fitted", "trend")):
                     line = annual.lines[k]
                     np.testing.assert_array_equal(line.get_xdata(), np.arange(65, 82 if j == 2 else 83))
                     assert line.get_ydata()[0] == annual.lines[0].get_ydata()[0]
@@ -241,8 +241,18 @@ def test_paired_notebook_without_history(tmp_path, monkeypatch):
                     crps = np.mean([float(r["crps"]) for r in rows])
                     assert np.mean(line.get_ydata()[np.array(dates)-65]**2) == pytest.approx(rmse**2)
                     for key, value in (("rmse", rmse), ("ratio", spread/rmse), ("crps", crps)):
-                        marker = figs[key].axes[j].collections[4*i+k]
+                        marker = figs[key].axes[j].collections[5*i+k]
                         assert marker.get_offsets()[0, 0] == pytest.approx(value)
+        with (ROOT / "docs/paper/evidence/pig-reforecast-melt-regions.csv").open() as source:
+            active = [r for r in csv.DictReader(source) if r["region"] == "active"]
+        for i, algorithm in enumerate(("enkf", "letkf")):
+            for k, policy in enumerate(("replay", "reduced", "stationary", "fitted", "trend")):
+                rows = [r for r in active if r["filter"] == algorithm and r["policy"] == policy]
+                assert len(rows) == 6 and sum(int(r["nodes"]) for r in rows) == 35824
+                for j, field in enumerate(("coverage90", "width90", "bias")):
+                    value = np.average([float(r[field]) for r in rows], weights=[int(r["nodes"]) for r in rows])
+                    marker = figs["coverage"].axes[j].collections[5*i+k]
+                    assert marker.get_offsets()[0, 0] == pytest.approx(value * (100 if j == 0 else 1))
         ns["show_previous_study"] = True
         optional = next(c for c in json.loads(NOTEBOOK.read_text())["cells"]
                         if "".join(c["source"]).startswith("if show_previous_study:"))

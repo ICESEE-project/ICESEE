@@ -18,7 +18,8 @@ STYLES = {
     "replay": ("Original forecast", "#627487", "s", "--"),
     "reduced": ("Quarter noise", "#08749E", "o", "-"),
     "stationary": ("Bounded noise", "#BC550C", "^", "-"),
-    "fitted": ("Fitted trend residual", "#7240A3", "D", "-"),
+    "fitted": ("One fitted trend", "#7240A3", "D", "-"),
+    "trend": ("Member trends", "#008264", "v", "--"),
 }
 INK, SUB = "#162F42", "#435C6E"
 
@@ -64,8 +65,8 @@ def _heading(fig, title, subtitle):
     fig.text(.032, .876, subtitle, fontsize=11.5, color=SUB)
     handles = [Line2D([], [], color=color, marker=m, ls=ls, lw=2.1, ms=6, label=label)
                for label, color, m, ls in STYLES.values()]
-    fig.legend(handles=handles, ncol=4, frameon=False, loc="center left",
-               bbox_to_anchor=(.023, .818), fontsize=11.5, labelcolor=INK, columnspacing=1.9)
+    fig.legend(handles=handles, ncol=5, frameon=False, loc="center left",
+               bbox_to_anchor=(.023, .818), fontsize=11.5, labelcolor=INK, columnspacing=1.55)
 
 
 def _axes(ax, axis):
@@ -119,7 +120,7 @@ def plot_comparison(metric):
                   "The dotted line marks equal spread and RMSE. A large ratio can also arise from a small RMSE."),
     }[metric]
     scores = read_scores(AUDIT)
-    fig, axes = plt.subplots(1, 3, figsize=(13.4, 5.9), sharey=True)
+    fig, axes = plt.subplots(1, 3, figsize=(13.4, 6.5), sharey=True)
     fig.subplots_adjust(left=.092, right=.98, top=.70, bottom=.15, wspace=.155)
     _heading(fig, "Pine Island Glacier   /   " + title, note)
     for ax, (field, label) in zip(axes, FIELDS.items()):
@@ -153,8 +154,6 @@ def plot_comparison(metric):
     return fig
 
 
-
-
 def plot_melt_coverage():
     """Assess melt interval coverage on identical positive-reference nodes."""
     with (PAPER / "evidence/pig-reforecast-melt-regions.csv").open() as src:
@@ -163,7 +162,7 @@ def plot_melt_coverage():
     expected = {(a, p, s, y) for a in FILTERS for p in STYLES for s in SEEDS for y in (70, 75, 80)}
     if indices != expected or len(records) != len(expected):
         raise ValueError("Unmatched regional melt scores")
-    fig, axes = plt.subplots(1, 3, figsize=(13.4, 5.9), sharey=True)
+    fig, axes = plt.subplots(1, 3, figsize=(13.4, 6.5), sharey=True)
     fig.subplots_adjust(left=.092, right=.979, top=.70, bottom=.15, wspace=.16)
     _heading(fig, "Pine Island Glacier   /   Uncertainty where melting occurs",
              "Only locations with positive reference melt are included. The dotted line marks nominal 90% coverage.")

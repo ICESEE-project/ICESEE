@@ -1,5 +1,13 @@
 # Pine Island Glacier forecasts from the final survey
 
+After the last survey, accumulating correlated perturbations increased
+melt uncertainty and degraded the forecasts. Bounding those perturbations
+reduced pooled thickness RMSE by 15% in EnKF and 34% in LETKF. An
+exploratory treatment that also modeled uncertainty in the melt trend
+increased those reductions to 19% and 40%. Uncertainty calibration remains
+unresolved. [See the annual error curves](figures/pig-reforecast-annual.pdf)
+and [the coverage check](figures/pig-reforecast-coverage.pdf).
+
 ## Study design
 
 The [thickness experiment](pig-thickness-flotation.md) improved the LETKF
@@ -256,7 +264,7 @@ analysis history is the same six-point series. Let X have a constant
 column and a column of centered analysis times, and let
 $R_{ij}=\exp(-|t_i-t_j|/\tau)$. Use the square root of the slope diagonal
 of $\hat b^2(X^T R^{-1}X)^{-1}$ as a sensitivity scale. This is the
-generalized least squares design variance under the assumed covariance.
+[generalized least squares design variance](https://www.statsmodels.org/stable/generated/statsmodels.regression.linear_model.GLS.html) under the assumed covariance.
 It approximates uncertainty around the existing median slope. It is
 not a confidence interval for that robust estimator.
 
@@ -279,3 +287,102 @@ jobs are `17488358` and `17488359`. Compare this method directly with
 the single-trend fitted forecast on the same seeds. The principal
 question is whether it improves active melt coverage at acceptable cost
 in RMSE, distribution score and interval width.
+
+### Results with member-specific trends
+
+Run-time sample SDs of the 48 slopes were 0.03349 and 0.02801 m/yr²
+for EnKF and 0.02763 and 0.02093 m/yr² for LETKF (seeds 137 and 211).
+This table compares the member-trend forecasts with the corresponding
+unchanged replay. Scores pool both seeds.
+
+| Filter | Field | Replay RMSE | Member trends RMSE | Reduction | Spread / RMSE | CRPS | Signed bias |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| EnKF | Thickness (m) | 1.479 | 1.201 | 18.7% | 1.61 | 0.1049 | +0.099 |
+| EnKF | Surface (m) | 0.340 | 0.254 | 25.3% | 1.77 | 0.0437 | +0.031 |
+| EnKF | Melt (m/yr) | 1.389 | 0.686 | 50.6% | 1.23 | 0.0281 | −0.041 |
+| LETKF | Thickness (m) | 1.058 | 0.638 | 39.6% | 1.74 | 0.0492 | +0.047 |
+| LETKF | Surface (m) | 0.238 | 0.116 | 51.1% | 1.83 | 0.0189 | +0.014 |
+| LETKF | Melt (m/yr) | 1.348 | 0.523 | 61.2% | 1.26 | 0.0153 | −0.022 |
+
+The primary and exploratory treatments each beat their own replay in
+RMSE and CRPS on both seeds, for every scored variable and date. At
+year 82 the member-trend thickness errors were 1.251 m for EnKF and
+0.465 m for LETKF. The corresponding surface errors were 0.282 m and
+0.096 m. Pooled thickness gains relative to replay ranged from 17.0%
+to 20.7% across the two EnKF seeds and from 34.4% to 45.8% across the
+two LETKF seeds. The average signed thickness error increased in
+absolute value for both filters.
+
+**Effect of varying the trend alone.** Relative to the fitted common
+trend, the change in pooled thickness and surface RMSE was under
+0.001 m for each filter. Melt RMSE fell from 0.710 to 0.686 m/yr for
+EnKF and rose from 0.514 to 0.523 m/yr for LETKF. The full-grid melt
+CRPS improved for both. Surface CRPS increased for both and LETKF
+thickness CRPS increased slightly. Most of the RMSE improvement came
+before introducing slope uncertainty.
+
+| Filter | Active-melt diagnostic | Replay | One fitted trend | Member trends |
+| --- | --- | ---: | ---: | ---: |
+| EnKF | Coverage of 90% interval | 100% | 48.2% | 99.997% |
+| EnKF | Mean width (m/yr) | 20.54 | 0.91 | 1.39 |
+| EnKF | Mean bias (m/yr) | −0.198 | −0.411 | −0.411 |
+| LETKF | Coverage of 90% interval | 100% | 82.4% | 100% |
+| LETKF | Mean width (m/yr) | 19.81 | 0.68 | 1.07 |
+| LETKF | Mean bias (m/yr) | +0.006 | −0.219 | −0.220 |
+
+Member-specific trends brought the active-melt RMS spread / RMSE to
+1.01 for EnKF and 1.08 for LETKF. Almost all the reference values fell
+within the nominal 90% intervals. The near-unity RMS ratios therefore
+coexist with excessive coverage. Both methods still underestimate mean
+active melt. The full-grid Brier score for occurrence improved from
+0.000222 to 0.000054 for EnKF and from 0.000205 to 0.000031 for LETKF.
+
+**Decision.** Retain the bounded residual as the primary geometry result
+and the member-trend runs as exploratory candidates for independent
+testing. Leave standard ICESEE settings unchanged. A new test should
+freeze these choices and vary the initial geometry, temporal and spatial
+melt patterns, survey errors and ensemble seeds. Coverage should be
+reported separately in the active area, with the full grid retained for
+unconditional scores. Both analyses here use the same idealized glacier,
+observation realization and prescribed spatial dependence. The strong
+within-case result cannot establish operational calibration or an
+intrinsic advantage of either filter.
+
+### Annual cross-check
+
+The final audit verified all 20 runs. Every value in all five replay
+fields matched the corresponding archived member at each of 17 annual
+checkpoints. Both fitted treatments had lower annual RMSE than replay
+in all 200 matched field–year–seed–filter comparisons. Quarter noise
+did so in 199 and bounded noise in 184. Some early errors therefore
+increased even though the four-date comparison favored both primary
+changes. The largest annual increase with bounded noise was 0.0345 m/yr
+for EnKF melt on seed 211 at year 66.
+
+The member-trend thickness RMSE rose from 0.340 m at the last EnKF
+analysis to 1.560 m at year 77, then fell to 1.251 m by year 82.
+The corresponding LETKF values were 0.076, 0.914 and 0.465 m.
+These are improvements relative to the same starting ensemble under
+the original forecast rule. Final thickness error still exceeds the
+error at the last survey. The annual series cannot determine the reason
+for the peak without a separate process attribution experiment.
+
+## Reproducing the figures
+
+The [run identities](evidence/pig-reforecast-runs.csv) pin the source,
+parameter, observation, reference and parent hashes. The
+[220 scores](evidence/pig-reforecast.csv) contain each field, year,
+filter, seed and policy. The [annual traces](evidence/pig-reforecast-annual.csv)
+include the final analysis and 17 free years, with 16 aligned annual
+melt values after the last survey. The [regional table](evidence/pig-reforecast-melt-regions.csv)
+contains both active and inactive masks. Archive verification uses
+`python scripts/benchmarks/collect_pig_reforecast.py PROJECT`, where
+`PROJECT` contains the PACE score reports and study summaries above.
+Use `python scripts/benchmarks/plot_pig_reforecast.py` to redraw every
+figure directly from the archived tables. Open the
+[results notebook](../../applications/icepack_model/examples/idealized_pig/read_results.ipynb)
+to inspect the [annual errors](figures/pig-reforecast-annual.pdf),
+[pooled RMSE](figures/pig-reforecast-rmse.pdf),
+[spread ratios](figures/pig-reforecast-ratio.pdf),
+[CRPS](figures/pig-reforecast-crps.pdf) and
+[active-melt intervals](figures/pig-reforecast-coverage.pdf).
