@@ -21,6 +21,9 @@ shift 2
 if [[ ${1:-} == --regions ]]; then
     shift
     python "$summary/audit_pig_melt_coverage.py" "$d" "$summary/melt-regions-$SLURM_JOB_ID.csv" "$@"
+elif [[ ${1:-} == --annual ]]; then
+    shift
+    python "$summary/pig_reforecast_series.py" "$d" "$summary/annual-$SLURM_JOB_ID.csv" "$@"
 else
     python "$summary/audit_pig_reforecast.py" "$d" "$hash" "$summary/pig-reforecast-$SLURM_JOB_ID.csv" "$@"
 fi

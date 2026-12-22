@@ -176,3 +176,10 @@ a diagnostic. The overall Brier score averages squared differences
 between member fractions with positive melt and the observed binary
 outcome. The regional checks must recover the full-grid scores when
 recombined using node counts.
+
+Annual trace job `17485188` uses `--annual` with the same audit inputs
+and the companion script `pig_reforecast_series.py` in the fitted summary
+directory. It compares all five replay fields to the parent every year,
+includes the year-65 analysis once per filter and seed, and checks the
+plotted RMSE against the scored dates. The annual series is descriptive.
+We retain the original evaluation dates in all pooled comparisons.
