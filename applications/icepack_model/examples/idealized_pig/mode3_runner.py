@@ -488,6 +488,22 @@ def run_icepack_execution_mode_3(**icesee_kwargs):
     coverage_id = configuration_identity(icesee_kwargs)
     if coverage_id is not None:
         run_id += ":" + coverage_id
+    reforecast = None
+    if icesee_kwargs.get("pig_reforecast_checkpoint"):
+        from ._reforecast import ReforecastNoise, parent_state, reforecast_plan
+        steps = observation_cycle_steps(active_indices, nt).tolist()
+        error = None
+        if world_rank == 0:
+            try:
+                reforecast = parent_state(icesee_kwargs, run_id, steps)
+            except Exception as exc:
+                error = f"{type(exc).__name__}: {exc}"
+        reforecast, error = world.bcast((reforecast, error), root=0)
+        if error:
+            raise ValueError(error)
+        run_id += f":reforecast-v1:{reforecast['policy']}:{reforecast['sha']}"
+        if world_rank == 0:
+            print(f"[ICESEE] reforecast {reforecast}", flush=True)
     checkpoints = Mode3CheckpointManager(
         os.path.join(_modelrun_datasets, HISTORY_DIRNAME),
         run_id=run_id,
@@ -510,6 +526,13 @@ def run_icepack_execution_mode_3(**icesee_kwargs):
         from pathlib import Path
         plan = ResumePlan(True, Path(fork["path"]), fork["completed_step"], fork["next_step"], 0,
                           notes=("diagnostic fork; new scientific policies start from the recorded parent state",))
+    restore_id = None if fork and not resume else run_id
+    if reforecast:
+        if not resume:
+            plan = reforecast_plan(reforecast)
+            restore_id = reforecast["run_id"]
+        elif plan.start_step < reforecast["start"] or plan.analyses_completed != reforecast["events"]:
+            raise ValueError("Reforecast restart cannot precede the last analysis")
     checkpoints.report_plan(plan)
 
     trend = trend_settings(icesee_kwargs)
@@ -538,7 +561,7 @@ def run_icepack_execution_mode_3(**icesee_kwargs):
                 topology,
                 icesee_kwargs,
                 plan.checkpoint_path,
-                expected_run_id=None if fork and not resume else run_id,
+                expected_run_id=restore_id,
             )
 
         restart_restore_time = MPI.Wtime() - _t
@@ -586,10 +609,12 @@ def run_icepack_execution_mode_3(**icesee_kwargs):
     canonical_rows = np.concatenate([
         block.global_offset + owned_reference_nodes for block in pool.layout.blocks
     ])
-    adapter = NativeProcessNoiseAdapter(
+    noise_class = ReforecastNoise if reforecast else NativeProcessNoiseAdapter
+    adapter = noise_class(
         adapter, topology=topology, canonical_rows=canonical_rows,
         reference_coords=reference_coords, icesee_kwargs=icesee_kwargs,
         workspace_budget_mb=icesee_kwargs.get("native_noise_workspace_mb", 256),
+        **({"start": reforecast["start"]} if reforecast else {}),
     )
     if world_rank == 0:
         print("[ICESEE] Native forecast noise: canonical configured schedule; "
@@ -840,6 +865,7 @@ def run_icepack_execution_mode_3(**icesee_kwargs):
                        "gain_formulation": icesee_kwargs.get("enkf_gain_formulation", "sampled_factor"),
                        "pig_thickness_analysis": thickness_policy,
                        "diagnostic_parent": fork,
+                       **({"reforecast_parent_sha256": reforecast["sha"]} if reforecast else {}),
                        **mean_metadata,
                        **({"melt_amplitude_history": melt_history} if trend else {})},
             )

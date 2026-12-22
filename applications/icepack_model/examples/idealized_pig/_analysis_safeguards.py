@@ -22,6 +22,7 @@ def validate_increment_routing(world, options):
         from ._geometry_prior import geometry_prior
         from ._melt_forcing import melt_forecast_mode, trend_settings
         from ICESEE.src.parallelization.native_process_noise import canonical_noise_identity
+        from ._reforecast import reforecast_policy
         prior = geometry_prior(options)
         descriptor = (
             str(options.get("filter_type", "EnKF")).upper(),
@@ -40,7 +41,7 @@ def validate_increment_routing(world, options):
             options.get("basal_melt_spatial_policy", "evolving_depth"),
             options.get("basal_melt_amplitude_trend"), trend_settings(options),
             (prior, options.get("hThresh")) if prior else None,
-            canonical_noise_identity(options),
+            canonical_noise_identity(options), reforecast_policy(options),
         )
     except Exception as exc:
         error = f"{type(exc).__name__}: {exc}"

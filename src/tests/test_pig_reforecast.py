@@ -1,0 +1,82 @@
+"""Forecast-only treatment must leave the original AR sequence reproducible."""
+
+from types import SimpleNamespace
+
+import numpy as np
+import pytest
+from mpi4py import MPI
+
+from ICESEE.applications.icepack_model.examples.idealized_pig import _reforecast as rf
+from ICESEE.src.tests.test_centered_melt_noise import adapter, settings
+
+
+def config(policy, **changes):
+    opts = settings(pig_center_melt_noise=False, basal_melt_forecast="estimated_depth_law",
+                    pig_forecast_noise=policy, pig_reforecast_checkpoint="parent",
+                    observation_data_file="external.h5", basal_melt_trend_window=6, nt=420)
+    return dict(opts, **changes)
+
+
+def make_noise(policy, start=4):
+    return rf.ReforecastNoise(object(), topology=SimpleNamespace(spatial_comm=MPI.COMM_SELF),
+                              canonical_rows=np.arange(10), reference_coords=np.zeros((2, 2)),
+                              icesee_kwargs=config(policy), start=start)
+
+
+def test_replay_and_quarter_scale():
+    canonical = adapter(pig_center_melt_noise=False)
+    replay, reduced = make_noise("replay"), make_noise("reduced")
+    try:
+        for k in range(10):
+            for m in (1, 0):
+                parent = canonical._increment(m, k, {})
+                if k >= 4:
+                    np.testing.assert_array_equal(replay._increment(m, k, {}), parent)
+                    np.testing.assert_array_equal(reduced._increment(m, k, {}), parent * .25)
+    finally:
+        canonical.close()
+
+
+@pytest.mark.parametrize("policy", ["stationary", "replay", "reduced"])
+def test_reforecast_restarts(policy):
+    run = make_noise(policy)
+    with pytest.raises(ValueError):
+        run._increment(2, 3, {})
+    for k in range(4, 25):
+        expected = run._increment(2, k, {})
+    np.testing.assert_array_equal(make_noise(policy)._increment(2, 24, {}), expected)
+    with pytest.raises(ValueError):
+        run._increment(2, 24, {})
+
+
+def test_stationary_calibration_and_residual():
+    run = make_noise("stationary")
+    sd = rf.integrated_sd(.05, run.alpha, 40)
+    assert sd == pytest.approx(1.716, abs=.001)
+    assert rf.integrated_sd(.05, run.alpha, 340) == pytest.approx(7.746, abs=.001)
+    assert run.level_sd * np.sqrt(1-run.alpha**80) == pytest.approx(sd)
+    total = np.zeros(10)
+    for k in range(4, 344):
+        total += run._increment(0, k, {})
+        assert not total[:8].any()
+        np.testing.assert_allclose(total[8:], run.level_sd * run._melt_ar[0], atol=1.e-14)
+
+
+def test_parent_must_be_final_analysis(tmp_path, monkeypatch):
+    path = tmp_path / "parent"
+    path.mkdir()
+    (path / "manifest.json").write_text("{}")
+    opts = config("stationary", t=np.arange(421)*.05, data_path=tmp_path / "child",
+                  pig_reforecast_checkpoint=path)
+    steps = [1, 4, 7]
+    meta = dict(completed_step=7, next_step=8, nt=420, model_time=.4, did_analysis=True,
+                analysis_events_completed=3, schedule_digest=rf.schedule_digest(420, steps))
+    monkeypatch.setattr(rf, "validate_distributed_checkpoint", lambda *a, **kw: {"metadata":meta})
+    plan = rf.reforecast_plan(rf.parent_state(opts, "parent-run", steps))
+    assert plan.resumed and plan.analyses_completed == 3 and plan.start_step == 8
+    with pytest.raises(ValueError, match="last accepted"):
+        rf.parent_state(opts, "parent-run", steps+[12])
+    with pytest.raises(ValueError, match="separate"):
+        rf.parent_state(dict(opts, data_path=path), "parent-run", steps)
+    with pytest.raises(ValueError):
+        rf.reforecast_policy(dict(opts, pig_center_melt_noise=True))
