@@ -105,3 +105,23 @@ def test_fitted_residual_composes_over_substeps_and_restarts():
     np.testing.assert_array_equal(value, adapter()._increment(0, 16, {}))
     with pytest.raises(ValueError, match="unidentifiable"):
         rf.estimate_residual([[61., 72.], [63., 74.], [65., 76.]], 1., 2.)
+
+
+def test_member_trends_gls_scale_and_restart():
+    history = [[55+2*i, 30+2*i] for i in range(6)]
+    opts = config("trend", basal_melt_trend_limit=3., Nens=48)
+    slopes = rf.member_trends(history, .95, .2, opts)
+    np.testing.assert_array_equal(slopes, rf.member_trends(history, .95, .2, opts))
+    assert np.mean(slopes) == pytest.approx(.95)
+    # Independent prewhitened least squares design, first residual stationary.
+    x = np.column_stack((np.ones(6), np.arange(55., 66., 2.)))
+    a = np.exp(-1)
+    x[1:] = (x[1:] - a*x[:-1])/np.sqrt(1.-a*a)
+    assert np.std(slopes, ddof=1) == pytest.approx(.2*np.linalg.norm(np.linalg.pinv(x)[1]))
+    other = rf.member_trends(history, .95, .2, dict(opts, base_seed=211))
+    assert not np.array_equal(other, slopes)
+    np.testing.assert_array_equal(np.sort(other), np.sort(slopes))
+    near = rf.member_trends(history, 2.99, .2, opts)
+    assert near.max() <= 3. and near.mean() == pytest.approx(2.99)
+    with pytest.raises(ValueError, match="bounded"):
+        rf.member_trends(history, 3., .2, opts)

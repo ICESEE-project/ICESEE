@@ -41,7 +41,7 @@ def annual_scores(project, audits):
                 index = key + (int(r["year"]), r["field"])
                 require(index not in comparisons, "Duplicate audit record")
                 comparisons[index] = r
-    require(len(reports) == 16 and len(comparisons) == 176, "Incomplete audit files")
+    require(len(reports) == 4 * (len(audits)+2) and len(comparisons) == 11*len(reports), "Incomplete audit files")
     for (seed, alg, policy), info in reports.items():
         control = reports[seed, alg, "replay"]
         require(all(info[k] == control[k] for k in ("observation_sha256", "parent", "parent_manifest_sha256")),
@@ -82,7 +82,7 @@ if __name__ == "__main__":
     parser.add_argument("audits", type=Path, nargs="+")
     args = parser.parse_args()
     rows = list(annual_scores(args.project.resolve(), args.audits))
-    require(len(rows) == 812, "Incomplete annual series")
+    require(len(rows) == 12 + 200 * (len(args.audits)+2), "Incomplete annual series")
     with args.output.open("x", newline="") as dest:
         writer = csv.DictWriter(dest, fieldnames=rows[0], lineterminator="\n")
         writer.writeheader()

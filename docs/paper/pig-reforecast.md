@@ -128,6 +128,48 @@ the six scores are available. The early check takes `--early` as an
 additional argument and only requires the first year of the seed 137
 replay pair.
 
+## Primary results
+
+All 12 primary forecasts reached year 82. Reconstructing the original
+noise produced a maximum absolute replay difference of zero for every
+member in all five fields at the four scheduled dates. All 36 interim
+year-70 scores matched the final audit. Each of the two changes improved
+both RMSE and CRPS over replay in every one of the 44 paired comparisons
+of filter, seed, field and date. These contrasts share data and are
+statistically dependent.
+
+| Filter | Noise | Thickness RMSE (m) | Surface RMSE (m) | Melt RMSE (m/yr) | Thickness spread / RMSE |
+| --- | --- | ---: | ---: | ---: | ---: |
+| EnKF | Replay | 1.479 | 0.340 | 1.389 | 4.05 |
+| EnKF | Quarter | 1.265 | 0.283 | 1.031 | 2.86 |
+| EnKF | Bounded | 1.252 | 0.278 | 1.033 | 2.76 |
+| LETKF | Replay | 1.058 | 0.238 | 1.348 | 5.23 |
+| LETKF | Quarter | 0.718 | 0.154 | 0.909 | 3.84 |
+| LETKF | Bounded | 0.701 | 0.148 | 0.912 | 3.59 |
+
+The bounded residual gave the lowest pooled geometry errors in this
+comparison. Quarter-strength increments gave slightly lower melt RMSE
+and melt CRPS. For both filters the quarter-strength treatment recovered
+most of the improvement in geometry. These results implicate the
+magnitude of accumulated perturbations. They provide limited evidence
+that changing the time correlation structure itself is essential.
+A comparison matched on 17-year variance would help separate those
+effects.
+
+At year 82, the bounded residual reduced EnKF thickness RMSE from 1.628
+to 1.271 m and LETKF from 1.166 to 0.520 m. With this policy the LETKF
+error rose from 0.570 m at year 70 to 0.957 m at 75 before falling again.
+The EnKF error was 0.905, 1.346, 1.423 and 1.271 m at the four
+verification dates. A temporary decline does not establish that forecasts
+will keep improving with lead time.
+
+The bounded treatment increased EnKF mean signed thickness error from
++0.020 m to +0.068 m. All three policies covered more than 99.9% of
+the reference values within nominal central 90% intervals on average
+for each field. Spread still substantially exceeded error. This
+synthetic case provides evidence of lower error and a better predictive
+score, with residual bias and poor interval calibration.
+
 ## Exploratory follow-up
 
 Job `17484748` evaluated the first three policies at year 70. Both changes
@@ -140,14 +182,14 @@ The follow-up cannot serve as independent validation.
 **Fitted residual.** Let $m$ be the ensemble mean amplitude at year 65,
 $g$ the same slope used in the other experiments and $c(t)=m+g(t-65)$.
 A member with amplitude $A$ moves to
-$c(t+\\Delta t)+e^{-\\Delta t/\\tau}[A-c(t)]$ before bounds and noise.
-Use $\\tau=2$ years and add one innovation of SD
-$\\hat b\\sqrt{1-a^2}$ per full step. Internal recovery substeps advance the
+$c(t+\Delta t)+e^{-\Delta t/\tau}[A-c(t)]$ before bounds and noise.
+Use $\tau=2$ years and add one innovation of SD
+$\hat b\sqrt{1-a^2}$ per full step. Internal recovery substeps advance the
 deterministic term only. From the six analyzed means at years 55 through
 65, estimate the variance using
 
-$$\\hat b^2=\\frac{1}{5}\\sum_{j=1}^5
-\\frac{(m_{j+1}-m_j-g\\Delta t_j)^2}{2(1-e^{-\\Delta t_j/\\tau})}.$$
+$$\hat b^2=\frac{1}{5}\sum_{j=1}^5
+\frac{(m_{j+1}-m_j-g\Delta t_j)^2}{2(1-e^{-\Delta t_j/\tau})}.$$
 
 This estimate uses the variance of a difference of two stationary
 residuals. Only five increments are available and they include analysis

@@ -387,7 +387,7 @@ def forecast_member(
 
     if mode == "estimated_depth_law":
         from ._melt_forcing import advance_melt_amplitude
-        if icesee_kwargs.get("pig_forecast_noise") == "fitted":
+        if icesee_kwargs.get("pig_forecast_noise") in ("fitted", "trend"):
             from ._reforecast import relax_amplitude
             amplitude = relax_amplitude(amplitude, step * float(icesee_kwargs["dt"]),
                                         local_dt, icesee_kwargs)
@@ -581,6 +581,9 @@ class _IdealizedPigAdapter(IcepackNativeAdapter):
         return member
 
     def forecast_native_member(self, member, timestep, *, topology, icesee_kwargs):
+        if icesee_kwargs.get("pig_forecast_noise") == "trend":
+            slope = icesee_kwargs["_member_melt_trends"][member.member_id]
+            icesee_kwargs = dict(icesee_kwargs, _learned_melt_trend=float(slope))
         super().forecast_native_member(
             member, timestep, topology=topology, icesee_kwargs=icesee_kwargs
         )

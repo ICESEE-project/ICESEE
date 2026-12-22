@@ -548,11 +548,16 @@ def run_icepack_execution_mode_3(**icesee_kwargs):
             melt_history = checkpoints._on_root(read_trend)
         icesee_kwargs["_learned_melt_trend"] = learned_melt_trend(melt_history, trend)
 
-    if reforecast and reforecast["policy"] == "fitted":
-        from ._reforecast import estimate_residual
+    if reforecast and reforecast["policy"] in ("fitted", "trend"):
+        from ._reforecast import estimate_residual, member_trends
         fitted = estimate_residual(melt_history, icesee_kwargs["_learned_melt_trend"],
                                    float(icesee_kwargs["process_noise_correlation_time"]))
         icesee_kwargs["_fitted_melt_residual"] = fitted
+        if reforecast["policy"] == "trend":
+            slopes = member_trends(melt_history, icesee_kwargs["_learned_melt_trend"], fitted[2], icesee_kwargs)
+            icesee_kwargs["_member_melt_trends"] = slopes
+            if world_rank == 0:
+                print(f"[ICESEE] melt trend mean={slopes.mean()} sd={slopes.std(ddof=1)}", flush=True)
         if world_rank == 0:
             print(f"[ICESEE] fitted residual time={fitted[0]} mean={fitted[1]} sd={fitted[2]}", flush=True)
 

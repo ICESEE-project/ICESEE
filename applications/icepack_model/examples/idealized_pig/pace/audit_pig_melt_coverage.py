@@ -78,7 +78,7 @@ if __name__ == "__main__":
     parser.add_argument("audits", type=Path, nargs="+")
     args = parser.parse_args()
     rows = list(evaluate(args.project.resolve(), args.audits))
-    require(len(rows) == 96, "Incomplete regional comparison")
+    require(len(rows) == 24 * (len(args.audits) + 2), "Incomplete regional comparison")
     with args.output.open("x", newline="") as dest:
         writer = csv.DictWriter(dest, fieldnames=rows[0], lineterminator="\n")
         writer.writeheader()
