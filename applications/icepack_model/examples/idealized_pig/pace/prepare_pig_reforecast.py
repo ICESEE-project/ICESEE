@@ -22,7 +22,7 @@ SCORES = {
     ("letkf", 137): "d1b1c458d792273103580f7adf7815ad5f73099cd12e9fc2145b9167a9046839",
     ("letkf", 211): "3358bfafbe5f34072e20f73809c5ccbd770010c8097e938b5023c55cb63d6a1c",
 }
-POLICIES = ("replay", "reduced", "stationary")
+POLICIES = ("replay", "reduced", "stationary", "fitted")
 
 
 def parent(project, seed, alg, base, original):

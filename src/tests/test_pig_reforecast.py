@@ -80,3 +80,28 @@ def test_parent_must_be_final_analysis(tmp_path, monkeypatch):
         rf.parent_state(dict(opts, data_path=path), "parent-run", steps)
     with pytest.raises(ValueError):
         rf.reforecast_policy(dict(opts, pig_center_melt_noise=True))
+
+
+def test_fitted_residual_composes_over_substeps_and_restarts():
+    history = [[61., 72.], [63., 74.2], [65., 76.]]
+    fitted = rf.estimate_residual(history, 1., 2.)
+    assert fitted[2] == pytest.approx(.2/np.sqrt(2*(1-np.exp(-1.))))
+    o = config("fitted", _fitted_melt_residual=fitted, _learned_melt_trend=1.)
+
+    def advance(x, time, dt):
+        return rf.relax_amplitude(x, time, dt, o) + dt
+
+    assert advance(76., 65., .05) == pytest.approx(76.05)
+    assert advance(78., 65., 2.) == pytest.approx(78.+2.*np.exp(-1.))
+    assert advance(advance(78., 65., 1.), 66., 1.) == pytest.approx(advance(78., 65., 2.))
+
+    def adapter():
+        return rf.ReforecastNoise(object(), topology=SimpleNamespace(spatial_comm=MPI.COMM_SELF),
+                                  canonical_rows=np.arange(10), reference_coords=np.zeros((2, 2)),
+                                  icesee_kwargs=o, start=4)
+    run = adapter()
+    for k in range(4, 17):
+        value = run._increment(0, k, {})
+    np.testing.assert_array_equal(value, adapter()._increment(0, 16, {}))
+    with pytest.raises(ValueError, match="unidentifiable"):
+        rf.estimate_residual([[61., 72.], [63., 74.], [65., 76.]], 1., 2.)

@@ -54,7 +54,7 @@ def replay_check(a, b):
     return result
 
 
-def audit(project, revision, early):
+def audit(project, revision, early, fitted=False):
     baseline = project / "pig82-paired48-20261217"
     truth, digest, physical, first, maps = reference(baseline)
     rows = []
@@ -62,7 +62,8 @@ def audit(project, revision, early):
         for seed in ([137] if early else [137, 211]):
             for alg in ("enkf", "letkf"):
                 cases = {}
-                for policy in (["replay"] if early else POLICIES):
+                policies = ["fitted"] if fitted else [p for p in POLICIES if p != "fitted"]
+                for policy in (["replay"] if early else policies):
                     case = project / f"pig82-rf-{revision}-{seed}-{policy}"
                     child = case / alg / "full"
                     info, _, parent_id = verify_case(child, alg, digest, physical, baseline, first)
@@ -113,11 +114,13 @@ if __name__ == "__main__":
     p.add_argument("project", type=Path)
     p.add_argument("revision")
     p.add_argument("output", type=Path)
-    p.add_argument("--early", action="store_true")
+    mode = p.add_mutually_exclusive_group()
+    mode.add_argument("--early", action="store_true")
+    mode.add_argument("--fitted", action="store_true")
     args = p.parse_args()
-    rows = audit(args.project.resolve(), args.revision, args.early)
+    rows = audit(args.project.resolve(), args.revision, args.early, args.fitted)
     if not args.early:
-        require(len(rows) == 132, "Incomplete study")
+        require(len(rows) == (44 if args.fitted else 132), "Incomplete study")
         with args.output.open("x", newline="") as dst:
             writer = csv.DictWriter(dst, fieldnames=rows[0], lineterminator="\n")
             writer.writeheader()

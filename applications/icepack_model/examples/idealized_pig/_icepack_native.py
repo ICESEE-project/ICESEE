@@ -387,6 +387,10 @@ def forecast_member(
 
     if mode == "estimated_depth_law":
         from ._melt_forcing import advance_melt_amplitude
+        if icesee_kwargs.get("pig_forecast_noise") == "fitted":
+            from ._reforecast import relax_amplitude
+            amplitude = relax_amplitude(amplitude, step * float(icesee_kwargs["dt"]),
+                                        local_dt, icesee_kwargs)
         amplitude = advance_melt_amplitude(amplitude, 1.0, local_dt, icesee_kwargs)
         basal_melt_field = depth_law_melt(amplitude, _floating, ctx.Q, s, h,
             step + local_dt / float(icesee_kwargs["dt"]), icesee_kwargs)

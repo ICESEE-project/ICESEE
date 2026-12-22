@@ -17,8 +17,8 @@ def reforecast_policy(options):
     policy = options.get("pig_forecast_noise")
     if path is None and policy is None:
         return None
-    if not path or policy not in ("replay", "reduced", "stationary"):
-        raise ValueError("Specify a reforecast checkpoint and replay, reduced or stationary noise")
+    if not path or policy not in ("replay", "reduced", "stationary", "fitted"):
+        raise ValueError("Specify a reforecast checkpoint and replay, reduced, stationary or fitted noise")
     melt = "basal_melt_field"
     if (options.get("execution_mode") != 3 or options.get("mode3_export_ensemble_history")
             or not options.get("observation_data_file") or options.get("diagnostic_fork_checkpoint")
@@ -69,6 +69,37 @@ def integrated_sd(sigma, alpha, steps):
     return sigma * np.sqrt(steps + 2 * np.sum((steps-k) * alpha**k))
 
 
+def estimate_residual(history, slope, tau):
+    """Fit an OU level SD from consecutive detrended analysis differences.
+
+    At stationarity the variance of a difference at lag t is
+    2 * level_variance * (1-exp(-t/tau)). Estimated analysis changes
+    include measurement and analysis errors. This is a sensitivity only.
+    """
+    if len(history) < 3 or not np.isfinite([tau, slope]).all() or tau <= 0:
+        raise ValueError("Fitted reforecast requires a valid trend history and time scale")
+    t, values = np.asarray(history, dtype=float).T
+    lag = np.diff(t)
+    if not np.isfinite([t, values]).all() or np.any(lag <= 0):
+        raise ValueError("Invalid reforecast analysis times or amplitudes")
+    changes = np.diff(values) - slope * lag
+    sd = np.sqrt(np.mean(changes**2 / (-2 * np.expm1(-lag / tau))))
+    if not np.isfinite(sd) or sd <= 0:
+        raise ValueError("Residual variance unidentifiable from the analysis history")
+    return float(t[-1]), float(values[-1]), float(sd)
+
+
+def relax_amplitude(value, time, dt, options):
+    """Propagate the offset from the moving trend over a physical substep."""
+    start, mean, _ = options["_fitted_melt_residual"]
+    if not np.isfinite([value, time, dt]).all() or time < start-1e-9 or dt <= 0:
+        raise ValueError("Invalid melt reforecast time or amplitude")
+    slope = float(options["_learned_melt_trend"])
+    center = mean + slope * (time - start)
+    decay = np.exp(-dt / float(options["process_noise_correlation_time"]))
+    return center + (value - center) * decay
+
+
 class ReforecastNoise(NativeProcessNoiseAdapter):
     """Replay scalar streams without reconstructing full spatial scratch files.
 
@@ -89,6 +120,8 @@ class ReforecastNoise(NativeProcessNoiseAdapter):
         dt = float(o["dt"])
         # Reproduce the canonical multiplication order for the original draw.
         self.step_sd = np.sqrt(dt) * self.sigma * o["rho"]
+        if self.policy == "fitted":
+            self.level_sd = o["_fitted_melt_residual"][2]
         if self.policy == "stationary":
             steps = int(round(2. / dt))
             if steps < 1 or not np.isclose(steps*dt, 2.) or not 0 <= self.alpha < 1:
@@ -99,7 +132,7 @@ class ReforecastNoise(NativeProcessNoiseAdapter):
         if timestep < self.start or not 0 <= member_id < int(self.options["Nens"]):
             raise ValueError("Invalid reforecast cycle or member")
         stationary = self.policy == "stationary"
-        last = self._last.get(member_id, self.start-1 if stationary else -1)
+        last = self._last.get(member_id, self.start-1 if self.policy in ("stationary", "fitted") else -1)
         if timestep <= last:
             raise ValueError("Reforecast noise cannot be applied twice")
         z = self._melt_ar.get(member_id, 0.)
@@ -109,7 +142,10 @@ class ReforecastNoise(NativeProcessNoiseAdapter):
             white = np.random.default_rng(seed).standard_normal()
             z = white if k == 0 else self.alpha * previous + self.white_scale * white
         self._last[member_id], self._melt_ar[member_id] = timestep, z
-        if stationary:
+        if self.policy == "fitted":
+            # The physical amplitude already carries the previous residual.
+            value = self.level_sd * self.white_scale * white
+        elif stationary:
             value = self.level_sd * (z - previous)
         else:
             value = self.step_sd * z * (0.25 if self.policy == "reduced" else 1.)

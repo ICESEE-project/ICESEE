@@ -548,6 +548,14 @@ def run_icepack_execution_mode_3(**icesee_kwargs):
             melt_history = checkpoints._on_root(read_trend)
         icesee_kwargs["_learned_melt_trend"] = learned_melt_trend(melt_history, trend)
 
+    if reforecast and reforecast["policy"] == "fitted":
+        from ._reforecast import estimate_residual
+        fitted = estimate_residual(melt_history, icesee_kwargs["_learned_melt_trend"],
+                                   float(icesee_kwargs["process_noise_correlation_time"]))
+        icesee_kwargs["_fitted_melt_residual"] = fitted
+        if world_rank == 0:
+            print(f"[ICESEE] fitted residual time={fitted[0]} mean={fitted[1]} sd={fitted[2]}", flush=True)
+
     ensemble_init_time = 0.0
     restart_restore_time = 0.0
     _t = MPI.Wtime()
