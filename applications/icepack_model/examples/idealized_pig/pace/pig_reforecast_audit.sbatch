@@ -18,4 +18,9 @@ set -euo pipefail
 export PYTHONPATH="$work:$ICESEE_SOURCE_ROOT:${PYTHONPATH:-}"
 cd "$summary"
 shift 2
-python "$summary/audit_pig_reforecast.py" "$d" "$hash" "$summary/pig-reforecast-$SLURM_JOB_ID.csv" "$@"
+if [[ ${1:-} == --regions ]]; then
+    shift
+    python "$summary/audit_pig_melt_coverage.py" "$d" "$summary/melt-regions-$SLURM_JOB_ID.csv" "$@"
+else
+    python "$summary/audit_pig_reforecast.py" "$d" "$hash" "$summary/pig-reforecast-$SLURM_JOB_ID.csv" "$@"
+fi

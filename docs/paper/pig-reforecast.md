@@ -127,3 +127,52 @@ and run `sbatch pig_reforecast_audit.sbatch "$project" 4b0d73b` after
 the six scores are available. The early check takes `--early` as an
 additional argument and only requires the first year of the seed 137
 replay pair.
+
+## Exploratory follow-up
+
+Job `17484748` evaluated the first three policies at year 70. Both changes
+lowered ensemble mean RMSE in all three fields for each filter and seed.
+Spread remained high, and about 89% of nodes had identical melt across
+members. After inspecting those scores, we added a fourth policy and
+a regional audit. This is an exploratory sensitivity on the same case.
+The follow-up cannot serve as independent validation.
+
+**Fitted residual.** Let $m$ be the ensemble mean amplitude at year 65,
+$g$ the same slope used in the other experiments and $c(t)=m+g(t-65)$.
+A member with amplitude $A$ moves to
+$c(t+\\Delta t)+e^{-\\Delta t/\\tau}[A-c(t)]$ before bounds and noise.
+Use $\\tau=2$ years and add one innovation of SD
+$\\hat b\\sqrt{1-a^2}$ per full step. Internal recovery substeps advance the
+deterministic term only. From the six analyzed means at years 55 through
+65, estimate the variance using
+
+$$\\hat b^2=\\frac{1}{5}\\sum_{j=1}^5
+\\frac{(m_{j+1}-m_j-g\\Delta t_j)^2}{2(1-e^{-\\Delta t_j/\\tau})}.$$
+
+This estimate uses the variance of a difference of two stationary
+residuals. Only five increments are available and they include analysis
+error. The trend is common across members. After 17 years the initial
+offset has weight $e^{-17/2}$, about 0.02%, before clipping. This can
+produce underdispersion. The follow-up changes both the inherited
+amplitude spread and innovation strength, so it cannot separate their
+contributions.
+
+Solver revision `0bf22a3b20c52c8e05065357f88236e3d59b9bd8` uses the
+same preparation and run commands with hash `0bf22a3` and policy `fitted`.
+
+| Seed | EnKF | LETKF | Score |
+| --- | ---: | ---: | ---: |
+| 137 | 17484904 | 17484905 | 17484906 |
+| 211 | 17484907 | 17484908 | 17484909 |
+
+The fitted audit `17484913` uses the additional flag `--fitted`. The
+regional audit `17485075` takes `--regions` followed by both audited CSV
+paths. For this last job, copy `audit_pig_melt_coverage.py` and the
+updated audit batch script to the fitted summary directory. Score the
+same nodes in each forecast by dividing the grid according to positive
+and zero reference melt separately at each date. These labels enter
+offline verification only. Conditional coverage within these regions is
+a diagnostic. The overall Brier score averages squared differences
+between member fractions with positive melt and the observed binary
+outcome. The regional checks must recover the full-grid scores when
+recombined using node counts.

@@ -28,3 +28,20 @@ def test_ties_and_missed_intervals():
         distribution(state, np.array([1., np.nan]))
     fields = {k: state for k in FIELDS}
     assert replay_check(fields, dict(fields, s=state+.5))["s"] == .5
+
+
+def test_melt_regions_are_fixed_by_reference():
+    from ICESEE.applications.icepack_model.examples.idealized_pig.pace.audit_pig_melt_coverage import regional_melt
+
+    reference = np.array([1., 2., 0., 0., 0.])
+    members = np.array([[0., 0.], [0., 4.], [1., 1.], [0., 3.], [0., 0.]])
+    active, inactive = regional_melt(members, reference)
+    assert active["nodes"] == 2 and inactive["nodes"] == 3
+    assert active["brier"] == pytest.approx(1.25/2)
+    assert inactive["brier"] == pytest.approx(1.25/3)
+    assert active["wrong_nodes"] == inactive["wrong_nodes"] == 1
+    assert active["coverage90"] == .5 and inactive["coverage90"] == pytest.approx(1/3)
+    assert (2*active["rmse"]**2 + 3*inactive["rmse"]**2)/5 == pytest.approx(
+        np.mean((members.mean(axis=1)-reference)**2))
+    with pytest.raises(ValueError, match="reference regions"):
+        list(regional_melt(members, np.zeros_like(reference)))
