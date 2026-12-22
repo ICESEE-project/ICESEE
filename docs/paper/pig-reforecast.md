@@ -225,3 +225,57 @@ directory. It compares all five replay fields to the parent every year,
 includes the year-65 analysis once per filter and seed, and checks the
 plotted RMSE against the scored dates. The annual series is descriptive.
 We retain the original evaluation dates in all pooled comparisons.
+
+### Results with one estimated trend
+
+In the fitted runs, residual amplitude SD ranged from 0.154 to 0.247
+m/yr. Forecast RMSE declined further in both seeds and both filters.
+The [regional audit](evidence/pig-reforecast-melt-regions.csv) shows why
+this is insufficient evidence for deployment.
+
+| Filter | Thickness RMSE (m) | Surface RMSE (m) | Melt RMSE (m/yr) | Melt coverage, full grid | Melt coverage, active | Active mean bias (m/yr) |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| EnKF | 1.201 | 0.254 | 0.710 | 94.3% | 48.2% | −0.411 |
+| LETKF | 0.638 | 0.116 | 0.514 | 98.1% | 82.4% | −0.219 |
+
+Active melt occurred at 35,824 of 324,738 node–date–seed combinations
+per filter and policy. Pooling the other nodes with these can conceal
+poor interval coverage. At year 80 the fitted EnKF missed every active
+melt value with its central interval on both seeds. LETKF did so on seed
+211. The members agreed on an incorrect binary melt classification at
+zero nodes in all four treatments. Errors in magnitude remain even where
+the members agree about the presence of melt. Since melt is driven by a
+common scalar amplitude, an error in that scalar can affect thousands of
+nodes together. Node counts do not represent independent trials.
+
+## Second exploratory check
+
+After the regional audit, we varied the estimated trend across members
+while retaining the same fitted residual noise and mean slope. The
+analysis history is the same six-point series. Let X have a constant
+column and a column of centered analysis times, and let
+$R_{ij}=\exp(-|t_i-t_j|/\tau)$. Use the square root of the slope diagonal
+of $\hat b^2(X^T R^{-1}X)^{-1}$ as a sensitivity scale. This is the
+generalized least squares design variance under the assumed covariance.
+It approximates uncertainty around the existing median slope. It is
+not a confidence interval for that robust estimator.
+
+Place 48 normal quantiles at the midpoints of equal-probability intervals,
+rescale for the target sample SD and assign them by a reproducible
+permutation for each seed. Clip deviations symmetrically to preserve
+the ensemble mean within the existing slope limits. Each member keeps
+its slope throughout the forecast, including across restarts. This
+preserves the pre-65 inputs, innovations and amplitude bounds.
+
+| Seed | EnKF | LETKF | Score |
+| --- | ---: | ---: | ---: |
+| 137 | 17488337 | 17488338 | 17488339 |
+| 211 | 17488340 | 17488341 | 17488342 |
+
+Use policy `trend` at revision `4338dbd032222ea1f4f4bca287d0d6cc6c45af87`
+and audit flag `--trend` (job `17488356`). Run the annual and regional
+checks with all three audited CSV files in study order. The combined
+jobs are `17488358` and `17488359`. Compare this method directly with
+the single-trend fitted forecast on the same seeds. The principal
+question is whether it improves active melt coverage at acceptable cost
+in RMSE, distribution score and interval width.

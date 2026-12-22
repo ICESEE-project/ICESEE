@@ -219,7 +219,34 @@ def test_paired_notebook_without_history(tmp_path, monkeypatch):
                 exec("".join(cell["source"]), ns)
         assert not ns["read_history"] and not ns["figures"]
         figs = ns["comparison_figures"]
-        assert set(figs) == {"forecast", "analysis", "calibration"}
+        assert set(figs) == {"annual", "rmse", "ratio", "crps", "coverage"}
+        assert sum("image/png" in o.get("data", {}) for c in json.loads(NOTEBOOK.read_text())["cells"]
+                   for o in c.get("outputs", [])) == 5
+        with (ROOT / "docs/paper/evidence/pig-reforecast.csv").open() as source:
+            audit = list(csv.DictReader(source))
+        assert len(audit) == 176
+        for i, algorithm in enumerate(("enkf", "letkf")):
+            for j, field in enumerate(("h", "s", "basal_melt_field")):
+                annual = figs["annual"].axes[i*3+j]
+                for k, policy in enumerate(("replay", "reduced", "stationary", "fitted")):
+                    line = annual.lines[k]
+                    np.testing.assert_array_equal(line.get_xdata(), np.arange(65, 82 if j == 2 else 83))
+                    assert line.get_ydata()[0] == annual.lines[0].get_ydata()[0]
+                    rows = [r for r in audit if r["filter"] == algorithm and r["field"] == field
+                            and r["policy"] == policy]
+                    assert len(rows) == (6 if j == 2 else 8)
+                    dates = [70, 75, 80] if j == 2 else [70, 75, 80, 82]
+                    rmse = np.sqrt(np.mean([float(r["rmse"])**2 for r in rows]))
+                    spread = np.sqrt(np.mean([float(r["spread"])**2 for r in rows]))
+                    crps = np.mean([float(r["crps"]) for r in rows])
+                    assert np.mean(line.get_ydata()[np.array(dates)-65]**2) == pytest.approx(rmse**2)
+                    for key, value in (("rmse", rmse), ("ratio", spread/rmse), ("crps", crps)):
+                        marker = figs[key].axes[j].collections[4*i+k]
+                        assert marker.get_offsets()[0, 0] == pytest.approx(value)
+        ns["show_previous_study"] = True
+        optional = next(c for c in json.loads(NOTEBOOK.read_text())["cells"]
+                        if "".join(c["source"]).startswith("if show_previous_study:"))
+        exec("".join(optional["source"]), ns)
         assert [len(figs[k].axes) for k in ("forecast", "analysis", "calibration")] == [6, 6, 3]
         with (ROOT / "docs/paper/evidence/pig-thickness-flotation.csv").open() as source:
             rows = list(csv.DictReader(source))
@@ -243,8 +270,6 @@ def test_paired_notebook_without_history(tmp_path, monkeypatch):
                             variance = np.mean([float(r["rms_spread"])**2 for r in pair])
                             bar = figs["calibration"].axes[j].patches[3*i+k]
                             assert bar.get_width() == pytest.approx(np.sqrt(variance/mse))
-        assert sum("image/png" in o.get("data", {}) for c in json.loads(NOTEBOOK.read_text())["cells"]
-                   for o in c.get("outputs", [])) == 3
     finally:
         plt.close("all")
 
