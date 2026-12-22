@@ -63,6 +63,58 @@ comparisons in the table. Negative differences indicate improvement.
 Two seeds with shared observations provide a sensitivity check and cannot
 establish statistical robustness or generality to other glaciers.
 
+## Completed results on December 22, 2026
+
+All eight simulations completed 1,640 steps and 26 analyses each. The
+four paired scoring jobs and joint summary finished successfully by
+04:36 EST. Recomputing the [180-row comparison](evidence/pig-thickness-flotation.csv)
+locally from the six paired reports reproduced the PACE CSV byte for byte.
+The first pre-analysis forecast matched across both filters and all
+three treatments within each seed.
+
+### Free forecast
+
+RMSE pools squared errors with equal weights for seeds 137 and 211 and
+the dates specified above. The last column divides pooled thickness RMS
+spread by pooled thickness RMSE.
+
+| Filter | Treatment | Thickness (m) | Surface (m) | Melt (m/yr) | Thickness spread / RMSE |
+| --- | --- | ---: | ---: | ---: | ---: |
+| EnKF | 60% | 1.479 | 0.340 | 1.389 | 4.05 |
+| EnKF | 35% | 1.628 | 0.331 | 1.358 | 3.50 |
+| EnKF | 35% with contraction | 2.252 | 0.434 | 1.383 | 2.51 |
+| LETKF | 60% | 1.382 | 0.306 | 1.369 | 4.17 |
+| LETKF | 35% | 1.174 | 0.258 | 1.340 | 4.76 |
+| LETKF | 35% with contraction | 1.058 | 0.238 | 1.348 | 5.23 |
+
+For LETKF, reducing thickness relaxation to 35% lowered forecast thickness
+RMSE by 15.0%. Adding contraction lowered it a further 9.9% relative to
+35% alone. The combined reduction relative to the 60% control was 23.5%
+for thickness and 22.1% for surface elevation. Both seeds favored the
+combined treatment for both quantities. Melt improved by only 1.5% in
+the free forecast, compared with 35.9% across the 26 analysis dates.
+The 35% treatment alone gave the lowest free-forecast melt RMSE for
+both filters. LETKF thickness spread remained excessive relative to error.
+
+For EnKF, the combined treatment reduced analysis thickness RMSE from
+0.291 to 0.246 m but increased forecast thickness RMSE by 52.3% and
+surface elevation RMSE by 27.9%. Both seeds showed this loss. The
+lower spread-to-error ratio partly reflects the larger error. Keep the
+60% EnKF control for thickness forecasts and test the combined treatment
+further with LETKF. The mechanism behind the divergent responses remains
+unresolved.
+
+### Thickness RMSE after the last survey
+
+| Filter | Treatment | Year 65 (m) | Year 70 (m) | Year 75 (m) | Year 80 (m) | Year 82 (m) |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| EnKF | 60% | 0.340 | 0.951 | 1.527 | 1.691 | 1.628 |
+| EnKF | 35% | 0.309 | 1.059 | 1.869 | 1.755 | 1.704 |
+| EnKF | 35% with contraction | 0.331 | 1.518 | 2.731 | 2.358 | 2.230 |
+| LETKF | 60% | 0.128 | 0.820 | 1.440 | 1.582 | 1.545 |
+| LETKF | 35% | 0.089 | 0.678 | 1.280 | 1.302 | 1.312 |
+| LETKF | 35% with contraction | 0.076 | 0.623 | 1.184 | 1.150 | 1.166 |
+
 ## Verification and job record
 
 All 371 targeted local tests passed. For each new seed and treatment,
@@ -101,12 +153,10 @@ The PACE project root is
 `/storage/home/hcoda1/8/bkyanjo3/r-arobel3-0/ICESEE-Spack/ICESEE`.
 Each `pig82-float-ff7a13a-<seed>-<treatment>` directory contains
 the configuration, provenance and job IDs. The treatment suffix includes
-`-rtpp`. The paired scoring jobs write `scores-letkf.json` after both
-solvers succeed. This file includes both filters. Summary job `17457653`
-depends on all four scoring jobs. Its target is
-`pig82-float-ff7a13a-summary/results-17457653.csv`. Check the PACE job
-states before using the results. The expected table contains 180 rows
-plus a header. The full runs and scores were outstanding at submission.
+`-rtpp`. The paired scoring jobs wrote `scores-letkf.json` after both
+solvers succeeded. This file includes both filters. Summary job `17457653`
+ran after all four scoring jobs and wrote
+`pig82-float-ff7a13a-summary/results-17457653.csv`.
 
 To rebuild the comparison from completed score files, run
 `python3 applications/icepack_model/examples/idealized_pig/pace/pig_flotation_summary.py "$PROJECT_ROOT" ff7a13a`
