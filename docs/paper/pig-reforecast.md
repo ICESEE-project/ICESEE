@@ -1,0 +1,129 @@
+# Pine Island Glacier forecasts from the final survey
+
+## Study design
+
+The [thickness experiment](pig-thickness-flotation.md) improved the LETKF
+ensemble mean, yet free-forecast thickness spread remained 5.23 times
+the error. The EnKF response to contraction was unfavorable. This
+experiment tests whether the stochastic melt forcing contributes to
+the growth of uncertainty after observations stop.
+
+Each run restores all 48 members at year 65 from the last accepted
+analysis. We selected the EnKF 60% control and the LETKF 35% plus
+flotation treatment because each had the lowest pooled forecast thickness
+RMSE for its filter in the earlier experiment. Compare each treatment
+to the replay of its own filter and seed. These starting ensembles differ
+between filters. This is a retrospective sensitivity experiment on a
+common synthetic case, with two sampling seeds and one observation
+realization. It cannot establish a general ranking of the filters.
+
+The new solver checks the parent run identity and analysis schedule,
+retains all 26 completed updates and restores the most recent six analyzed
+melt amplitudes to compute the existing median pairwise slope. A fresh
+run ID includes the policy and the digest of the parent manifest. No
+additional survey or reference state is assimilated. The forecast runs
+for 340 steps of 0.05 years, with a checkpoint at each year through year
+82. All runs use 16 ranks on one node with one spatial rank per model.
+The melt support, depth profile, bounds and physical model remain fixed.
+
+## Hypothesis and perturbations
+
+Let $a=\exp(-0.05/2)$ and $z_k = a z_{k-1}+\sqrt{1-a^2}\epsilon_k$,
+with independent standard normal innovations keyed by seed, member,
+step and melt variable. The original model uses the correlated series
+as increments. The marginal variance of their unbounded sum over $n$
+steps is $s^2[n + 2\sum_{j=1}^{n-1}(n-j)a^j]$ for a stationary start.
+Stationary increments can therefore produce a growing amplitude variance.
+
+* **Replay** reconstructs the original scalar noise from step zero and
+  adds $s z_k$ at every forecast step, with $s=0.05$ m/yr. Before
+  clipping, the marginal SD of the sum is 1.716 m/yr over two years
+  and 7.746 m/yr over 17 years.
+* **Reduced** uses the same sequence, scaled by one quarter only after
+  year 65. The 17-year added SD becomes 1.937 m/yr. This is a test of
+  noise magnitude. Variance still grows with time.
+* **Stationary** places a mean-reverting residual on the amplitude
+  trajectory. Start the residual at zero at the last survey, then add
+  $b(z_k-z_{k-1})$ using the future innovations. Choose $b=1.8451$
+  m/yr so that $b\sqrt{1-a^{80}}=1.7157$ m/yr, matching the
+  original two-year perturbation SD. The residual approaches its
+  stationary distribution over time. Only its variance is bounded by
+  this construction. The physical amplitude retains the existing
+  clipping limits, which can interrupt exact cancellation.
+
+These are scales of the added terms alone. The ensemble also carries
+its inherited amplitude and geometry uncertainty and the learned trend.
+No late reference values were used to set the scales. The distinction
+between a parameter perturbation and an incremental forcing is informed
+by [Ollinaho et al. on correlated parameter perturbations in the ECMWF ensemble](https://rmets.onlinelibrary.wiley.com/doi/10.1002/qj.2931).
+The two-year scale and the magnitudes are choices specific to this study.
+
+## Evaluation
+
+Evaluate thickness and surface at years 70, 75, 80 and 82 and melt at
+70, 75 and 80. The aligned melt reference stops before the year-82
+estimate. Pool squares equally across 54,123 nodes, retained dates and
+seeds for ensemble mean RMSE and RMS ensemble spread. Also report
+signed bias and mean [empirical continuous ranked probability score](https://scores.readthedocs.io/en/stable/tutorials/CRPS_for_Ensembles.html)
+(CRPS). Lower CRPS indicates a better predictive distribution. Estimate
+central interval coverage as the fraction of reference values between
+the linearly interpolated 5th and 95th ensemble percentiles, inclusive.
+Report interval width and the fraction of nodes where all members
+coincide. Ties, especially zero melt, can raise coverage substantially.
+Overlapping grid nodes and time steps are dependent. Two seeds cannot
+support claims of statistical significance.
+
+Check the replay against the parent at all four evaluation dates for
+every member and all five fields. Evaluate gains in thickness and surface
+alongside aligned melt, CRPS and spread. A lower spread-to-error ratio
+alone can reflect increased RMSE. Retain failures and report any tradeoffs.
+
+## PACE record for December 22, 2026
+
+Solver revision `4b0d73b285f661ef4893e7a6745744ba1baa5521`.
+Cases are in `pig82-rf-4b0d73b-<seed>-<policy>` under the ICESEE project.
+The solver only reads the external surveys and model inputs. The separate
+scorer verifies the original reference file and uses it offline.
+
+| Seed | Policy | EnKF | LETKF | Score |
+| --- | --- | ---: | ---: | ---: |
+| 137 | replay | 17483566 | 17483567 | 17483568 |
+| 137 | reduced | 17483706 | 17483707 | 17483708 |
+| 137 | stationary | 17483703 | 17483704 | 17483705 |
+| 211 | replay | 17483715 | 17483716 | 17483717 |
+| 211 | reduced | 17483712 | 17483713 | 17483714 |
+| 211 | stationary | 17483709 | 17483710 | 17483711 |
+
+The year-66 replay check is job `17483967`. Distribution audit job
+`17483916` depends on all six scores. Its output directory is
+`pig82-rf-4b0d73b-summary`.
+
+At year 66 both seed 137 replays matched every member and all five
+fields exactly. The maximum absolute difference was zero in thickness,
+surface elevation, both velocity components and basal melt.
+
+## Reproduction
+
+Set `project` to the physical PACE project directory and `root` to
+the clean solver checkout. For each seed and policy, prepare a fresh
+case and run the existing paired solver launcher once per filter.
+
+```bash
+pace="$root/applications/icepack_model/examples/idealized_pig/pace"
+case_dir="$project/pig82-rf-4b0d73b-$seed-$policy"
+python3 "$pace/prepare_pig_reforecast.py" --source "$root" --project "$project" \
+    --seed "$seed" --policy "$policy" --case "$case_dir"
+for alg in enkf letkf; do
+    sbatch --time=05:30:00 --output="$case_dir/$alg/slurm-%j.out" \
+        "$pace/pig_melt_experiment.sbatch" "$root" "$case_dir" "$alg"
+done
+```
+
+After each pair succeeds, submit `pig_reforecast_score.sbatch` with
+the checkout, case and original `pig82-paired48-20261217` directories.
+The final audit uses the two audit files from the study directory. Copy
+`audit_pig_reforecast.py` into `$project/pig82-rf-4b0d73b-summary`
+and run `sbatch pig_reforecast_audit.sbatch "$project" 4b0d73b` after
+the six scores are available. The early check takes `--early` as an
+additional argument and only requires the first year of the seed 137
+replay pair.
