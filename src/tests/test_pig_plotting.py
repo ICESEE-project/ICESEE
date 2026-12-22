@@ -1,4 +1,5 @@
 """Plot real PIG output layouts without model/MPI imports or full-history reads."""
+import csv
 import hashlib
 import json
 import os
@@ -218,21 +219,30 @@ def test_paired_notebook_without_history(tmp_path, monkeypatch):
                 exec("".join(cell["source"]), ns)
         assert not ns["read_history"] and not ns["figures"]
         figs = ns["comparison_figures"]
-        assert set(figs) == {"rmse", "updates", "spread"}
-        assert [len(figs[k].axes) for k in ("rmse", "updates", "spread")] == [3, 6, 6]
-        target = ((.340, .065, .748), (.128, .057, .651))
-        for field, axis in enumerate(figs["rmse"].axes):
-            assert [line.get_label() for line in axis.lines] == ["EnKF", "LETKF"]
-            for i, line in enumerate(axis.lines):
-                np.testing.assert_array_equal(line.get_xdata(), np.arange(15, 66, 2))
-                rmse = line.get_ydata()
-                assert rmse[-1] == pytest.approx(target[i][field], abs=.00051)
-                before, after = figs["updates"].axes[3*i+field].lines
-                np.testing.assert_array_equal(after.get_ydata(), rmse)
-                assert before.get_ydata()[0] > rmse[0]
-                spread = figs["spread"].axes[field].lines[i].get_ydata()
-                ratios = figs["spread"].axes[3+field].lines[i+1].get_ydata()
-                np.testing.assert_allclose(ratios, spread/rmse)
+        assert set(figs) == {"forecast", "analysis", "calibration"}
+        assert [len(figs[k].axes) for k in ("forecast", "analysis", "calibration")] == [6, 6, 3]
+        with (ROOT / "docs/paper/evidence/pig-thickness-flotation.csv").open() as source:
+            rows = list(csv.DictReader(source))
+        for i, algorithm in enumerate(("EnKF", "LETKF")):
+            for j, field in enumerate(("h", "s", "basal_melt_field")):
+                forecast = figs["forecast"].axes[3*i+j]
+                analysis = figs["analysis"].axes[3*i+j]
+                ticks = [65, 70, 75, 80] if j == 2 else [65, 70, 75, 80, 82]
+                for k, variant in enumerate(("moderate-rtpp", "thickness-rtpp", "flotation-rtpp")):
+                    prior, future = analysis.lines[k], forecast.lines[k]
+                    np.testing.assert_array_equal(prior.get_xdata(), np.arange(15, 66, 2))
+                    np.testing.assert_array_equal(future.get_xdata(), ticks)
+                    assert prior.get_ydata()[-1] == future.get_ydata()[0]
+                    for period, values in (("analysis", prior.get_ydata()), ("forecast", future.get_ydata()[1:])):
+                        pair = [r for r in rows if r["period"] == period and r["field"] == field
+                                and r["filter"] == algorithm and r["variant"] == variant]
+                        assert sorted(int(r["seed"]) for r in pair) == [137, 211]
+                        mse = np.mean([float(r["rmse"])**2 for r in pair])
+                        assert np.mean(values**2) == pytest.approx(mse)
+                        if period == "forecast":
+                            variance = np.mean([float(r["rms_spread"])**2 for r in pair])
+                            bar = figs["calibration"].axes[j].patches[3*i+k]
+                            assert bar.get_width() == pytest.approx(np.sqrt(variance/mse))
         assert sum("image/png" in o.get("data", {}) for c in json.loads(NOTEBOOK.read_text())["cells"]
                    for o in c.get("outputs", [])) == 3
     finally:

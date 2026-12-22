@@ -72,6 +72,17 @@ locally from the six paired reports reproduced the PACE CSV byte for byte.
 The first pre-analysis forecast matched across both filters and all
 three treatments within each seed.
 
+### Figures
+
+[Free forecast](figures/pig-flotation-forecast.pdf) · [Survey updates](figures/pig-flotation-analysis.pdf) · [Forecast spread and error](figures/pig-flotation-calibration.pdf)
+
+Run `python3 scripts/benchmarks/plot_pig_flotation.py` from the repository
+root to regenerate the figures. The [time series](evidence/pig-flotation-series.csv)
+contains ensemble mean RMSE per field, seed, filter, treatment and date.
+The empty year 82 melt entries reflect the missing time-aligned reference.
+Pass `--reports "$PROJECT_ROOT"` to rebuild the series from all six paired
+reports after verifying them against the archived scores.
+
 ### Free forecast
 
 RMSE pools squared errors with equal weights for seeds 137 and 211 and
