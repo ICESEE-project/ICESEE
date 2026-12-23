@@ -12,8 +12,8 @@ from ICESEE.applications.icepack_model.examples.idealized_pig._melt_forcing impo
 from ICESEE.applications.icepack_model.examples.idealized_pig.pace import prepare_pig_background as study
 
 
-@pytest.mark.parametrize("smoke", [True, False])
-def test_triplet(tmp_path, monkeypatch, smoke):
+@pytest.mark.parametrize("smoke, ranks", [(True, 16), (False, 16), (False, 24)])
+def test_triplet(tmp_path, monkeypatch, smoke, ranks):
     frozen = tmp_path / "frozen"
     source = tmp_path / "src"
     case = tmp_path / "triplet"
@@ -33,11 +33,11 @@ def test_triplet(tmp_path, monkeypatch, smoke):
                                           physical_inputs={}, observation_sha256=pair.digest(obs))))
     monkeypatch.setitem(pair.FROZEN, "smoke" if smoke else "full", pair.digest(provenance))
     monkeypatch.setattr(pair, "revision", lambda src: "rev")
-    study.prepare(source, case, frozen, 137, smoke)
+    study.prepare(source, case, frozen, 137, smoke, ranks)
     initial = []
     for arm in study.ARMS:
         root = case / arm / "full"
-        pair.preflight(source, case, arm, 4 if smoke else 24, False, root)
+        pair.preflight(source, case, arm, 4 if smoke else ranks, False, root)
         o = yaml.safe_load((root / "params.run.yaml").read_text())["enkf-parameters"]
         assert bool(trend_settings(o)) == o.get("analysis_enabled", True) == (arm != "open")
         assert o["basal_melt_amplitude_trend"] == 0
@@ -51,7 +51,7 @@ def test_triplet(tmp_path, monkeypatch, smoke):
                         for i in range(o["Nens"])])
     assert initial[0] == initial[1] == initial[2]
     with pytest.raises(FileExistsError):
-        study.prepare(source, case, frozen, 137, smoke)
+        study.prepare(source, case, frozen, 137, smoke, ranks)
 
 
 def test_first_prior_must_match_unassimilated_mean(tmp_path):

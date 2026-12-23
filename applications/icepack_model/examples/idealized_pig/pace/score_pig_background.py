@@ -71,11 +71,11 @@ def verify_run(case, seed, arm, inputs, revision, shared):
     root = case/arm/"full"
     record = read_json(case/"provenance.json")
     variant = "moderate-rtpp" if shared else "displaced-background-v1"
-    ranks = 16 if shared else 24
+    ranks = record["ranks"]
     require(record["study"] == {"seed": seed, "variant": variant}
             and record["source_commit"].startswith(revision)
             and record["kind"] == "full" and record["frozen_sha256"] == paired.FROZEN["full"]
-            and record["ranks"] == ranks, "Inconsistent case identity")
+            and ranks in ((16,) if shared else (16, 24)), "Inconsistent case identity")
     for name, expected in record["files"].items():
         paired.checked(case/name, expected)
     params = root/"params.yaml"
@@ -227,10 +227,11 @@ if __name__ == "__main__":
     parser.add_argument("output", type=Path)
     parser.add_argument("--seed", type=int, choices=study.SEEDS, required=True)
     parser.add_argument("--experiment", choices=("displaced", "shared", "trend"), default="displaced")
-    parser.add_argument("--revision", default="1c64306")
+    parser.add_argument("--revision", help="Displaced solver commit (default current checkout)")
     parser.add_argument("--years", type=int, nargs="+", choices=range(83))
     args = parser.parse_args()
-    rows = list(run(args.project.resolve(), args.seed, args.experiment, args.revision,
+    rows = list(run(args.project.resolve(), args.seed, args.experiment,
+                    args.revision or paired.revision(Path(__file__).resolve().parents[5])[:7],
                     sorted(set(args.years)) if args.years else range(83)))
     require(len(rows) > 0, "No matched data")
     with args.output.open("x", newline="") as out:

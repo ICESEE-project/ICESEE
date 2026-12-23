@@ -33,7 +33,9 @@ def configuration(base, case, arm, seed, smoke=False):
     return cfg
 
 
-def prepare(source, case, frozen, seed, smoke=False):
+def prepare(source, case, frozen, seed, smoke=False, ranks=16):
+    if ranks not in (16, 24):
+        raise ValueError("Full runs use 16 or 24 ranks for 48 members")
     paired.prepare(source, case, frozen, smoke, study_seed=seed, variant="background-moderate-rtpp")
     path = case / "provenance.json"
     record = json.loads(path.read_text())
@@ -48,7 +50,7 @@ def prepare(source, case, frozen, seed, smoke=False):
         cfg = configuration(base, case, arm, seed, smoke)
         params.write_text(yaml.safe_dump(cfg, sort_keys=False))
         record["files"][str(params.relative_to(case))] = paired.digest(params)
-    record.update(study=dict(seed=seed, variant="displaced-background-v1"), ranks=4 if smoke else 24)
+    record.update(study=dict(seed=seed, variant="displaced-background-v1"), ranks=4 if smoke else ranks)
     path.write_text(json.dumps(record, indent=2, sort_keys=True) + "\n")
 
 
@@ -58,5 +60,6 @@ if __name__ == "__main__":
         parser.add_argument("--" + name, type=Path, required=True)
     parser.add_argument("--seed", type=int, choices=SEEDS, required=True)
     parser.add_argument("--smoke", action="store_true")
+    parser.add_argument("--ranks", type=int, choices=(16, 24), default=16)
     args = parser.parse_args()
-    prepare(args.source.resolve(), args.case.resolve(), args.frozen.resolve(), args.seed, args.smoke)
+    prepare(args.source.resolve(), args.case.resolve(), args.frozen.resolve(), args.seed, args.smoke, args.ranks)
