@@ -25,6 +25,9 @@ if [[ ${1:-} == --transitions ]]; then
 elif [[ ${1:-} == --ring ]]; then
     program=pig_isolated_grounding
     shift
+elif [[ ${1:-} == --spinup ]]; then
+    program=pig_initial_speed
+    shift
 elif [[ ${1:-} == --node ]]; then
     program=pig_transition_node
     shift

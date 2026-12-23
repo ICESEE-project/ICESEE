@@ -116,3 +116,11 @@ def test_isolation_uses_all_immediate_neighbors():
     edges = np.array([[0, 1], [2, 0], [1, 2]])
     np.testing.assert_array_equal(isolated(np.array([False, True, True, False]), edges), [1, 0, 0, 0])
     assert not isolated(np.array([False, True, False, False]), edges).any()
+
+
+def test_slope_respects_area_orientation_and_offsets():
+    from ICESEE.applications.icepack_model.examples.idealized_pig.pace.pig_initial_speed import slope_rms
+    xy = np.array([[0., 0.], [2., 0.], [0., 1.], [0., -3.]])
+    cells = np.array([[0, 1, 2], [0, 1, 3]])
+    assert slope_rms(3*xy[:, 0]+4*xy[:, 1]-9, xy, cells) == 5.
+    assert slope_rms(np.array([0., 0., 2., 0.]), xy, cells) == 1.
