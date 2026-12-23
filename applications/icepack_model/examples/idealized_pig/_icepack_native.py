@@ -644,10 +644,13 @@ def finalize_analysis_state(state, forecast_owned, timestep, *, topology, icesee
     floating, grounded = mf.flotationMask(s, zF, ctx.Q)
     scale = mf.reduceNearGLBeta(s, ctx.s0, zF, grounded, ctx.Q, icesee_kwargs["GLThresh"])
     beta = icepack.interpolate(ctx.beta0 * scale, ctx.Q)
-    u = ctx.forward_solver.diagnostic_solve(
-        velocity=state.velocity.copy(deepcopy=True), thickness=h, surface=s,
-        beta=beta, fluidity=ctx.A0, uThresh=icesee_kwargs["uThresh"],
-        floating=floating, grounded=grounded)
+    fields = dict(velocity=state.velocity, thickness=h, surface=s, beta=beta,
+                  fluidity=ctx.A0, uThresh=icesee_kwargs["uThresh"], floating=floating, grounded=grounded)
+    if not force and icesee_kwargs.get("forecast_recovery"):
+        from ._diagnostic_recovery import balanced_velocity
+        u = balanced_velocity(ctx, fields, timestep, icesee_kwargs, comm)
+    else:
+        u = ctx.forward_solver.diagnostic_solve(**dict(fields, velocity=state.velocity.copy(deepcopy=True)))
     melt = state.basal_melt
     if melt_forecast_mode(icesee_kwargs) == "estimated_depth_law":
         melt, amplitude = _remap_depth_law(
