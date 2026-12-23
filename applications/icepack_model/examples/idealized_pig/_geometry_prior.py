@@ -7,6 +7,11 @@ def geometry_prior(options):
     background = options.get("pig_sample_background", False)
     if not isinstance(background, bool):
         raise ValueError("pig_sample_background must be a boolean")
+    amplitude = options.get("pig_background_thickness_sd_m")
+    if "pig_background_thickness_sd_m" in options and (
+            not background or isinstance(amplitude, bool) or not isinstance(amplitude, (float, int))
+            or not np.isfinite(amplitude) or amplitude <= 0):
+        raise ValueError("Positive background thickness SD requires pig_sample_background")
     if not background and not any(k in options for k in keys):
         return None
     values = [options.get(k) for k in keys]
@@ -23,6 +28,8 @@ def geometry_prior(options):
     prior = dict(method="random-fourier-v1", sd_m=values[0], length_m=values[1])
     if background:
         prior["background"] = "independent-shared-draw-v1"
+        if amplitude is not None and amplitude != prior["sd_m"]:
+            prior["background_sd_m"] = amplitude
     return prior
 
 
@@ -41,14 +48,19 @@ def _smooth_draw(coords, length, seed):
 def sample_thickness(h, coords, member_id, options):
     """Optionally shift the prior center by one independent field per experiment.
 
-    The center and member draws each have the specified nominal SD. Taper both
-    using the same input geometry so member differences survive away from the floor.
+    Each draw tapers over three of its own nominal standard deviations
+    above the floor. An independent center scale preserves member spread
+    away from clipping. Equal scales retain the original evaluation order.
     """
     prior = geometry_prior(options)
     seed = int(options["base_seed"])
     perturbation = _smooth_draw(coords, prior["length_m"], [seed, int(member_id), 0x50494748])
-    if "background" in prior:
-        perturbation += _smooth_draw(coords, prior["length_m"], [seed, 0, 0x50494742])
     floor = float(options["hThresh"])
     scale = np.clip((h - floor) / 3, 0., prior["sd_m"])
+    if "background" in prior:
+        center = _smooth_draw(coords, prior["length_m"], [seed, 0, 0x50494742])
+        if "background_sd_m" in prior:
+            center_scale = np.clip((h - floor) / 3, 0., prior["background_sd_m"])
+            return np.maximum(floor, h + center_scale * center + scale * perturbation)
+        perturbation += center
     return np.maximum(floor, h + scale * perturbation)

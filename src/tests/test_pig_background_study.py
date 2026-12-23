@@ -12,8 +12,9 @@ from ICESEE.applications.icepack_model.examples.idealized_pig._melt_forcing impo
 from ICESEE.applications.icepack_model.examples.idealized_pig.pace import prepare_pig_background as study
 
 
+@pytest.mark.parametrize("sd", [10, 100])
 @pytest.mark.parametrize("smoke, ranks", [(True, 16), (False, 16), (False, 24)])
-def test_triplet(tmp_path, monkeypatch, smoke, ranks):
+def test_triplet(tmp_path, monkeypatch, smoke, ranks, sd):
     frozen = tmp_path / "frozen"
     source = tmp_path / "src"
     case = tmp_path / "triplet"
@@ -33,7 +34,7 @@ def test_triplet(tmp_path, monkeypatch, smoke, ranks):
                                           physical_inputs={}, observation_sha256=pair.digest(obs))))
     monkeypatch.setitem(pair.FROZEN, "smoke" if smoke else "full", pair.digest(provenance))
     monkeypatch.setattr(pair, "revision", lambda src: "rev")
-    study.prepare(source, case, frozen, 137, smoke, ranks)
+    study.prepare(source, case, frozen, 137, smoke, ranks, sd)
     initial = []
     for arm in study.ARMS:
         root = case / arm / "full"
@@ -43,6 +44,7 @@ def test_triplet(tmp_path, monkeypatch, smoke, ranks):
         assert o["basal_melt_amplitude_trend"] == 0
         assert o["Nens"] == (4 if smoke else 48)
         assert o["pig_sample_background"] and o["pig_initial_thickness_sd_m"] == 10.
+        assert o.get("pig_background_thickness_sd_m", 10.) == sd
         assert o["analysis_spread_relaxation_factors"] == {"h": .6, "basal_melt_field": .6}
         assert o["sig_Q"][-1] == .05
         assert o["basal_melt_prior_scale_bounds"] == [.5, 2.5]
@@ -51,7 +53,7 @@ def test_triplet(tmp_path, monkeypatch, smoke, ranks):
                         for i in range(o["Nens"])])
     assert initial[0] == initial[1] == initial[2]
     with pytest.raises(FileExistsError):
-        study.prepare(source, case, frozen, 137, smoke, ranks)
+        study.prepare(source, case, frozen, 137, smoke, ranks, sd)
 
 
 def test_first_prior_must_match_unassimilated_mean(tmp_path):

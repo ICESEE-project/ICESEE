@@ -66,11 +66,11 @@ def at(root, year):
     return checkpoint(root, year)
 
 
-def verify_run(case, seed, arm, inputs, revision, shared):
+def verify_run(case, seed, arm, inputs, revision, shared, background_sd=10):
     """Verify solver, parameter files and physical inputs before reading the first state."""
     root = case/arm/"full"
     record = read_json(case/"provenance.json")
-    variant = "moderate-rtpp" if shared else "displaced-background-v1"
+    variant = "moderate-rtpp" if shared else study.VARIANTS[background_sd]
     ranks = record["ranks"]
     require(record["study"] == {"seed": seed, "variant": variant}
             and record["source_commit"].startswith(revision)
@@ -80,7 +80,7 @@ def verify_run(case, seed, arm, inputs, revision, shared):
         paired.checked(case/name, expected)
     params = root/"params.yaml"
     expected = (paired.configure(inputs["base"], case, arm, False, seed, variant) if shared
-                else study.configuration(inputs["base"], case, arm, seed))
+                else study.configuration(inputs["base"], case, arm, seed, background_sd=background_sd))
     require(yaml.safe_load(params.read_text()) == expected, "Mismatch in matched controls")
     require(read_json(root/"run-pin.json") == dict(
         ranks=ranks, source_commit=record["source_commit"], params_sha256=sha256(params),
@@ -179,8 +179,11 @@ def verified_cases(project, seed, which, revision, inputs):
     else:
         shared = which == "shared"
         case = project/(f"pig82-long-75f7925-{seed}-moderate-rtpp" if shared else f"pig82-bg-{revision}-{seed}")
+        if not shared:
+            require(read_json(case/"provenance.json")["ranks"] in (16, 24), "Unexpected ranks")
         for arm in study.ARMS[1:] if shared else study.ARMS:
-            cases[arm] = verify_run(case, seed, arm, inputs, "75f7925" if shared else revision, shared)
+            cases[arm] = verify_run(case, seed, arm, inputs, "75f7925" if shared else revision,
+                                    shared, 100 if which == "stress" else 10)
     return cases
 
 
@@ -226,7 +229,7 @@ if __name__ == "__main__":
     parser.add_argument("project", type=Path)
     parser.add_argument("output", type=Path)
     parser.add_argument("--seed", type=int, choices=study.SEEDS, required=True)
-    parser.add_argument("--experiment", choices=("displaced", "shared", "trend"), default="displaced")
+    parser.add_argument("--experiment", choices=("displaced", "shared", "trend", "stress"), default="displaced")
     parser.add_argument("--revision", help="Displaced solver commit (default current checkout)")
     parser.add_argument("--years", type=int, nargs="+", choices=range(83))
     args = parser.parse_args()

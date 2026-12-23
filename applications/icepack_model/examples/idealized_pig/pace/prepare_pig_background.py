@@ -13,17 +13,20 @@ else:
 
 ARMS = ("open", "enkf", "letkf")
 SEEDS = (137, 211)
+VARIANTS = {10: "displaced-background-v1", 100: "displaced-background-100m-v1"}
 
 
-def configuration(base, case, arm, seed, smoke=False):
+def configuration(base, case, arm, seed, smoke=False, background_sd=10):
     """Shift the mean initial melt by 10 m/yr without changing its prior width."""
-    if arm not in ARMS or seed not in SEEDS:
+    if arm not in ARMS or seed not in SEEDS or background_sd not in VARIANTS:
         raise ValueError("Unknown forecast arm or sampling seed")
     alg = "enkf" if arm == "open" else arm
     cfg = paired.configure(base, case, alg, smoke, seed, "background-moderate-rtpp")
     opts = cfg["enkf-parameters"]
     opts.update(data_path=str(case / arm / "full/output"),
                 pig_initial_thickness_sd_m=10., basal_melt_prior_scale_bounds=[.5, 2.5])
+    if background_sd != 10:
+        opts["pig_background_thickness_sd_m"] = float(background_sd)
     if arm == "open":
         # The learned slope needs analyses. With no updates retain the common
         # zero prior drift, the same scalar process noise and physical bounds.
@@ -33,7 +36,9 @@ def configuration(base, case, arm, seed, smoke=False):
     return cfg
 
 
-def prepare(source, case, frozen, seed, smoke=False, ranks=16):
+def prepare(source, case, frozen, seed, smoke=False, ranks=16, background_sd=10):
+    if background_sd not in VARIANTS:
+        raise ValueError("Expected a nominal background scale of 10 or 100 m")
     if ranks not in (16, 24):
         raise ValueError("Full runs use 16 or 24 ranks for 48 members")
     paired.prepare(source, case, frozen, smoke, study_seed=seed, variant="background-moderate-rtpp")
@@ -47,10 +52,10 @@ def prepare(source, case, frozen, seed, smoke=False, ranks=16):
             work.mkdir(parents=True)
             (work / "data").symlink_to(case / "inputs", target_is_directory=True)
         params = full / "params.yaml"
-        cfg = configuration(base, case, arm, seed, smoke)
+        cfg = configuration(base, case, arm, seed, smoke, background_sd)
         params.write_text(yaml.safe_dump(cfg, sort_keys=False))
         record["files"][str(params.relative_to(case))] = paired.digest(params)
-    record.update(study=dict(seed=seed, variant="displaced-background-v1"), ranks=4 if smoke else ranks)
+    record.update(study=dict(seed=seed, variant=VARIANTS[background_sd]), ranks=4 if smoke else ranks)
     path.write_text(json.dumps(record, indent=2, sort_keys=True) + "\n")
 
 
@@ -61,5 +66,7 @@ if __name__ == "__main__":
     parser.add_argument("--seed", type=int, choices=SEEDS, required=True)
     parser.add_argument("--smoke", action="store_true")
     parser.add_argument("--ranks", type=int, choices=(16, 24), default=16)
+    parser.add_argument("--background-sd", type=int, choices=VARIANTS, default=10)
     args = parser.parse_args()
-    prepare(args.source.resolve(), args.case.resolve(), args.frozen.resolve(), args.seed, args.smoke, args.ranks)
+    prepare(args.source.resolve(), args.case.resolve(), args.frozen.resolve(), args.seed, args.smoke,
+            args.ranks, args.background_sd)

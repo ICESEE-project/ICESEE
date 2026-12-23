@@ -63,3 +63,25 @@ def test_background_is_opt_in_and_checked_collectively(options):
     for bad in ("false", 1, None):
         with pytest.raises(ValueError, match="boolean"):
             geometry_prior(dict(options, pig_sample_background=bad))
+
+
+def test_larger_displacement_is_independent_of_member_spread(options):
+    opts = dict(options, pig_sample_background=True, pig_initial_thickness_sd_m=10.)
+    large = dict(opts, pig_background_thickness_sd_m=100.)
+    assert melt_experiment_identity(opts) != melt_experiment_identity(large)
+    assert geometry_prior(dict(opts, pig_background_thickness_sd_m=10)) == geometry_prior(opts)
+    xy = np.array([[0., 0.], [5000., 600.], [30000., 0.], [60000., 50000.]])
+    h = np.full(len(xy), 1500.)
+    def members(config):
+        return np.stack([sample_thickness(h, xy, i, config) for i in range(8)])
+    zero = members(dict(opts, pig_sample_background=False))
+    small, big = members(opts), members(large)
+    np.testing.assert_allclose(big-zero, 10*(small-zero), atol=1e-10)
+    np.testing.assert_allclose(big.std(axis=0), small.std(axis=0), atol=1e-10)
+    h[:] = [30., 35., 80., 150.]
+    assert members(large).min() == 30.
+    for invalid in (0, -1, True, np.inf, None):
+        with pytest.raises(ValueError, match="background thickness"):
+            geometry_prior(dict(opts, pig_background_thickness_sd_m=invalid))
+    with pytest.raises(ValueError, match="background thickness"):
+        geometry_prior(dict(large, pig_sample_background=False))

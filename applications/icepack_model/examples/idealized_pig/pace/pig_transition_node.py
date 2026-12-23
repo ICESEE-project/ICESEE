@@ -92,7 +92,7 @@ if __name__ == "__main__":
     p.add_argument("output", type=Path)
     p.add_argument("--seed", type=int, choices=(137, 211), required=True)
     p.add_argument("--node", type=int, default=41539)
-    p.add_argument("--experiment", choices=("shared", "trend", "displaced"), required=True)
+    p.add_argument("--experiment", choices=("shared", "trend", "displaced", "stress"), required=True)
     p.add_argument("--revision", help="Displaced solver commit (default current checkout)")
     args = p.parse_args()
     require(0 <= args.node < NODES, "Invalid node")
