@@ -22,6 +22,17 @@ the state variables. The prescribed inflow thickness, bed, initial draft
 in the melt basis and friction reference remain fixed. The nominal 10 m
 scale is a stress-test choice, not an uncertainty estimate for this site.
 
+A second series changes only the nominal displacement scale from 10 m
+to 100 m via `pig_background_thickness_sd_m`. The common Fourier draw
+is unchanged for each seed. Its local scale is the lesser of the requested
+value and one third of the thickness above the 30 m floor. Member noise
+still has a nominal scale of 10 m, with the original taper. Clipping can
+change the actual spread near the floor. This is a deliberately biased,
+underdispersed start. The 100 m scale is neither a uniform offset nor a
+requirement to attain exactly 100 m RMSE. The run does not read reference
+errors to set the initial displacement. Comparing the 10 m and 100 m
+series holds the melt prior, sampling, surveys and model choices fixed.
+
 The model's nominal 20 m/yr melt amplitude now has an initial multiplier
 uniform on [0.5, 2.5] in place of [0, 2]. This moves the prior expectation
 from 20 to 30 m/yr without widening the range. The same seeds supply the
@@ -81,24 +92,39 @@ variations documented in [Dutrieux et al. (2013)](https://tc.copernicus.org/arti
 
 ## PACE record
 
-The solver uses revision `1c64306` and one 24-rank node for each full
-case. Four-member pilots on four ranks passed three steps. The two
+Each 10 m full case uses revision `124ddcc` with 16 ranks on one node.
+Four-member pilots on four ranks at `1c64306` passed three steps. The two
 filters accepted both updates, and the open loop accepted none.
-Scoring uses revision `36e25ec`.
+The original 24-rank jobs were replaced while still pending. We verified
+that the new parameter files match after normalizing case paths.
 
-| Seed | Open loop | EnKF | LETKF | Score |
-| --- | ---: | ---: | ---: | ---: |
-| Pilot 137 | 17534888 | 17534889 | 17534890 | — |
-| 137 | 17535045 | 17535046 | 17535154 | 17535166 |
-| 211 | 17535047 | 17535048 | 17535155 | 17535168 |
+| Seed | Open loop | EnKF | LETKF | Score | Area and node |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Pilot 137 | 17534888 | 17534889 | 17534890 | — | — |
+| 137 | 17537887 | 17537889 | 17537890 | 17537894 | 17537895 |
+| 211 | 17537891 | 17537892 | 17537893 | 17537896 | 17537897 |
+
+The 100 m cases use `f1a8b98` with the same 16 ranks. All six simulations
+depend on the three 100 m pilot jobs succeeding.
+
+| Seed | Open loop | EnKF | LETKF | Score | Area and node |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Pilot 137 | 17542636 | 17542637 | 17542638 | — | — |
+| 137 | 17542652 | 17542653 | 17542654 | 17542658 | 17542659 |
+| 211 | 17542655 | 17542656 | 17542657 | 17542661 | 17542662 |
 
 Use the physical PACE project directory under
 `r-arobel3-0/ICESEE-Spack/ICESEE`. The run directories are
-`pig82-bg-1c64306-<seed>/<arm>/full`. Keep the initial and annual
+`pig82-bg-<revision>-<seed>/<arm>/full`. Keep the initial and annual
 checkpoints in `output/_mode3_state_history`. Each solver has a separate
-output directory, run pin and logs. The two scorers depend on successful
+output directory, run pin and logs. The scorers depend on successful
 completion of all three arms within a seed. Their files are in
-`pig82-bg-1c64306-summary`. No new synthetic truth is generated.
+`pig82-bg-<revision>-summary`. No new synthetic truth is generated.
+
+Earlier offline diagnostics use `pig82-bg-1c64306-summary`. Scoring jobs
+17535113–116 used `36e25ec`, transition jobs 17535262–263 used `a63887d`,
+area and node jobs 17535485–486 and 17535488–489 used `4350d86`, and the
+reference neighborhood scan 17535575 used `1185c08`.
 
 ## What the earlier forecasts tell us
 

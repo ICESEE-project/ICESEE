@@ -6,9 +6,9 @@ from pathlib import Path
 
 EVIDENCE = Path(__file__).resolve().parents[2] / "docs/paper/evidence"
 SEEDS = (137, 211)
-EXPERIMENTS = ("trend", "shared", "displaced")
-SCORES = (17535113, 17535114, 17535115, 17535116, 17535166, 17535168)
-NODES = (17535485, 17535488, 17535486, 17535489, 17535487, 17535490)
+EXPERIMENTS = ("trend", "shared", "displaced", "stress")
+SCORES = (17535113, 17535114, 17535115, 17535116, 17537894, 17537896, 17542658, 17542661)
+NODES = (17535485, 17535488, 17535486, 17535489, 17537895, 17537897, 17542659, 17542662)
 TIMING = (17535262, 17535263)
 FILTERS = ("enkf", "letkf")
 FIELDS = ("h", "s", "speed", "melt")
@@ -36,7 +36,7 @@ def paired(records, experiments=EXPERIMENTS):
         check(key not in rows, f"Duplicate {key}")
         rows[key] = r
     expected = {(ex, seed, arm, y) for ex in experiments for seed in SEEDS
-                for arm in (("open", *FILTERS) if ex == "displaced" else FILTERS)
+                for arm in (("open", *FILTERS) if ex in ("displaced", "stress") else FILTERS)
                 for y in range(66 if ex == "trend" else 0, 83)}
     check(rows.keys() == expected, f"Unmatched dates {list(expected ^ rows.keys())[:3]}")
     return rows
@@ -63,7 +63,7 @@ def verify(scores, nodes, timing, experiments=EXPERIMENTS):
                 continue
             for value in (r[field], n[f+"_area_rmse"], n[f+"_p1_rmse"]):
                 check(math.isfinite(float(value)) and float(value) >= 0, f"Invalid score {key}")
-            if ex == "displaced" and arm != "open":
+            if ex in ("displaced", "stress") and arm != "open":
                 baseline = table[ex, seed, "open", y][field]
                 match(str(1-float(r[field])/float(baseline)), r[f+"_skill"], key)
                 if y < 15:
@@ -112,7 +112,7 @@ def archive(source, *, preview=False):
     def collect(ids):
         return [r for i in ids for r in read(source/f"scores-{i}.csv")]
 
-    runs = EXPERIMENTS[:-1] if preview else EXPERIMENTS
+    runs = EXPERIMENTS[:2] if preview else EXPERIMENTS
     groups = {"background-physics": collect(SCORES[:2*len(runs)]),
               "transition-node": collect(NODES[:2*len(runs)]), "transition-timing": collect(TIMING)}
     verify(*groups.values(), experiments=runs)
