@@ -89,3 +89,23 @@ def test_first_floating_transition_requires_a_change():
     years = [75, 76, 77, 78]
     wet = np.array([[1, 1, 0, 0], [1, 0, 1, 0], [1, 1, 0, 0], [1, 1, 1, 0]], bool)
     np.testing.assert_array_equal(first_transition(wet, years), [-1, 77, 76, -1])
+
+
+def test_triangle_integration_and_error_shares():
+    from ICESEE.applications.icepack_model.examples.idealized_pig.pace.pig_transition_node import (
+        mesh_weights, spatial_error,
+    )
+    xy = np.array([[0., 0.], [2., 0.], [0., 1.], [0., -3.]])
+    cells = np.array([[0, 1, 2], [0, 1, 3]])
+    areas, weights = mesh_weights(xy, cells)
+    np.testing.assert_allclose(areas, [1., 3.])
+    np.testing.assert_allclose(weights, [4/3, 4/3, 1/3, 1])
+    result = spatial_error(np.ones(4), cells, areas, weights, 2)
+    np.testing.assert_allclose([result["p1_rmse"], result["area_rmse"], result["rmse"]], 1.)
+    assert result["area_mse_share"] == pytest.approx(1/12) and result["mse_share"] == .25
+    result = spatial_error(xy[:, 0], cells, areas, weights, 1)
+    assert result["p1_rmse"]**2 == pytest.approx(2/3)
+    assert result["area_rmse"]**2 == pytest.approx(4/3)
+    assert spatial_error(np.zeros(4), cells, areas, weights, 1)["mse_share"] is None
+    with pytest.raises(ValueError):
+        mesh_weights(xy, cells[:1])

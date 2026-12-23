@@ -22,5 +22,8 @@ program=score_pig_background
 if [[ ${1:-} == --transitions ]]; then
     program=pig_transition_timing
     shift
+elif [[ ${1:-} == --node ]]; then
+    program=pig_transition_node
+    shift
 fi
 exec bash "$PIG_DIR/pace/launch_rank.sh" "$PIG_DIR/pace/$program.py" "$d" "$summary/scores-$SLURM_JOB_ID.csv" "$@"

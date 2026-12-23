@@ -8,7 +8,7 @@ import hashlib
 import numpy as np
 
 
-def geometry(initial, surface_map, fingerprint):
+def geometry(initial, surface_map, fingerprint, *, include_cells=False):
     """Load the compact input once. surface_map maps reference to native rows.
 
     Run with the PIG example on PYTHONPATH. Pop depth for the melt diagnostics
@@ -47,7 +47,7 @@ def geometry(initial, surface_map, fingerprint):
         smooth = mf.firedrakeSmooth(icepack.interpolate(surface-zf, q), alpha=100)
         return smooth.dat.data_ro[rows] + 1.
 
-    return dict(coordinates=coords[rows], edges=edges, margin=margin,
+    return dict(**({"cells": cells} if include_cells else {}), coordinates=coords[rows], edges=edges, margin=margin,
                 depth=(h.dat.data_ro-s.dat.data_ro)[rows], bed=bed.dat.data_ro[rows],
                 freeboard=float(1 - ice_density / water_density))
 

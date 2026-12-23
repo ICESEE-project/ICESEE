@@ -35,7 +35,7 @@ def read_json(path):
     return json.loads(path.read_text())
 
 
-def resolve_inputs(project):
+def resolve_inputs(project, *, include_cells=False):
     baseline = project / "pig82-paired48-20261217"
     truth, digest, physical, first, maps = reference(baseline)
     path = baseline / "enkf/full/output/_mode3_state_history/reference_layout.h5"
@@ -53,10 +53,11 @@ def resolve_inputs(project):
             "Model inputs differ from reference")
     for name, sha in info["physical_inputs"].items():
         paired.checked(frozen/"inputs"/name, sha)
-    geo = geometry(frozen/"inputs/extended_beta1000yrs_compact_idx20000.h5", maps["s"], fingerprint)
+    geo = geometry(frozen/"inputs/extended_beta1000yrs_compact_idx20000.h5", maps["s"], fingerprint,
+                   include_cells=include_cells)
     return dict(truth=truth, digest=digest, physical=physical, first=first, maps=maps,
                 fingerprint=fingerprint, frozen=frozen, baseline=baseline, base=base, geo=geo,
-                depth=geo.pop("depth"), obs=info["observation_sha256"])
+                depth=geo.pop("depth"), cells=geo.pop("cells", None), obs=info["observation_sha256"])
 
 
 def at(root, year):
@@ -164,12 +165,10 @@ def metrics(fields, target, inputs, year):
     return result
 
 
-def run(project, seed, which, revision, years):
-    inputs = resolve_inputs(project)
+def verified_cases(project, seed, which, revision, inputs):
     cases = {}
     if which == "trend":
         case = project/f"pig82-rf-4338dbd-{seed}-trend"
-        years = [y for y in years if y > 65]
         for alg in ("enkf", "letkf"):
             root = case/alg/"full"
             info, _, _ = verify_case(root, alg, inputs["digest"], inputs["physical"],
@@ -182,6 +181,14 @@ def run(project, seed, which, revision, years):
         case = project/(f"pig82-long-75f7925-{seed}-moderate-rtpp" if shared else f"pig82-bg-{revision}-{seed}")
         for arm in study.ARMS[1:] if shared else study.ARMS:
             cases[arm] = verify_run(case, seed, arm, inputs, "75f7925" if shared else revision, shared)
+    return cases
+
+
+def run(project, seed, which, revision, years):
+    inputs = resolve_inputs(project)
+    cases = verified_cases(project, seed, which, revision, inputs)
+    if which == "trend":
+        years = [y for y in years if y > 65]
     with h5py.File(inputs["truth"]) as ref:
         state = ref["true_state"]
         require(state.shape == (NODES*5, 82*STEPS+1), "Invalid reference horizon")
