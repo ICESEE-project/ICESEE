@@ -1,0 +1,21 @@
+#!/bin/bash
+#SBATCH --job-name=PIG-physics
+#SBATCH --account=gts-arobel3-atlas
+#SBATCH --partition=cpu-small
+#SBATCH --nodes=1
+#SBATCH --ntasks=1
+#SBATCH --mem=12G
+#SBATCH --time=02:00:00
+set -euo pipefail
+d=$1; root=$2; summary=$3; shift 3
+export ICESEE_SOURCE_ROOT="$root" ICESEE_SPACK_ROOT="$(dirname "$d")"
+export OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1 PYTHONUNBUFFERED=1
+work="$summary/check-$SLURM_JOB_ID"
+mkdir -m 700 "$work"
+ln -s "$root" "$work/ICESEE"
+source "$root/applications/icepack_model/examples/idealized_pig/pace/resolve_environment.sh" || exit 1
+set -euo pipefail
+export PYTHONPATH="$work:$root:$PIG_DIR:${PYTHONPATH:-}"
+cd "$work"
+export SLURM_PROCID=0 SLURM_LOCALID=0
+exec bash "$PIG_DIR/pace/launch_rank.sh" "$PIG_DIR/pace/score_pig_background.py" "$d" "$summary/scores-$SLURM_JOB_ID.csv" "$@"

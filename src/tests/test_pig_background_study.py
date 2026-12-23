@@ -52,3 +52,27 @@ def test_triplet(tmp_path, monkeypatch, smoke):
     assert initial[0] == initial[1] == initial[2]
     with pytest.raises(FileExistsError):
         study.prepare(source, case, frozen, 137, smoke)
+
+
+def test_first_prior_must_match_unassimilated_mean(tmp_path):
+    from ICESEE.applications.icepack_model.examples.idealized_pig.pace import score_pig_background as score
+    work = tmp_path / "output/_forecast_means"
+    work.mkdir(parents=True)
+    path = work/"forecast_00000299.npz"
+    fields = {k: np.array([2., 4.]) for k in ("h", "s", score.MELT)}
+    np.savez(path, run_id="id", model_time=15, **fields)
+    meta = {"forecast_means_sha256": score.sha256(path)}
+    maps = {k: np.array([1, 0]) for k in fields}
+    no_da = {k: v[::-1] for k, v in fields.items()}
+    result = score.forecast_metrics(tmp_path, 15, meta, "id", fields, maps, no_da)
+    assert result == {"prior_h_rmse": 2., "prior_s_rmse": 2., "prior_melt_rmse": 2.}
+    with pytest.raises(ValueError, match="prior differs"):
+        score.forecast_metrics(tmp_path, 15, meta, "id", fields, maps, fields)
+    with pytest.raises(ValueError, match="Changed prior"):
+        score.forecast_metrics(tmp_path, 15, dict(forecast_means_sha256="other"), "id", fields, maps)
+
+
+def test_member_identity_detects_permutations():
+    from ICESEE.applications.icepack_model.examples.idealized_pig.pace.score_pig_background import background_hash
+    h = np.arange(12).reshape(3, 4)
+    assert background_hash({"h": h}) != background_hash({"h": h[:, ::-1]})
