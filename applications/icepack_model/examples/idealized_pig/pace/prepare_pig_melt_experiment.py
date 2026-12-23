@@ -210,7 +210,7 @@ def main():
     parser.add_argument("--smoke", action="store_true")
     parser.add_argument("--study-seed", type=int)
     parser.add_argument("--variant", choices=VARIANTS, default="control")
-    parser.add_argument("--preflight", choices=("enkf", "letkf"))
+    parser.add_argument("--preflight", choices=("enkf", "letkf", "open"))
     parser.add_argument("--ranks", type=int)
     parser.add_argument("--resume", action="store_true")
     args = parser.parse_args()

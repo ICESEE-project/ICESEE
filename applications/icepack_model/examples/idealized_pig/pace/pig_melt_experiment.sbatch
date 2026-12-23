@@ -12,8 +12,8 @@
 # For smoke use sbatch --ntasks=4 --ntasks-per-node=4 --mem=32G --time=01:00:00
 set -euo pipefail
 [[ ( $# == 3 || $# == 4 ) && "$1" == /* && "$2" == /* &&
-   ( "$3" == enkf || "$3" == letkf ) && ( $# == 3 || "$4" == resume ) ]] || {
-  echo "Usage: sbatch $0 /absolute/source /absolute/case enkf|letkf [resume]" >&2
+   ( "$3" == enkf || "$3" == letkf || "$3" == open ) && ( $# == 3 || "$4" == resume ) ]] || {
+  echo "Usage: sbatch $0 /absolute/source /absolute/case enkf|letkf|open [resume]" >&2
   exit 2
 }
 [[ "${SLURM_JOB_NUM_NODES:?}" == 1 && "${SLURM_CPUS_PER_TASK:?}" == 1 ]] || exit 2
