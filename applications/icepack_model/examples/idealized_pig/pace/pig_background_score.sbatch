@@ -22,6 +22,9 @@ program=score_pig_background
 if [[ ${1:-} == --transitions ]]; then
     program=pig_transition_timing
     shift
+elif [[ ${1:-} == --ring ]]; then
+    program=pig_isolated_grounding
+    shift
 elif [[ ${1:-} == --node ]]; then
     program=pig_transition_node
     shift

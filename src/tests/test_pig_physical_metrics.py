@@ -109,3 +109,10 @@ def test_triangle_integration_and_error_shares():
     assert spatial_error(np.zeros(4), cells, areas, weights, 1)["mse_share"] is None
     with pytest.raises(ValueError):
         mesh_weights(xy, cells[:1])
+
+
+def test_isolation_uses_all_immediate_neighbors():
+    from ICESEE.applications.icepack_model.examples.idealized_pig.pace.pig_isolated_grounding import isolated
+    edges = np.array([[0, 1], [2, 0], [1, 2]])
+    np.testing.assert_array_equal(isolated(np.array([False, True, True, False]), edges), [1, 0, 0, 0])
+    assert not isolated(np.array([False, True, False, False]), edges).any()
