@@ -18,4 +18,9 @@ set -euo pipefail
 export PYTHONPATH="$work:$root:$PIG_DIR:${PYTHONPATH:-}"
 cd "$work"
 export SLURM_PROCID=0 SLURM_LOCALID=0
-exec bash "$PIG_DIR/pace/launch_rank.sh" "$PIG_DIR/pace/score_pig_background.py" "$d" "$summary/scores-$SLURM_JOB_ID.csv" "$@"
+program=score_pig_background
+if [[ ${1:-} == --transitions ]]; then
+    program=pig_transition_timing
+    shift
+fi
+exec bash "$PIG_DIR/pace/launch_rank.sh" "$PIG_DIR/pace/$program.py" "$d" "$summary/scores-$SLURM_JOB_ID.csv" "$@"

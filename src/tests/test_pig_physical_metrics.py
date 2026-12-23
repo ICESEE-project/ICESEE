@@ -82,3 +82,10 @@ def test_serial_mesh_alignment_and_model_mask(tmp_path, monkeypatch):
     assert result["surface_balance_rms"] < 1e-9
     with pytest.raises(ValueError, match="coordinate order"):
         geometry(path, rows, "unrelated")
+
+
+def test_first_floating_transition_requires_a_change():
+    from ICESEE.applications.icepack_model.examples.idealized_pig.pace.pig_transition_timing import first_transition
+    years = [75, 76, 77, 78]
+    wet = np.array([[1, 1, 0, 0], [1, 0, 1, 0], [1, 1, 0, 0], [1, 1, 1, 0]], bool)
+    np.testing.assert_array_equal(first_transition(wet, years), [-1, 77, 76, -1])
