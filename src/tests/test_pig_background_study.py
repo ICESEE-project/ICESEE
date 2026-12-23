@@ -78,3 +78,26 @@ def test_member_identity_detects_permutations():
     from ICESEE.applications.icepack_model.examples.idealized_pig.pace.score_pig_background import background_hash
     h = np.arange(12).reshape(3, 4)
     assert background_hash({"h": h}) != background_hash({"h": h[:, ::-1]})
+
+
+def test_resume_requires_the_same_history_and_rejected_survey(tmp_path):
+    from ICESEE.applications.icepack_model.examples.idealized_pig.pace import score_pig_background as score
+    parent, child = [tmp_path / tag / "enkf/full" for tag in ("original", "resume")]
+    for root in (parent, child):
+        for year in (0, 1):
+            path = score.at(root, year)
+            path.mkdir(parents=True)
+            (path/"manifest.json").write_text(str(year))
+        (root/"run-pin.json").write_text("{}")
+    rejection = parent / "output/_analysis_rejections/analysis_00000039.json"
+    rejection.parent.mkdir()
+    rejection.write_text(json.dumps(dict(status="rejected_uncommitted", run_id="matched", model_time=2)))
+    (child.parent/"parent.json").write_text(json.dumps(dict(
+        year=1, parent=str(parent.parent.parent), parent_pin={}, continuation_pin={},
+        manifest=score.sha256(score.at(parent, 1)/"manifest.json"), rejection=score.sha256(rejection))))
+    score.verify_continuation(parent, child, "matched", "matched")
+    with pytest.raises(ValueError, match="identity"):
+        score.verify_continuation(parent, child, "matched", "foreign")
+    (score.at(child, 0)/"manifest.json").write_text("changed")
+    with pytest.raises(ValueError, match="Different checkpoint"):
+        score.verify_continuation(parent, child, "matched", "matched")

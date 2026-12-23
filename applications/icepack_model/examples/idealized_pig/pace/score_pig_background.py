@@ -165,7 +165,26 @@ def metrics(fields, target, inputs, year):
     return result
 
 
-def verified_cases(project, seed, which, revision, inputs):
+def verify_continuation(parent, child, parent_id, child_id):
+    """Require an exact copy of the committed history up to the rejected survey."""
+    record = read_json(child.parent/"parent.json")
+    year = record["year"]
+    require(parent_id == child_id and parent.parent.parent == Path(record["parent"])
+            and 0 <= year < 82 and record["parent_pin"] == read_json(parent/"run-pin.json")
+            and record["continuation_pin"] == read_json(child/"run-pin.json"),
+            "Continuation identity changed")
+    for y in range(year+1):
+        original = sha256(at(parent, y)/"manifest.json")
+        require(sha256(at(child, y)/"manifest.json") == original, f"Different checkpoint {y}")
+    require(original == record["manifest"], "Unexpected parent checkpoint")
+    rejected = parent/f"output/_analysis_rejections/analysis_{(year+1)*STEPS-1:08d}.json"
+    prior = read_json(rejected)
+    require(sha256(rejected) == record["rejection"] and prior["status"] == "rejected_uncommitted"
+            and prior["run_id"] == parent_id and prior["model_time"] == year+1
+            and not at(parent, year+1).exists(), "Unverified rejection")
+
+
+def verified_cases(project, seed, which, revision, inputs, enkf_resume=None):
     cases = {}
     if which == "trend":
         case = project/f"pig82-rf-4338dbd-{seed}-trend"
@@ -184,12 +203,18 @@ def verified_cases(project, seed, which, revision, inputs):
         for arm in study.ARMS[1:] if shared else study.ARMS:
             cases[arm] = verify_run(case, seed, arm, inputs, "75f7925" if shared else revision,
                                     shared, 100 if which == "stress" else 10)
+    if enkf_resume:
+        require(which == "stress", "Expected a displaced 100 m case")
+        child = project/f"pig82-bg-{enkf_resume}-{seed}"
+        resumed = verify_run(child, seed, "enkf", inputs, enkf_resume, False, 100)
+        verify_continuation(cases["enkf"][0], resumed[0], cases["enkf"][1], resumed[1])
+        cases["enkf"] = resumed
     return cases
 
 
-def run(project, seed, which, revision, years):
+def run(project, seed, which, revision, years, enkf_resume=None):
     inputs = resolve_inputs(project)
-    cases = verified_cases(project, seed, which, revision, inputs)
+    cases = verified_cases(project, seed, which, revision, inputs, enkf_resume)
     if which == "trend":
         years = [y for y in years if y > 65]
     with h5py.File(inputs["truth"]) as ref:
@@ -230,12 +255,13 @@ if __name__ == "__main__":
     parser.add_argument("output", type=Path)
     parser.add_argument("--seed", type=int, choices=study.SEEDS, required=True)
     parser.add_argument("--experiment", choices=("displaced", "shared", "trend", "stress"), default="displaced")
+    parser.add_argument("--enkf-resume", help="Revision of the EnKF continuation, if any")
     parser.add_argument("--revision", help="Displaced solver commit (default current checkout)")
     parser.add_argument("--years", type=int, nargs="+", choices=range(83))
     args = parser.parse_args()
     rows = list(run(args.project.resolve(), args.seed, args.experiment,
                     args.revision or paired.revision(Path(__file__).resolve().parents[5])[:7],
-                    sorted(set(args.years)) if args.years else range(83)))
+                    sorted(set(args.years)) if args.years else range(83), args.enkf_resume))
     require(len(rows) > 0, "No matched data")
     with args.output.open("x", newline="") as out:
         writer = csv.DictWriter(out, fieldnames=list(dict.fromkeys(k for row in rows for k in row)),

@@ -39,7 +39,7 @@ def spatial_error(error, cells, area, weights, node):
                 area_mse_share=weights[node]*square[node]/total if total else None)
 
 
-def trace(project, seed, experiment, node, years, revision):
+def trace(project, seed, experiment, node, years, revision, enkf_resume=None):
     inputs = resolve_inputs(project, include_cells=True)
     geo, cells = inputs["geo"], inputs["cells"]
     xy, bed = geo["coordinates"], geo["bed"]
@@ -48,7 +48,7 @@ def trace(project, seed, experiment, node, years, revision):
     fixed = dict(seed=seed, experiment=experiment, node=node, x_m=xy[node, 0], y_m=xy[node, 1],
                  bed_m=bed[node], depth_m=inputs["depth"][node], neighbors=len(ring),
                  ring_bed_mean=bed[ring].mean(), area_m2=weights[node], area_fraction=weights[node]/area.sum())
-    cases = verified_cases(project, seed, experiment, revision, inputs)
+    cases = verified_cases(project, seed, experiment, revision, inputs, enkf_resume)
     with h5py.File(inputs["truth"]) as ref:
         for year in years:
             target = {k: ref["true_state"][i*NODES:(i+1)*NODES, year*STEPS+int(k == MELT)]
@@ -93,12 +93,13 @@ if __name__ == "__main__":
     p.add_argument("--seed", type=int, choices=(137, 211), required=True)
     p.add_argument("--node", type=int, default=41539)
     p.add_argument("--experiment", choices=("shared", "trend", "displaced", "stress"), required=True)
+    p.add_argument("--enkf-resume", help="Revision of the EnKF continuation, if any")
     p.add_argument("--revision", help="Displaced solver commit (default current checkout)")
     args = p.parse_args()
     require(0 <= args.node < NODES, "Invalid node")
     years = range(66 if args.experiment == "trend" else 0, 83)
     data = list(trace(args.project, args.seed, args.experiment, args.node, years,
-                      args.revision or paired.revision(Path(__file__).resolve().parents[5])[:7]))
+                      args.revision or paired.revision(Path(__file__).resolve().parents[5])[:7], args.enkf_resume))
     with args.output.open("x", newline="") as stream:
         w = csv.DictWriter(stream, fieldnames=data[0], lineterminator="\n")
         w.writeheader()
