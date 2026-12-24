@@ -7,8 +7,8 @@ from pathlib import Path
 EVIDENCE = Path(__file__).resolve().parents[2] / "docs/paper/evidence"
 SEEDS = (137, 211)
 EXPERIMENTS = ("trend", "shared", "displaced", "stress")
-SCORES = (17535113, 17535114, 17535115, 17535116, 17537894, 17537896, 17542658, 17542661)
-NODES = (17535485, 17535488, 17535486, 17535489, 17537895, 17537897, 17542659, 17542662)
+SCORES = (17535113, 17535114, 17535115, 17535116, 17537894, 17537896, 17591343, 17542661)
+NODES = (17535485, 17535488, 17535486, 17535489, 17537895, 17537897, 17591344, 17542662)
 TIMING = (17535262, 17535263)
 FILTERS = ("enkf", "letkf")
 FIELDS = ("h", "s", "speed", "melt")
@@ -29,7 +29,7 @@ def match(a, b, label):
           f"{label} mismatch {a!r} vs {b!r}")
 
 
-def paired(records, experiments=EXPERIMENTS):
+def paired(records, experiments=EXPERIMENTS, partial=False):
     rows = {}
     for r in records:
         key = r["experiment"], int(r["seed"]), r["arm"], int(r["year"])
@@ -37,14 +37,15 @@ def paired(records, experiments=EXPERIMENTS):
         rows[key] = r
     expected = {(ex, seed, arm, y) for ex in experiments for seed in SEEDS
                 for arm in (("open", *FILTERS) if ex in ("displaced", "stress") else FILTERS)
-                for y in range(66 if ex == "trend" else 0, 83)}
+                for y in range(66 if ex == "trend" else 0, 83)
+                if not (partial and ex == "stress" and seed == 137)}
     check(rows.keys() == expected, f"Unmatched dates {list(expected ^ rows.keys())[:3]}")
     return rows
 
 
-def verify(scores, nodes, timing, experiments=EXPERIMENTS):
-    table = paired(scores, experiments)
-    spatial = paired(nodes, experiments)
+def verify(scores, nodes, timing, experiments=EXPERIMENTS, partial=False):
+    table = paired(scores, experiments, partial)
+    spatial = paired(nodes, experiments, partial)
     for k in ("truth", "observations"):
         check(len({r[k] for r in scores}) == 1 and len(scores[0][k]) == 64, f"Mixed {k}")
     for key, r in table.items():
@@ -108,18 +109,41 @@ def verify_ring(ring, nodes):
             match(str(sum(float(a["h"]) for a in around)/5), n["ref_h_ring_mean"], year)
 
 
-def archive(source, *, preview=False):
+def archive(source, *, preview=False, interim=False):
     def collect(ids):
         return [r for i in ids for r in read(source/f"scores-{i}.csv")]
 
+    def select(ids):
+        if preview:
+            return ids[:4]
+        return (*ids[:6], ids[-1]) if interim else ids
+
     runs = EXPERIMENTS[:2] if preview else EXPERIMENTS
-    groups = {"background-physics": collect(SCORES[:2*len(runs)]),
-              "transition-node": collect(NODES[:2*len(runs)]), "transition-timing": collect(TIMING)}
-    verify(*groups.values(), experiments=runs)
+    groups = {"background-physics": collect(select(SCORES)),
+              "transition-node": collect(select(NODES)), "transition-timing": collect(TIMING)}
+    verify(*groups.values(), experiments=runs, partial=interim)
     ring = collect([17535575])
     verify_ring(ring, groups["transition-node"])
     check({r["truth"] for r in ring} == {groups["background-physics"][0]["truth"]}, "Foreign ring")
     groups["reference-ring"] = ring
+    if not preview:
+        spin = collect([17544198])
+        table = {(r["experiment"], int(r["seed"]), r["arm"], int(r["year"])): r
+                 for r in groups["background-physics"]}
+        keys = set()
+        for row in spin:
+            key = row["experiment"], int(row["seed"]), "open", int(row["year"])
+            if interim and key not in table:
+                check(key[0:2] == ("stress", 137), "Missing main run")
+                continue
+            check(row["manifest"] == table[key]["manifest"], "Unmatched spin-up")
+            match(row["speed_rmse"], table[key]["speed_rmse"], key)
+            keys.add(key)
+        if interim:
+            keys = {(r["experiment"], int(r["seed"]), "open", int(r["year"])) for r in spin}
+        check(keys == {(ex, seed, "open", y) for ex in ("displaced", "stress")
+                       for seed in SEEDS for y in range(5)} and len(spin) == 20, "Incomplete spin-up")
+        groups["initial-speed"] = spin
     for label, rows in groups.items():
         print(label, len(rows))
         if preview:
@@ -135,5 +159,6 @@ if __name__ == "__main__":
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("source", type=Path)
     p.add_argument("--preview", action="store_true", help="Verify prior runs without writing files")
+    p.add_argument("--interim", action="store_true", help="Exclude the pending 100 m seed 137 triplet")
     args = p.parse_args()
-    archive(args.source, preview=args.preview)
+    archive(args.source, preview=args.preview, interim=args.interim)

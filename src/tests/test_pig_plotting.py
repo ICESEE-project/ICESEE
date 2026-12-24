@@ -219,9 +219,25 @@ def test_paired_notebook_without_history(tmp_path, monkeypatch):
                 exec("".join(cell["source"]), ns)
         assert not ns["read_history"] and not ns["figures"]
         figs = ns["comparison_figures"]
-        assert set(figs) == {"annual", "rmse", "ratio", "crps", "coverage"}
+        assert set(figs) == {"history", "free_forecast", "physics"}
+        from ICESEE.scripts.benchmarks import plot_pig_background as bg
+        data = ns["background_scores"]
+        for i, ex in enumerate(bg.CASES):
+            seeds = bg.included(data, ex)
+            for j, key in enumerate(bg.FIELDS):
+                years = range(65, 82 if key == "melt" else 83)
+                for alg, line in zip(("enkf", "letkf"), figs["free_forecast"].axes[i*4+j].lines):
+                    np.testing.assert_array_equal(line.get_xdata(), list(years))
+                    expected = [np.sqrt(np.mean([float(data[ex, s, alg, y][key+"_rmse"])**2
+                                                 for s in seeds])) for y in years]
+                    np.testing.assert_allclose(line.get_ydata(), expected)
+        ns["show_reforecast"] = True
+        optional = next(c for c in json.loads(NOTEBOOK.read_text())["cells"]
+                        if "".join(c["source"]).startswith("if show_reforecast:"))
+        exec("".join(optional["source"]), ns)
+        assert {"annual", "rmse", "ratio", "crps", "coverage"} <= set(figs)
         assert sum("image/png" in o.get("data", {}) for c in json.loads(NOTEBOOK.read_text())["cells"]
-                   for o in c.get("outputs", [])) == 5
+                   for o in c.get("outputs", [])) == 3
         with (ROOT / "docs/paper/evidence/pig-reforecast.csv").open() as source:
             audit = list(csv.DictReader(source))
         assert len(audit) == 220

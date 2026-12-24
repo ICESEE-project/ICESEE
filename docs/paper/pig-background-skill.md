@@ -90,6 +90,89 @@ reference rates diagnose possible structural error. They never enter a
 forecast. The fixed synthetic depth law cannot test the kilometre-scale
 variations documented in [Dutrieux et al. (2013)](https://tc.copernicus.org/articles/7/1543/2013/tc-7-1543-2013.html).
 
+## Results from the matched runs
+
+### Initial adjustment and first survey
+
+The two seeds start with pooled thickness RMSEs of 10.35 m and 99.19 m
+for the two experiments. The initial RMS ensemble spread is 9.99 m in
+both. The corresponding surface errors are 10.26 m and 95.12 m. The
+sampled melt amplitudes are 28.21 and 31.47 m/yr, compared with 20 m/yr
+in the reference. In the earlier shared-geometry runs, the initial
+thickness, surface and velocity errors were zero to numerical precision.
+
+The 100 m test causes a large initial transient. RMS error in surface
+gradient is about 0.0082 versus 0.0008 in the smaller displacement.
+Ensemble-mean speeds locally reach 26.9–40.5 km/yr, exceeding the reference
+maximum of 7.9 km/yr. Vertices with different flotation classifications
+account for only 1.7–11.5% of the initial squared speed error. In the
+first three years without surveys, pooled speed RMSE drops from 9,181 to
+157 m/yr and thickness RMSE from 99.19 to 45.13 m. This adjustment does
+not demonstrate assimilation skill. These starts test numerical robustness.
+They have not been validated as physically plausible glacier priors.
+
+In the 10 m case, pooled year-15 thickness RMSE is 4.86 m before
+assimilation and 0.82 m and 0.38 m after the first EnKF and LETKF updates.
+Speed RMSE increases from 26.0 to 29.0 and 27.9 m/yr. In the 100 m case,
+seed 211, EnKF reduces thickness RMSE from 30.26 to 4.95 m at the first
+survey while changing the inferred amplitude from 31.59 to 2.42 m/yr
+against a 34.63 m/yr reference. LETKF reduces thickness RMSE to 11.76 m
+and estimates 32.28 m/yr. The transient EnKF amplitude error warrants a
+separate test of confounding between geometry and melt. At year 65 the
+two amplitudes are within 0.08 m/yr of the reference for this seed.
+
+### Independent forecast scores
+
+[Annual error plot](figures/pig-background-history.png) ·
+[Forecast detail](figures/pig-background-forecast.png) ·
+[Physical diagnostics](figures/pig-background-physics.png) ·
+[Matched scores by seed](evidence/pig-background-skill.csv)
+
+The first table pools the 10 m starts for seeds 137 and 211. Errors are
+for the ensemble mean over years 66–82, except melt through year 81.
+Contour distance is a mean. The other metrics are RMSEs.
+
+| Metric | No assimilation | EnKF | LETKF |
+| --- | ---: | ---: | ---: |
+| Thickness (m) | 101.55 | 1.437 | 1.238 |
+| Surface elevation (m) | 46.82 | 0.319 | 0.276 |
+| Speed (m/yr) | 578.99 | 4.678 | 4.301 |
+| Velocity vector (m/yr) | 584.12 | 4.865 | 4.472 |
+| Basal melt (m/yr) | 23.52 | 1.465 | 1.413 |
+| Contour distance (m) | 6,091 | 23.33 | 20.92 |
+
+Relative to the matched open loop, thickness RMSE falls by 98.58% for
+EnKF and 98.78% for LETKF. This large contrast reflects a deliberately
+difficult baseline. The open loop preserves zero prior drift while the
+synthetic forcing ramps up. Both filters learn a trend. Separating the
+benefit of state updates from learning this trend requires another
+control with an independently specified nonzero trend.
+
+Errors still grow after the last analysis. Thickness RMSE rises from
+0.345 and 0.130 m at year 65 to 1.759 and 1.485 m at year 82. Reference
+grounding-line edge endpoints account for 63.1% and 62.9% of pooled
+squared thickness error. Supplying the reference amplitude in scoring
+leaves melt RMSE at 1.446 and 1.404 m/yr. Supplying the reference mask
+reduces it to 0.197 and 0.130 m/yr. The evidence favors investigating
+where melting is active before increasing parameter dimension.
+
+### Larger displacement
+
+The following comparison holds seed 211 fixed across both starts.
+There is one observation realization. The differences are descriptive.
+
+| Initial scale | Thickness RMSE (m) | Surface RMSE (m) | Speed RMSE (m/yr) | Melt RMSE (m/yr) |
+| --- | ---: | ---: | ---: | ---: |
+| 10 m EnKF | 1.447 | 0.320 | 4.381 | 1.434 |
+| 100 m EnKF | 1.423 | 0.323 | 4.393 | 1.429 |
+| 10 m LETKF | 1.280 | 0.286 | 4.274 | 1.416 |
+| 100 m LETKF | 1.505 | 0.358 | 4.300 | 1.428 |
+
+A larger initial RMSE produces a more conspicuous decrease during
+assimilation. For this seed it does not consistently improve the forecast.
+EnKF slightly improves thickness, LETKF loses some thickness skill,
+and speed and melt change little.
+
 ## PACE record
 
 Each 10 m full case uses revision `124ddcc` with 16 ranks on one node.
@@ -110,8 +193,26 @@ depend on the three 100 m pilot jobs succeeding.
 | Seed | Open loop | EnKF | LETKF | Score | Area and node |
 | --- | ---: | ---: | ---: | ---: | ---: |
 | Pilot 137 | 17542636 | 17542637 | 17542638 | — | — |
-| 137 | 17542652 | 17542653 | 17542654 | 17542658 | 17542659 |
+| 137 | 17542652 | 17542653, 17591332 | 17542654 | 17591343 | 17591344 |
 | 211 | 17542655 | 17542656 | 17542657 | 17542661 | 17542662 |
+
+Seed 137 EnKF failed at year 15 during the diagnostic velocity solve for
+member 2. The original rejection is retained. Retry 17568588 reproduced
+the failure and stopped because a fresh solver required a Firedrake
+constant for the friction threshold. The corrected continuation 17591332
+uses `8a0bf7f` and a copy of the original year-14 checkpoint. Parent and
+child have distinct directories and pins. The scorer checks the identity,
+each inherited manifest, the original rejection and the continued run
+before accepting results. Jobs 17542658–659 and 17568707–708 had
+unsatisfied dependencies and were retired. Job 17544198 measured the
+first five unassimilated snapshots, including both 100 m seeds.
+
+The recovery uses the existing converged forecast as the source of the
+analysis. It retries a failed serial diagnostic solve with a fresh copy
+of its velocity guess, identical geometry, forcing and boundary values,
+and a 150-iteration PETSc limit. Further attempts use backtracking or a
+trust region. Solver tolerances are unchanged. Only a converged finite
+velocity can be committed. Failed diagnostics do not advance model time.
 
 Use the physical PACE project directory under
 `r-arobel3-0/ICESEE-Spack/ICESEE`. The run directories are
