@@ -33,9 +33,15 @@ def solve_velocity(solver, build, convergence_error, fields, *, recover, report)
 
 
 def balanced_velocity(ctx, fields, timestep, options, comm):
+    from firedrake import Constant
     from firedrake.exceptions import ConvergenceError
     import icepack
     from ._icepack_model import regViscosity, schoofFriction
+
+    # A newly constructed FlowSolver registers all fields on its first
+    # solve. Icepack requires a Constant for scalar rheology parameters.
+    if not hasattr(fields["uThresh"], "ufl_shape"):
+        fields = dict(fields, uThresh=Constant(fields["uThresh"]))
 
     def build(params):
         model = icepack.models.IceStream(friction=schoofFriction, viscosity=regViscosity)
