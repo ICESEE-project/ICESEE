@@ -172,6 +172,45 @@ def plot_physics(data=None):
     return fig
 
 
+def plot_amplitude():
+    """Keep opposite errors visible by showing the first update separately per seed."""
+    with (EVIDENCE/"pig-first-survey.csv").open() as source:
+        rows = {(r["experiment"], int(r["seed"]), r["arm"]): r for r in csv.DictReader(source)
+                if r["year"] == "15"}
+    fig, axes = plt.subplots(1, 2, figsize=(13.4, 5.4))
+    fig.subplots_adjust(left=.117, right=.976, bottom=.16, top=.74, wspace=.29)
+    fig.text(.035, .905, "What did the first survey change?", color=INK, size=18, weight="bold")
+    fig.legend(handles=_handles(ARMS), loc="upper right", bbox_to_anchor=(.99,.98),
+               ncol=3, frameon=False, fontsize=10.5, labelcolor=INK)
+    fig.text(.035, .825, "Year 15, before and after the first update. The vertical line marks the reference melt amplitude.",
+             color=SUB, size=11.3)
+    pairs = [(ex, seed) for ex in CASES for seed in (137, 211)]
+    for j, (ax, key, title) in enumerate(zip(axes, ["h_rmse", "forecast_amplitude"],
+            ["Thickness RMSE (m)", "Melt amplitude (m/yr)"])):
+        ax.set_title(title, loc="left", pad=10, weight="bold", color=INK, size=12)
+        ax.set_yticks(range(4), [f"{CASES[ex]} · {seed}" for ex, seed in pairs])
+        ax.set_ylim(3.5, -.5)
+        ax.set_xlim(0, 38 if j == 0 else 135)
+        ax.axhspan(1.5, 3.5, color=SHADE, zorder=-1)
+        ax.grid(axis="x", color="#D8E1E7", lw=.8, zorder=0)
+        ax.spines[:].set_visible(False)
+        ax.tick_params(colors=SUB, length=0, pad=6)
+        if j == 1:
+            ref = float(rows["stress", 211, "open"]["reference_amplitude"])
+            ax.axvline(ref, color=INK, ls=":", lw=1.6)
+            ax.set_xticks([0, 20, 40, 60, 80, 100, 120])
+        for i, (ex, seed) in enumerate(pairs):
+            for offset, arm in zip((-.24, 0., .24), ARMS):
+                _, color, marker, _ = ARMS[arm]
+                v = float(rows[ex, seed, arm][key])
+                ax.scatter(v, i+offset, marker=marker, s=43, color=color, zorder=3, clip_on=False)
+                ax.annotate(f"{v:.2f}", (v, i+offset), xytext=(7, 0), textcoords="offset points",
+                            va="center", fontsize=9.5, color=color, weight="bold")
+    fig.text(.035, .035, "Row labels give the nominal thickness displacement and random seed. Each run uses 48 members.",
+             color=SUB, size=10)
+    return fig
+
+
 def save():
     data = read_data()
     results = list(forecast_table(data))
@@ -179,8 +218,9 @@ def save():
         writer = csv.DictWriter(out, fieldnames=results[0], lineterminator="\n")
         writer.writeheader()
         writer.writerows(results)
-    for label, plot in (("history", plot_history), ("forecast", plot_forecast), ("physics", plot_physics)):
-        fig = plot(data)
+    for label, plot in (("history", plot_history), ("forecast", plot_forecast), ("physics", plot_physics),
+                        ("amplitude", plot_amplitude)):
+        fig = plot() if label == "amplitude" else plot(data)
         for ext in ("png", "pdf"):
             fig.savefig(PAPER/f"figures/pig-background-{label}.{ext}", dpi=175)
         plt.close(fig)

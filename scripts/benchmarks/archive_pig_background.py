@@ -144,6 +144,23 @@ def archive(source, *, preview=False, interim=False):
         check(keys == {(ex, seed, "open", y) for ex in ("displaced", "stress")
                        for seed in SEEDS for y in range(5)} and len(spin) == 20, "Incomplete spin-up")
         groups["initial-speed"] = spin
+        first = [r for r in collect([17543977, 17543978, 17591841, 17568710])
+                 if int(r["year"]) in (0, 14, 15)]
+        early = {(r["experiment"], int(r["seed"]), r["arm"], int(r["year"])): r for r in first}
+        check(len(early) == len(first) == 36, "Incomplete first survey")
+        for key, r in early.items():
+            ex, seed, arm, y = key
+            if key in table:
+                check(r["manifest"] == table[key]["manifest"], "Changed first survey")
+            check(r["truth"] == groups["background-physics"][0]["truth"] and
+                  r["observations"] == groups["background-physics"][0]["observations"], "Foreign data")
+            baseline = early[ex, seed, "open", y]
+            for name in ("h_rmse", "s_rmse", "melt_rmse"):
+                if y < 15:
+                    match(r[name], baseline[name], key)
+                elif arm != "open":
+                    match(r["prior_"+name], baseline[name], key)
+        groups["first-survey"] = first
     for label, rows in groups.items():
         print(label, len(rows))
         if preview:

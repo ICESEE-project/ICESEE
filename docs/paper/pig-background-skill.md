@@ -117,9 +117,16 @@ Speed RMSE increases from 26.0 to 29.0 and 27.9 m/yr. In the 100 m case,
 seed 211, EnKF reduces thickness RMSE from 30.26 to 4.95 m at the first
 survey while changing the inferred amplitude from 31.59 to 2.42 m/yr
 against a 34.63 m/yr reference. LETKF reduces thickness RMSE to 11.76 m
-and estimates 32.28 m/yr. The transient EnKF amplitude error warrants a
-separate test of confounding between geometry and melt. At year 65 the
-two amplitudes are within 0.08 m/yr of the reference for this seed.
+and estimates 32.28 m/yr.
+
+In seed 137, EnKF reduces thickness RMSE from 34.56 to 12.24 m but
+estimates 113.88 m/yr. Its speed RMSE rises from 311 to 728 m/yr.
+LETKF reduces thickness RMSE to 8.76 m and estimates 32.03 m/yr.
+The opposite EnKF errors across seeds warrant a separate test of
+confounding between geometry and melt. See the
+[first-survey comparison](figures/pig-background-amplitude.png).
+At year 65 the two amplitudes for seed 211 are within 0.08 m/yr of
+the reference.
 
 ### Independent forecast scores
 
@@ -206,6 +213,11 @@ each inherited manifest, the original rejection and the continued run
 before accepting results. Jobs 17542658–659 and 17568707–708 had
 unsatisfied dependencies and were retired. Job 17544198 measured the
 first five unassimilated snapshots, including both 100 m seeds.
+
+The year-15 checkpoint was committed after a single retry with 150
+iterations allowed. Job 17591841 verified the inherited history and
+first prior against the unassimilated forecast. The other first-survey
+checks used 17543977, 17543978 and 17568710.
 
 The recovery uses the existing converged forecast as the source of the
 analysis. It retries a failed serial diagnostic solve with a fresh copy
@@ -317,3 +329,31 @@ a resolved ice rise, a discretization effect or sensitivity to the floor.
 A convergence test could use matched short restarts with refined elements,
 a smaller time step and a record of volume added by the floor. Avoid
 smoothing away the feature or treating its removal as skill.
+
+## Reproducing the figures
+
+The annual evidence is keyed by experiment, seed, arm and model year.
+`shared` identifies the earlier common geometry runs, `trend` the
+year-65 member-trend restarts, `displaced` the 10 m runs and `stress`
+the 100 m runs. The plotting script accepts only complete annual
+triplets. All experiments use the same reference and observation hashes.
+The first survey comparison has its own table so it can include a
+verified early checkpoint even when later results are unavailable.
+
+Collect the `scores-<job>.csv` files listed above from the three PACE
+summary directories in a single directory. Set `SCORES` to that directory.
+From the repository root run the following commands.
+
+```sh
+python scripts/benchmarks/archive_pig_background.py "$SCORES"
+python scripts/benchmarks/plot_pig_background.py
+```
+
+The archive checks the schedule, paired dates, skill calculation,
+inherited first survey, independent mesh scores and the earlier archived
+tables. To reproduce the interim tables without the 100 m seed 137 annual
+triplet, add `--interim` to the archive command. Only the full archive
+can support the pooled 100 m forecast result. Run
+[read_results.ipynb](../../applications/icepack_model/examples/idealized_pig/read_results.ipynb)
+to embed the figures. The notebook does not require the large simulation
+files for these comparisons.
