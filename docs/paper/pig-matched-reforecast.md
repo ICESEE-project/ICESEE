@@ -350,3 +350,14 @@ Calculate the signed error in volume by integrating the linear thickness
 error over the triangles. This checks whether local improvement transfers
 to other locations and to total mass at fixed ice density. Report all
 nodes in the primary outcome.
+
+### Completing the paired forecast design
+
+After inspecting the five-year scores for the five launches that needed
+no clipping, we extended the design to **all eight** original analyses
+before obtaining any year-82 treatment results. Keep the two 100 m LETKF
+runs already launched and add the other six with the same settings.
+This avoids relying on the most promising case. The 100 m LETKF subset
+remains identifiable in the tables. Apply the same endpoints and overlap
+check to all eight pairs. The vertex and volume analysis remains limited
+to the two 100 m LETKF starts. All extensions are exploratory.
