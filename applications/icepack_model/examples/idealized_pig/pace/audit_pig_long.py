@@ -1,6 +1,7 @@
 """Compare the common years of the 12- and 48-rank bounded forecasts."""
 import argparse
 import csv
+from itertools import product
 from pathlib import Path
 
 from ICESEE.applications.icepack_model.examples.idealized_pig.pace import (
@@ -8,25 +9,33 @@ from ICESEE.applications.icepack_model.examples.idealized_pig.pace import (
 )
 
 
-def compare(project, short, long):
+def compare(project, short, long, *, remaining=False):
     bg = pf.bg
     inputs = bg.resolve_inputs(project, include_cells=True)
-    for seed in (137, 211):
-        parents = bg.verified_cases(project, seed, "stress", pf.study.STARTS[100], inputs,
-                                    "8a0bf7f" if seed == 137 else None)
+    for sd, seed, arm in product(pf.study.STARTS, pf.study.bg.SEEDS, pf.study.FILTERS):
+        if (sd == 100 and arm == "letkf") == remaining:
+            continue
+        parents = bg.verified_cases(project, seed, "stress" if sd == 100 else "displaced",
+                                    pf.study.STARTS[sd], inputs,
+                                    "8a0bf7f" if (sd, seed) == (100, 137) else None)
         runs = []
-        for policy, revision in (("bounded_surface", short), ("bounded_long", long)):
-            case = project/f"pig82-pf-{revision}-100-{seed}-{policy}"
-            runs.append(pf.verify_child(project, case, 100, seed, "letkf", policy, inputs,
-                                        parents["letkf"], revision))
+        # Five 12-rank surface_band launches were already feasible. Their
+        # run IDs retain the historical policy even though no clipping occurred.
+        previous = ("bounded_surface", short) if arm == "letkf" and (sd, seed) != (10, 137) else (
+            "surface_band", "2a5fb8c")
+        for policy, revision in (previous, ("bounded_long", long)):
+            case = project/f"pig82-pf-{revision}-{sd}-{seed}-{policy}"
+            runs.append(pf.verify_child(project, case, sd, seed, arm, policy, inputs,
+                                        parents[arm], revision))
         (left, rid, anchor), (right, other, parent) = runs
-        bg.require(rid == other and anchor == parent, "Different physical experiment or analysis")
+        bg.require(rid.replace(":reforecast-v1:surface_band:", ":reforecast-v1:bounded_surface:") == other
+                   and anchor == parent, "Different physical experiment or analysis")
         for year in range(66, 71):
-            a, _, old = bg.load(left, year, rid, "letkf", inputs)
-            b, _, new = bg.load(right, year, rid, "letkf", inputs)
+            a, _, old = bg.load(left, year, rid, arm, inputs)
+            b, _, new = bg.load(right, year, other, arm, inputs)
             deltas = pf.replay_check(a, b)
-            yield dict(seed=seed, year=year, anchor=anchor, short_manifest=old, long_manifest=new,
-                       **{"max_delta_"+k: v for k, v in deltas.items()})
+            yield dict(sd=sd, arm=arm, seed=seed, year=year, anchor=anchor, short_manifest=old,
+                       long_manifest=new, **{"max_delta_"+k: v for k, v in deltas.items()})
 
 
 if __name__ == "__main__":
@@ -35,8 +44,9 @@ if __name__ == "__main__":
     parser.add_argument("output", type=Path)
     parser.add_argument("--short", default="b6b8810")
     parser.add_argument("--long", default="ce8ac79")
+    parser.add_argument("--remaining", action="store_true", help="Compare the six additional pairs")
     args = parser.parse_args()
-    rows = list(compare(args.project.resolve(), args.short, args.long))
+    rows = list(compare(args.project.resolve(), args.short, args.long, remaining=args.remaining))
     with args.output.open("x", newline="") as stream:
         writer = csv.DictWriter(stream, fieldnames=list(rows[0]), lineterminator="\n")
         writer.writeheader()
