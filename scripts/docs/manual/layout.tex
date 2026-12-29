@@ -1,0 +1,75 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[left=22mm,right=22mm,top=24mm,bottom=23mm,headheight=15pt]{geometry}
+\usepackage{fontspec}
+\setmainfont{LibertinusSerif}[Extension=.otf,UprightFont=*-Regular,BoldFont=*-Bold,
+  ItalicFont=*-Italic,BoldItalicFont=*-BoldItalic]
+\setsansfont{FiraSans}[Extension=.otf,UprightFont=*-Regular,BoldFont=*-SemiBold,
+  ItalicFont=*-Italic,BoldItalicFont=*-SemiBoldItalic,Scale=0.94]
+\setmonofont{Inconsolatazi4}[Extension=.otf,UprightFont=*-Regular,BoldFont=*-Bold,Scale=.92]
+\usepackage[table]{xcolor}
+\usepackage{amsmath,amssymb,graphicx,longtable,booktabs,array,enumitem,tikz,needspace,fvextra}
+\usepackage{titlesec,fancyhdr,microtype,hyperref,bookmark,xurl}
+\definecolor{ink}{HTML}{17354B}
+\definecolor{teal}{HTML}{006C7A}
+\definecolor{ice}{HTML}{E6F2F5}
+\definecolor{slate}{HTML}{3F576A}
+\hypersetup{pdftitle={ICESEE user manual},colorlinks,urlcolor=teal,linkcolor=teal,bookmarksdepth=2}
+\urlstyle{tt}
+\setlength\parskip{4pt plus 0.6pt minus 0.5pt}
+\setlength\parindent{0pt}
+\setlength\emergencystretch{3em}
+\linespread{1.028}
+\setcounter{secnumdepth}{1}
+\setcounter{tocdepth}{1}
+\clubpenalty=10000 \widowpenalty=10000
+\raggedbottom
+\setlist{leftmargin=1.6em,topsep=3pt,itemsep=3pt}
+\newcommand{\tightlist}{\setlength{\itemsep}{1pt}\setlength{\parskip}{0pt}}
+\newcommand{\tabletext}{\small\sffamily\setlength\tabcolsep{4pt}\renewcommand{\arraystretch}{1.28}\arrayrulecolor{teal}}
+\setlength{\LTpre}{3pt}
+\setlength{\LTpost}{5pt}
+\DefineVerbatimEnvironment{listing}{Verbatim}{fontsize=\small,breaklines,breakanywhere,
+  formatcom=\color{ink},frame=leftline,rulecolor=\color{teal},framesep=8pt,framerule=1.3pt,
+  xleftmargin=10pt,xrightmargin=5pt,breaksymbolleft={}}
+\titleformat{\section}[display]{\sffamily\bfseries\color{ink}\raggedright\fontsize{24}{27}\selectfont}
+ {\fontsize{11}{12}\selectfont\color{teal}CHAPTER\ \thesection}{7pt}{}
+\titleformat{\subsection}{\sffamily\bfseries\color{teal}\raggedright\fontsize{15}{17}\selectfont}{}{0pt}{}
+\titleformat{\subsubsection}{\sffamily\bfseries\color{ink}\raggedright\fontsize{12}{15}\selectfont}{}{0pt}{}
+\titlespacing*{\section}{0pt}{0pt}{12pt}
+\titlespacing*{\subsection}{0pt}{10pt}{3pt}
+\titlespacing*{\subsubsection}{0pt}{6pt}{2pt}
+\newcommand{\sectionbreak}{\clearpage}
+\renewcommand{\sectionmark}[1]{\markboth{#1}{}}
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\sffamily\small\bfseries\color{ink}ICESEE}
+\fancyhead[R]{\sffamily\small\color{slate}\nouppercase{\leftmark}}
+\fancyfoot[L]{\sffamily\footnotesize\color{slate}User manual\enspace /\enspace 29 December 2026}
+\fancyfoot[R]{\sffamily\small\bfseries\color{teal}\thepage}
+\renewcommand{\headrule}{\color{teal}\hrule width\headwidth height .45pt}
+\begin{document}
+\thispagestyle{empty}
+\begin{tikzpicture}[remember picture,overlay,shift={(current page.south west)},x=1mm,y=1mm]
+  \fill[ink] (0,0) rectangle (210,297);
+  % Schematic elevation contours, independent of the measured glacier fields.
+  \begin{scope}
+    \clip (0,30) rectangle (210,158);
+    \foreach \i in {0,...,30}{
+      \draw[ice,opacity=.6,line width=.48pt] (-10,{47+2.6*\i})
+      .. controls ({42+.7*\i},{40+1.3*\i}) and ({75-.25*\i},{104+.9*\i})
+      .. ({106+.25*\i},{77+1.85*\i})
+      .. controls ({154+.4*\i},{38+1.8*\i}) and (172,{120+1.25*\i})
+      .. (225,{87+1.8*\i});
+    }
+  \end{scope}
+  \node[anchor=west,text=white,font=\sffamily\bfseries\fontsize{48}{52}\selectfont] at (21,246) {ICESEE};
+  \node[anchor=west,text=white,font=\sffamily\fontsize{28}{30}\selectfont] at (21,225) {User manual};
+  \draw[white,line width=1pt] (22,205)--(55,205);
+  \node[anchor=west,text=ice,font=\sffamily\fontsize{15}{19}\selectfont] at (21,189) {Ice Sheet State and Parameter Estimator};
+  \node[anchor=west,text=ice,font=\sffamily\fontsize{12}{14}\selectfont] at (21,24) {29 December 2026};
+\end{tikzpicture}
+\clearpage
+\markboth{Contents}{}
+\tableofcontents
+%BODY%
+\end{document}
