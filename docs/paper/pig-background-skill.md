@@ -14,6 +14,9 @@ with lower error depends on the initial displacement. Both ensembles
 retain excess thickness spread during the forecast. These conclusions
 apply to one synthetic forcing and one set of survey errors.
 
+The [annual survey experiment](pig-survey-frequency.md) tests the effect of
+adding observations between the original survey dates.
+
 ## Matched experiments
 
 Each run uses 48 Icepack members in mode 3. One seed selects a common

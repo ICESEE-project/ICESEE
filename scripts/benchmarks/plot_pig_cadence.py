@@ -1,0 +1,108 @@
+"""Four separate diagnostics for the 100 m PIG stress test, on linear scales."""
+import csv
+from pathlib import Path
+
+import matplotlib.pyplot as plt
+import numpy as np
+from matplotlib.lines import Line2D
+from matplotlib.ticker import MaxNLocator
+
+from ICESEE.scripts.benchmarks.plot_pig_background import ARMS, EVIDENCE, INK, SUB, PAPER
+
+SEEDS = (137, 211)
+WINDOWS = (range(15, 26, 2), range(35, 46, 2), range(55, 66, 2))
+SCHEMES = {"biennial": ("Every 2 years", "#657587", "s"),
+           "annual-11": ("Annual, 10-year trend", "#007B70", "o"),
+           "annual-6": ("Annual, 5-year trend", "#AC4D15", "^")}
+
+
+def _load(path, arm):
+    data = {}
+    with path.open() as src:
+        for r in csv.DictReader(src):
+            if arm is None:
+                if r["experiment"] != "stress" or r["arm"] == "open":
+                    continue
+                key = r["arm"]
+            else:
+                if r["arm"] != arm:
+                    continue
+                key = r["cadence"]
+            idx = (key, int(r["seed"]), int(r["year"]))
+            if idx in data:
+                raise ValueError(f"Duplicate survey score {idx}")
+            data[idx] = r
+    return data
+
+
+def _pool(data, key, years, field):
+    values = np.array([[float(data[key, s, y][field]) for y in years] for s in SEEDS])
+    if not np.isfinite(values).all():
+        raise ValueError(f"Missing {key} {field}")
+    return np.sqrt(np.mean(values**2))
+
+
+def _bars(ax, style, scores, labels):
+    x = np.arange(len(labels))
+    width = .77/len(style)
+    for i, (key, (_, color, _)) in enumerate(style.items()):
+        bars = ax.bar(x+(i-(len(style)-1)/2)*width, scores[key], width*.89, color=color)
+        ax.bar_label(bars, fmt="%.2f", padding=4, color=INK, fontsize=10)
+    ax.set_xticks(x, labels)
+    ax.margins(y=.24)
+
+
+def plot_targets(arm=None, path=None):
+    """Compare the archived filters, or all three survey policies for one filter."""
+    if arm not in (None, "enkf", "letkf"):
+        raise ValueError("Select enkf, letkf, or the biennial baseline")
+    if arm is None:
+        style = {k: ARMS[k][:3] for k in ("enkf", "letkf")}
+        title, filename = "Surveys every two years", "pig-background-physics.csv"
+    else:
+        style = SCHEMES
+        title, filename = ARMS[arm][0]+" schedules", "pig-cadence-series.csv"
+    data = _load(Path(path) if path else EVIDENCE/filename, arm)
+    fig, axes = plt.subplots(2, 2, figsize=(13.2, 8.2))
+    fig.subplots_adjust(left=.079, right=.975, top=.815, bottom=.135, hspace=.60, wspace=.23)
+    fig.text(.045, .944, "Pine Island Glacier   /   "+title, size=20, color=INK, weight="bold")
+    fig.text(.045, .897, "100 m initial displacement test   ·   48 members   ·   Two seeds   ·   Lower values are better",
+             size=12, color=SUB)
+    handles = [Line2D([], [], label=name, color=c, marker=m, lw=2, markersize=7)
+               for name, c, m in style.values()]
+    fig.legend(handles=handles, loc="upper right", bbox_to_anchor=(.986, .989), ncol=len(style),
+               frameon=False, fontsize=10.5, columnspacing=1.3, handlelength=1.8)
+    captions = ("Thickness error during assimilation", "Thickness error near the last survey",
+                "Thickness error without further surveys", "Melt amplitude error")
+    for i, (ax, caption) in enumerate(zip(axes.flat, captions)):
+        ax.set_title(caption, loc="left", fontsize=13.5, weight="bold", color=INK, pad=12)
+        ax.set_ylabel("RMSE (m/yr)" if i == 3 else "RMSE (m)", color=SUB, fontsize=11)
+        ax.set_axisbelow(True)
+        ax.grid(axis="y", color="#D7E1E6", linewidth=.8)
+        ax.spines[["top", "right", "left"]].set_visible(False)
+        ax.spines["bottom"].set_color("#96AAB4")
+        ax.tick_params(length=0, pad=7, colors=SUB, labelsize=10.5)
+        ax.yaxis.set_major_locator(MaxNLocator(nbins=5))
+    _bars(axes[0, 0], style, {k: [_pool(data, k, years, "h_rmse") for years in WINDOWS]
+                              for k in style}, ["Years 15–25", "35–45", "55–65"])
+    for ax, dates in ((axes[0, 1], WINDOWS[-1]), (axes[1, 0], range(66, 83))):
+        for key, (_, color, marker) in style.items():
+            ax.plot(dates, [_pool(data, key, [year], "h_rmse") for year in dates],
+                    color=color, marker=marker, lw=2, ms=5.5)
+        ax.set_xticks(dates if dates.start == 55 else dates[::4])
+        ax.set_ylim(bottom=0)
+        ax.set_xlabel("Model year", color=SUB)
+    _bars(axes[1, 1], style,
+          {k: [_pool(data, k, years, "amplitude_bias") for years in (WINDOWS[-1], range(66, 82))]
+           for k in style}, ["Last surveys, 55–65", "Free forecast, 66–81"])
+    fig.text(.045, .035, "During assimilation, only shared survey years are scored after each update. "
+             "Melt has no matching reference in year 82.", size=10.5, color=SUB)
+    return fig
+
+
+if __name__ == "__main__":
+    choices = [None] + (["enkf", "letkf"] if (EVIDENCE/"pig-cadence-series.csv").exists() else [])
+    for choice in choices:
+        fig = plot_targets(choice)
+        fig.savefig(PAPER / f"figures/pig-cadence-{choice or 'baseline'}.png", dpi=150)
+        plt.close(fig)

@@ -1,0 +1,141 @@
+# Can annual surface surveys improve Pine Island Glacier forecasts?
+
+The annual experiment tests four outcomes in the 100 m displacement
+[stress case](pig-background-skill.md). The following results are for
+the **two-year benchmark**. The annual simulations require separate verification.
+
+![Thickness through assimilation and forecast, with errors in the fitted melt amplitude](figures/pig-cadence-baseline.png)
+
+## What would count as improvement?
+
+1. **Decreasing errors.** Compare post-update errors across years 15–25,
+   35–45 and 55–65. Each period contains six dates shared by both schedules.
+   Check thickness, elevation and melt immediately before each shared
+   update as well. A lower error before the survey indicates that skill
+   carried over to the next observation.
+2. **Stable estimates.** Use the last six shared updates to examine drift
+   and error magnitude. Compare with the middle period and inspect both
+   seeds for reversals. A fixed late window avoids selecting a favorable
+   convergence date. It does not establish convergence by itself.
+3. **Independent forecasts.** Stop assimilation at year 65. Compare error
+   at year 65, the slope of annual error against lead time from years 66–82,
+   the pooled error over those years, and final error. Require lower growth
+   and lower pooled error for a clear forecast gain. Compare each filter
+   against its own two-year result and against a forecast with no updates
+   or learned drift. The forecast is independent of later observations,
+   but all trajectories share the same synthetic experiment.
+4. **Physical recovery.** Compare the inferred coefficient of the
+   depth-dependent melt law with the reference coefficient. Score the
+   spatial melt field separately. Track speed, surface elevation and
+   grounding-line distance alongside thickness. One successful amplitude
+   estimate cannot establish that a different melt pattern is identifiable.
+
+Look for agreement across both seeds. Report mixed outcomes by variable
+and by seed. Do not select a setting using the free forecast and then treat
+those same years as fresh validation. Two seeds and one realization of
+survey errors support a sensitivity study only.
+
+## Benchmark before annual assimilation
+
+The figures below pool squared errors across nodes, shared dates and
+seeds 137 and 211 before taking the square root. The early interval includes
+the large first-survey errors. Each pre-update value uses the forecast at
+that date. The free forecast receives no updates. All distances are in
+metres and rates in metres per year.
+
+| Filter | Years | Thickness before | Thickness after or free | Elevation | Speed | Melt field | Melt amplitude |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| EnKF | 15–25 | 16.093 | 4.729 | 4.636 | 219.501 | 4.872 | 38.638 |
+| EnKF | 35–45 | 1.093 | 0.830 | 0.796 | 15.943 | 0.479 | 0.961 |
+| EnKF | 55–65 | 0.491 | 0.343 | 0.099 | 0.734 | 0.831 | 0.155 |
+| EnKF | 66–82 | — | 2.259 | 0.425 | 5.101 | 1.502 | 0.632 |
+| LETKF | 15–25 | 14.199 | 5.338 | 3.936 | 82.340 | 0.721 | 1.673 |
+| LETKF | 35–45 | 1.481 | 1.245 | 0.453 | 7.635 | 0.568 | 0.717 |
+| LETKF | 55–65 | 1.825 | 1.604 | 0.374 | 2.338 | 0.889 | 1.083 |
+| LETKF | 66–82 | — | 2.924 | 0.581 | 7.124 | 1.550 | 1.027 |
+
+Source data are the [annual checkpoints of the stress experiment](evidence/pig-background-physics.csv).
+Mean grounding-line distance falls from 130.69 to 6.00 m for EnKF and
+170.72 to 9.76 m for LETKF between the early and late windows. LETKF
+thickness error increases between the middle and late windows even as its
+elevation and speed errors fall. During the free forecast, a linear fit to
+the pooled annual thickness errors gives 0.122 m/yr for EnKF and 0.090 m/yr
+for LETKF. LETKF begins with larger error and retains a higher pooled RMSE.
+The matched no-update thickness RMSE is 100.21 m during that forecast.
+
+The coefficient is fitted separately to each member on its active
+depth profile and then averaged. Amplitude RMSE uses the signed difference
+from the fitted reference before squaring. Reference melt is stored one
+step after its geometry, so both melt scores end at year 81. Relative RMSE
+is the ratio of pooled RMSE to the pooled reference root mean square,
+reported as a fraction. It avoids dividing by individual zero-melt nodes.
+Grounding-line distance is a mean symmetric contour distance.
+
+## Experimental design
+
+[An ISSM observing-system study](https://tc.copernicus.org/articles/19/5423/2025/)
+motivates testing how long the benefit of more frequent observations lasts.
+[Transient ice-sheet experiments](https://tc.copernicus.org/articles/14/811/2020/)
+also show that uncertainties in basal conditions can persist into
+grounding-line forecasts. Here only surface elevation is observed.
+
+The reference simulation is reused. The offline survey builder retains all
+26 original surveys in years 15, 17, …, 65 and inserts 25 even-year surveys.
+Each added survey draws independent Gaussian noise with standard deviation
+0.1 m at 54,123 nodes from NumPy 1.26.4 PCG64 seeded by [20261229, year].
+No reference states are supplied to either filter. Stochastic EnKF retains
+perturbation streams 1–26 at original dates and uses 27–51 at added dates.
+The member and process-noise seeds are unchanged. Each update retains the
+same inflation and relaxation settings, so annual runs apply these operations
+more often per decade. The comparison measures the total effect of changing
+the operational schedule, including these additional updates.
+
+| Schedule | Surveys | Most recent estimates used in melt trend | Span once full |
+| --- | ---: | ---: | ---: |
+| Every two years | 26 | 6 | 10 years |
+| Annual, primary | 51 | 11 | 10 years |
+| Annual, sensitivity | 51 | 6 | 5 years |
+
+The primary schedule preserves the time span for the bounded median of
+pairwise slopes. Comparing the two annual schedules isolates the effect of
+trend history length. All arms start from the initial state, with 48 members,
+a nominal 100 m displacement and 10 m member perturbations. The extreme
+initial velocities make this a stress test. The leading years before
+observations measure model adjustment. The separate final geometry
+adjustment and first-survey deferral experiments are disabled.
+
+## PACE record
+
+The offline survey job 17864930 used revision `5848541`. The frozen input
+hashes are in [the builder](../../applications/icepack_model/examples/idealized_pig/pace/build_pig_annual.py).
+The shared annual observation file has SHA-256
+`da11157ffd7d35a8986ae8ca3b21bd8c90b3421482381c6734ea86bc71652602`.
+The annual solver uses `5f523cb` with 48 ranks on four nodes. The archived
+controls used 16 ranks. Audit 17865279 checks common survey values, error
+scales and every member at initialization and year 1. The scorers also
+compare each year-15 forecast mean against the no-update ensemble before
+the first survey. Each score job depends on a successful solver exit.
+
+| Trend span | Seed | EnKF | Score | LETKF | Score |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 10 years | 137 | 17864966 | 17865058 | 17864967 | 17865059 |
+| 10 years | 211 | 17864968 | 17865060 | 17864969 | 17865061 |
+| 5 years | 137 | 17864970 | 17865062 | 17864971 | 17865063 |
+| 5 years | 211 | 17864972 | 17865064 | 17864973 | 17865065 |
+
+The PACE project directory contains `pig-annual-20261229` with the job
+lists, observation audit and score files. Each solver case is named
+`pig82-annual-5f523cb-100-<seed>-w<window>`. To rebuild after validation,
+copy the score CSVs and `score-jobs.txt` into one directory. Run the
+following from the repository with ICESEE importable, then execute the
+[results notebook](../../applications/icepack_model/examples/idealized_pig/read_results.ipynb).
+
+```sh
+python scripts/benchmarks/archive_pig_cadence.py --directory "$SCORES"
+python -m ICESEE.scripts.benchmarks.plot_pig_cadence
+```
+
+The importer requires 68 dates for all 14 trajectories. It checks the
+schedule, reference, survey identity, first forecast and scales before
+writing the comparison. Calendar years 15–65 between shared survey dates
+are retained for diagnostics and excluded from the primary windows.

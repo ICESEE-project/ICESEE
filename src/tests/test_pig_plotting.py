@@ -219,9 +219,16 @@ def test_paired_notebook_without_history(tmp_path, monkeypatch):
                 exec("".join(cell["source"]), ns)
         assert not ns["read_history"] and not ns["figures"]
         figs = ns["comparison_figures"]
-        assert set(figs) == {"history", "free_forecast", "physics", "amplitude",
+        cadence_ready = (ROOT / "docs/paper/evidence/pig-cadence-series.csv").is_file()
+        cadence_figs = {"cadence_enkf", "cadence_letkf"} if cadence_ready else set()
+        assert set(figs) == cadence_figs | {"targets", "history", "free_forecast", "physics", "amplitude",
                              "first", "errors", "uncertainty", "bounded", "replication", "long", "site"}
         from ICESEE.scripts.benchmarks import plot_pig_background as bg
+        target = figs["targets"]
+        np.testing.assert_allclose([bar.get_height() for bar in target.axes[0].patches],
+                                   [4.729, .830, .343, 5.338, 1.245, 1.604], atol=.001)
+        np.testing.assert_array_equal(target.axes[1].lines[0].get_xdata(), np.arange(55, 66, 2))
+        np.testing.assert_array_equal(target.axes[2].lines[0].get_xdata(), np.arange(66, 83))
         amplitude = figs["amplitude"].axes[1]
         assert len(amplitude.collections) == 12
         assert float(amplitude.collections[7].get_offsets()[0, 0]) == pytest.approx(113.88, abs=.01)
@@ -242,7 +249,7 @@ def test_paired_notebook_without_history(tmp_path, monkeypatch):
         exec("".join(optional["source"]), ns)
         assert {"annual", "rmse", "ratio", "crps", "coverage"} <= set(figs)
         assert sum("image/png" in o.get("data", {}) for c in json.loads(NOTEBOOK.read_text())["cells"]
-                   for o in c.get("outputs", [])) == 11
+                   for o in c.get("outputs", [])) == 12 + len(cadence_figs)
         with (ROOT / "docs/paper/evidence/pig-reforecast.csv").open() as source:
             audit = list(csv.DictReader(source))
         assert len(audit) == 220
