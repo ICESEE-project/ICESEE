@@ -2,9 +2,43 @@
 
 The annual experiment tests four outcomes in the 100 m displacement
 [stress case](pig-background-skill.md). The full-period results are for the **two-year benchmark**.
-The annual comparison below is an interim check through year 17.
+The annual comparison below is an interim check through year 25.
 
 ![Thickness through assimilation and forecast, with errors in the fitted melt amplitude](figures/pig-cadence-baseline.png)
+
+## Early assimilation through year 25
+
+![Thickness error after each shared survey through year 25](figures/pig-cadence-year25.png)
+
+The [eight annual runs](evidence/pig-cadence-year25.csv) completed the
+first evaluation interval. The figure compares the primary annual schedule
+with the two-year schedule using the same six dates, including year 15.
+The green curves pool both seeds. Post-update thickness RMSE fell at
+every shared date for both annual filters. Neither filter has completed
+the full evaluation period.
+
+| Filter and schedule | Before update (m) | After update (m) | After update RRMSE | Melt field (m/yr) | Melt amplitude (m/yr) |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| EnKF every two years | 16.093 | 4.729 | 0.269% | 4.872 | 38.638 |
+| EnKF annual, 10-year trend | 14.016 | 4.270 | 0.243% | 4.768 | 38.018 |
+| EnKF annual, 5-year trend | 14.016 | 4.270 | 0.243% | 4.768 | 38.018 |
+| LETKF every two years | 14.199 | 5.338 | 0.304% | 0.721 | 1.673 |
+| LETKF annual, 10-year trend | 13.587 | 4.972 | 0.283% | 0.602 | 1.203 |
+| LETKF annual, 5-year trend | 13.587 | 4.971 | 0.283% | 0.601 | 1.204 |
+
+Before and after refer to thickness. Values are pooled RMSEs for years
+15–25, with relative thickness error shown as a percentage. For the
+primary annual schedule, post-update thickness RMSE was 9.7% lower for
+EnKF and 6.9% lower for LETKF than with surveys every two years. The EnKF
+gain came from seed 137. Seed 211 went from 2.250 to 2.281 m. Both LETKF
+seeds improved. Annual pre-update error fell for both filters and seeds.
+
+At year 25 alone, thickness RMSE fell from 1.099 to 0.867 m for EnKF and
+from 2.393 to 1.695 m for LETKF. The fitted amplitude still has mixed
+results. Annual EnKF amplitude RMSE at that date was 2.856 m/yr against
+2.829 m/yr with two-year surveys. LETKF improved from 1.538 to 0.656 m/yr.
+Both trend histories gave similar early thickness scores. Longer records
+are needed to assess stability and forecast growth.
 
 ## First shared survey after adding a measurement
 

@@ -100,7 +100,47 @@ def plot_targets(arm=None, path=None):
     return fig
 
 
+def plot_early():
+    """Compare the prespecified ten-year history with the original schedule."""
+    data = _load(EVIDENCE/"pig-background-physics.csv", None)
+    with (EVIDENCE/"pig-cadence-year25.csv").open() as stream:
+        for r in csv.DictReader(stream):
+            if int(r["window"]) == 11:
+                key = ("annual-" + r["arm"], int(r["seed"]), int(r["year"]))
+                if key in data:
+                    raise ValueError(f"Duplicate early result {key}")
+                data[key] = r
+    years = WINDOWS[0]
+    fig, axes = plt.subplots(1, 2, figsize=(11.5, 4.6), sharey=True)
+    fig.subplots_adjust(left=.075, right=.975, bottom=.23, top=.74, wspace=.12)
+    fig.text(.035, .91, "Thickness error after each shared survey", color=INK, weight="bold", size=17)
+    fig.text(.035, .835, "Pine Island Glacier   /   100 m stress test   /   48 members, two seeds", size=11, color=SUB)
+    for ax, arm in zip(axes, ("enkf", "letkf")):
+        for key, scheme in ((arm, "biennial"), ("annual-"+arm, "annual-11")):
+            name, color, marker = SCHEMES[scheme]
+            values = [_pool(data, key, [y], "h_rmse") for y in years]
+            ax.plot(years, values, label=name, marker=marker, color=color, linewidth=2.1,
+                    linestyle="--" if scheme == "biennial" else "-")
+        ax.set_title(ARMS[arm][0], loc="left", size=13, color=INK, weight="bold")
+        ax.set_xticks(years)
+        ax.set_ylim(0, 11)
+        ax.set_xlabel("Model year", color=SUB)
+        ax.tick_params(colors=SUB, length=0, pad=6)
+        ax.grid(axis="y", color="#D7E1E6", linewidth=.8)
+        ax.spines[["top", "right", "left"]].set_visible(False)
+        ax.spines["bottom"].set_color("#96AAB4")
+    axes[0].set_ylabel("Thickness RMSE (m)", color=SUB)
+    fig.legend(*axes[0].get_legend_handles_labels(), loc="upper right",
+               bbox_to_anchor=(.985, .99), frameon=False, fontsize=11)
+    fig.text(.035, .035, "Both schedules use the same first survey. Annual runs add measurements in even years.",
+             color=SUB, size=10)
+    return fig
+
+
 if __name__ == "__main__":
+    early = plot_early()
+    early.savefig(PAPER / "figures/pig-cadence-year25.png", dpi=150)
+    plt.close(early)
     choices = [None] + (["enkf", "letkf"] if (EVIDENCE/"pig-cadence-series.csv").exists() else [])
     for choice in choices:
         fig = plot_targets(choice)
