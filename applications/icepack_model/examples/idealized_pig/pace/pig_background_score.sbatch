@@ -19,7 +19,16 @@ export PYTHONPATH="$work:$root:$PIG_DIR:${PYTHONPATH:-}"
 cd "$work"
 export SLURM_PROCID=0 SLURM_LOCALID=0
 program=score_pig_background
-if [[ ${1:-} == --transitions ]]; then
+if [[ ${1:-} == --annual-obs ]]; then
+    shift
+    bash "$PIG_DIR/pace/launch_rank.sh" "$PIG_DIR/pace/build_pig_annual.py" \
+        --observations "$d/pig82-enkf-spread125-truthfree-20261218/observation-values-only.h5" \
+        --truth "$d/pig82-fixed-reference-20261217/data/true_nurged_states.h5" \
+        --output "$summary/annual.h5" "$@" | tail -n 1 > "$work/annual.json"
+    ln "$work/annual.json" "$summary/annual.json"
+    cat "$summary/annual.json"
+    exit
+elif [[ ${1:-} == --transitions ]]; then
     program=pig_transition_timing
     shift
 elif [[ ${1:-} == --ring ]]; then
