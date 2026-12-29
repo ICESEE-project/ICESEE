@@ -86,3 +86,23 @@ def test_long_rejects_relabeling_earlier_runs(scores):
     jobs.write_text("\n".join(lines))
     with pytest.raises(ValueError, match="Unmatched scores"):
         study.collect(scores)
+
+
+def test_published_long_run_manifests_and_error_partition():
+    from ICESEE.scripts.benchmarks import archive_pig_consistency as audit
+
+    audit.main()
+    rows = study.paired.read(study.ANNUAL)
+    overlap = study.paired.read(audit.OVERLAP)
+    site = study.paired.read(audit.SITE)
+    with pytest.raises(ValueError, match="Unmatched overlap"):
+        audit.check_overlap(rows, [dict(overlap[0], short_manifest="0"*64), *overlap[1:]])
+    with pytest.raises(ValueError, match="nonfinite"):
+        audit.check_overlap(rows, [dict(overlap[0], max_delta_h="nan"), *overlap[1:]])
+    with pytest.raises(ValueError, match="partition"):
+        audit.check_site(rows, [dict(site[0], outside_sse="1e12"), *site[1:]])
+    with pytest.raises(ValueError, match="duplicate"):
+        audit.check_site(rows, site[1:]+[site[1]])
+    volume = study.paired.read(audit.VOLUME)
+    with pytest.raises(ValueError, match="Inconsistent volume"):
+        audit.check_volume(rows, site, [dict(volume[0], signed_km3="1e6"), *volume[1:]])
