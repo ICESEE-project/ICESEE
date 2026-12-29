@@ -111,8 +111,16 @@ hashes are in [the builder](../../applications/icepack_model/examples/idealized_
 The shared annual observation file has SHA-256
 `da11157ffd7d35a8986ae8ca3b21bd8c90b3421482381c6734ea86bc71652602`.
 The annual solver uses `5f523cb` with 48 ranks on four nodes. The archived
-controls used 16 ranks. Audit 17865279 checks common survey values, error
-scales and every member at initialization and year 1. The scorers also
+controls used 16 ranks. Audit 17865279 at revision `2d6677b` verified the
+shared survey values, standard deviations and time coordinates. The
+[observation errors](evidence/pig-cadence-survey-audit.csv) have pooled
+RMS 0.09990 m on the 26 retained dates and 0.09999 m on the 25 added dates.
+Across all eight runs, every member matched its no-update control exactly
+at initialization and year 1 in thickness, both velocity components,
+surface elevation and basal melt. These checks establish a matched start.
+They provide no evidence yet about the effect of extra surveys.
+
+The scorers at revision `6308d49` also
 compare each year-15 forecast mean against the no-update ensemble before
 the first survey. Each score job depends on a successful solver exit.
 
