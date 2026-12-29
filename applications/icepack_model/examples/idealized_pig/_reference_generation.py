@@ -3,6 +3,29 @@ import json
 from pathlib import Path
 
 
+def observation_perturbation_streams(options, m_obs):
+    """Bind stochastic EnKF perturbations to survey columns, including skipped dates.
+
+    Paired schedules can keep the original draws at shared dates by assigning
+    distinct new IDs to inserted surveys. Preserve historical restart IDs when
+    the original one-based column order is implicit.
+    """
+    import hashlib
+    key = "observation_perturbation_stream_ids"
+    if key not in options:
+        return range(1, m_obs + 1), ""
+    if (str(options.get("filter_type", "EnKF")).lower() != "enkf"
+            or str(options.get("enkf_observation_error_mode", "")).lower() != "stochastic_r"):
+        raise ValueError(f"{key} requires EnKF with stochastic_R")
+    ids = options[key]
+    if (not isinstance(ids, list) or len(ids) != m_obs
+            or any(type(value) is not int or value <= 0 for value in ids)
+            or len(set(ids)) != m_obs):
+        raise ValueError(f"{key} must be a list of {m_obs} unique positive integers")
+    payload = json.dumps([int(options.get("base_seed", 42)), ids], separators=(",", ":"))
+    return tuple(ids), ":enkf-perturbations-v1:" + hashlib.sha256(payload.encode()).hexdigest()
+
+
 def observation_file_sha256(path):
     """Pin the exact external observations used by a restartable run."""
     import hashlib

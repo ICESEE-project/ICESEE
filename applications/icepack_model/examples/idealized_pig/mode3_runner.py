@@ -220,7 +220,8 @@ def run_icepack_execution_mode_3(**icesee_kwargs):
         collective_check(SimpleNamespace(world=world), lambda: validate_letkf_config(icesee_kwargs))
     from ._reference_generation import (validate_reference_only, finish_reference_generation,
         existing_references_match, external_observation_path, validate_external_observation_artifact,
-        observation_file_sha256, require_consistent_observation_arrays, validate_external_active_plan)
+        observation_file_sha256, require_consistent_observation_arrays, validate_external_active_plan,
+        observation_perturbation_streams)
     external_observations = collective_check(SimpleNamespace(world=world),
         lambda: external_observation_path(icesee_kwargs))
     save_means = icesee_kwargs.get("pig_save_forecast_means", False)
@@ -413,6 +414,11 @@ def run_icepack_execution_mode_3(**icesee_kwargs):
             {"obs_t": obs_t, "obs_index": ind_m, "number_obs_instants": m_obs, "m_obs": m_obs}
         )
 
+    stream_ids, stream_identity = collective_check(
+        topology, lambda: observation_perturbation_streams(icesee_kwargs, m_obs))
+    if any(peer != stream_identity for peer in world.allgather(stream_identity)):
+        raise ValueError("Observation perturbation streams differ across ranks")
+
     if "observation_times" in icesee_kwargs or "observation_time_windows" in icesee_kwargs:
         observation_max_time = float(obs_t[-1]) if m_obs else 0.0
     else:
@@ -468,6 +474,7 @@ def run_icepack_execution_mode_3(**icesee_kwargs):
     if fork:
         icesee_kwargs["process_noise_start_step"] = fork["next_step"]
     run_id = str(icesee_kwargs.get("run_id", _DEFAULT_RUN_ID)) + ":time-grid-v2:native-controls-v1:" + canonical_noise_identity(icesee_kwargs)
+    run_id += stream_identity
     if save_means:
         run_id += ":forecast-means-v1"
     if observation_source_sha256 is not None:
@@ -766,7 +773,7 @@ def run_icepack_execution_mode_3(**icesee_kwargs):
                 if is_letkf or error_mode == "stochastic_r":
                     sigma = active_observation_std(icesee_kwargs, km, active_rows)
                 if error_mode == "stochastic_r" and not is_letkf:
-                    obs_seed = base_seed + 1000003 * (km + 1)
+                    obs_seed = base_seed + 1000003 * stream_ids[km]
                     rng = np.random.default_rng(obs_seed)
                     eta = rng.standard_normal((active_rows.size, Nens)) * sigma[:, None]
                     eta -= np.mean(eta, axis=1, keepdims=True)
