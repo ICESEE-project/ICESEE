@@ -22,7 +22,11 @@ refresh the corresponding summary tables.
 
 ```sh
 git rev-parse HEAD
+python scripts/benchmarks/archive_pig_first.py
+python scripts/benchmarks/archive_pig_paired.py --from-annual
+python scripts/benchmarks/archive_pig_pool.py
 python scripts/benchmarks/plot_pig_background.py
+python scripts/benchmarks/plot_pig_followups.py
 jupyter lab applications/icepack_model/examples/idealized_pig/read_results.ipynb
 ```
 
@@ -224,6 +228,54 @@ state at column `k` with the forcing evaluated on that geometry at
 whole mesh and the region with positive reference melt. Shared zeros
 elsewhere can conceal substantial uncertainty on melting ice.
 
+![Forecast error over the 17 years after the last survey](../paper/figures/pig-background-forecast.png)
+
+The forecast panels use linear scales. Follow each curve from the
+last analysis at year 65. The pooled errors above exclude that analysis.
+The [annual data](../paper/evidence/pig-background-physics.csv) give
+the pre-update scores at survey dates and the errors in the saved states.
+
+### Look for recurring local errors without a truth file
+
+Stack the last six **pre-update** forecasts of mean surface elevation
+and the incoming surveys in metres. Each row is a date. Keep only
+nodes observed at all six dates and verify their order. For a native
+forecast file, apply the verified surface permutation before selecting
+the common nodes. Do not subtract the packed observation array from
+a forecast in native order.
+
+```python
+from ICESEE.src.postprocessing.pig import surface_departure_persistence
+
+check = surface_departure_persistence(forecast_s, observed_s)
+print(check["persistent_rms"], check["pooled_rmse"])
+print(check["worst_node"], check["worst_signed"])
+```
+
+The first number measures the RMS across nodes after averaging signed
+departures through time. The second includes departures that change
+sign. The index is a zero-based column of the supplied arrays.
+Negative values mean the forecast was too low. Review the survey,
+local bed, flotation state and member spread before changing a filter.
+
+At 100 m displacement the LETKF run with seed 137 had a persistent RMS
+of 0.54 m, versus 0.06–0.20 m for the other seven runs. Its largest
+persistent departure identified the site of the largest later thickness
+error. The same check missed that location in two other runs. Treat
+this [retrospective comparison](../paper/pig-matched-reforecast.md)
+as a reason to investigate. It does not set a threshold for rejecting
+data or changing forecasts.
+
+To check for a loss of local variation, inspect nodes where all member
+thicknesses are at the 30 m floor. An ensemble correction based on
+thickness anomalies cannot move a row with zero anomalies. In this
+study the [floor diagnostic](../paper/evidence/pig-survey-floor.csv)
+found 11 node-dates where the survey lay more than five measurement
+standard deviations above the predicted surface at such nodes. They
+contributed at most 0.105% of the squared elevation departures in any
+one survey. The largest recurring error began before the ice reached
+the floor.
+
 ## Separate restart experiments
 
 * The [forecast sensitivity](../paper/pig-matched-reforecast.md) starts
@@ -237,9 +289,45 @@ elsewhere can conceal substantial uncertainty on melting ice.
   incoming amplitude onto the new floating area at the first survey.
   The second survey resumes joint estimation. This changes forcing
   history even if the first thickness analysis is identical.
+* The [geometry sensitivity](../paper/pig-matched-reforecast.md) uses
+  `pig_reforecast_checkpoint` and `pig_forecast_noise: bounded_surface`.
+  It reuses the final survey once to constrain mean thickness. It needs
+  a complete surface survey, fixed initial depth profile, diagnostic
+  balance and one spatial rank per model. It uses the ordinary forcing
+  sequence. Resume from a committed child checkpoint to avoid applying
+  the adjustment again.
 
-Keep each child outside its parent. Neither option changes the default
-filter. Do not combine the two restart experiments. Two sampling seeds
+Keep each child outside its parent. These options leave the default
+filter unchanged. Run the restart experiments separately. Two sampling seeds
 share one synthetic survey realization. The comparison does not establish
 general performance under different observational errors, uncertain beds
 or an independently specified melt law.
+
+### Decide whether a new policy helps
+
+In the original 100 m EnKF tests, delaying the first melt update reduced
+year-17 prior thickness RMSE from 18.13 to 6.26 m and from 8.22 to
+3.20 m. Both cases also had smaller residuals against the five arriving
+surveys through year 25. Results differed between 10 m seeds, and all
+four LETKF forecasts had larger thickness error at year 17. Use a
+paired replay when considering a change. A large initial innovation
+can justify a closer look. It does not identify which parameter to hold.
+
+The member-trend experiment starts separately from the original analyses.
+It lowers forecast thickness RMSE in seven of eight paired cases.
+In the 100 m LETKF run with seed 137, whole-domain melt coverage is
+89.76%. Restricting the same calculation to positive reference melt
+reduces coverage to 5.77%. The intervals missed all positive rates
+from year 67 through 81. The chart shows both sampling seeds so that
+this failure remains visible.
+
+![Forecast probability scores and interval coverage by seed](../paper/figures/pig-followup-uncertainty.png)
+
+The horizontal lines join paired distributions. Open markers show the
+original forecast policy and filled markers the treatment. CRPS improves
+towards the left. Coverage should be considered relative to the dotted
+90% target and the [reported interval widths](../paper/evidence/pig-matched-summary.csv).
+For a real glacier, define the region of interest from independent data
+or a documented physical mask and assess it separately. The positive
+reference melt mask in this example is available only for synthetic
+verification.

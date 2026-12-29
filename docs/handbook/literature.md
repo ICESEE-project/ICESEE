@@ -33,6 +33,28 @@ The [numerical chapter](numerics.md) gives the implemented factor, controls and 
 
 Together, these readings support a sequence of questions: what uncertainty is represented, how observations update it, how localization changes that calculation, and which physical quantities the chosen model and observation network can constrain. Numerical equivalence between execution modes answers a computational question within that sequence. Physical accuracy, parameter identifiability and uncertainty calibration require their own experiment design and evidence.
 
+## Forecast verification and physical constraints
+
+Read these studies alongside the [Pine Island forecast chapter](pine-island-forecasts.md).
+
+* [Jung, Xue and Zhang (2010)](https://doi.org/10.1175/2009MWR2748.1)
+  investigated simultaneous estimation of atmospheric state and parameters
+  with simulated radar observations. Their results motivate checking
+  whether early state errors contaminate a parameter estimate. The timing
+  of a glacier update requires its own experiment.
+* The [DART guide to ensemble assimilation](https://docs.dart.ucar.edu/en/stable/guide/introduction-ensemble-da.html)
+  explains ensemble spread, sampling and inflation. Compare predicted
+  elevations with incoming measurements before the update to identify
+  a systematic error that inflation alone might leave in place.
+* [Albers et al. (2019)](https://doi.org/10.1088/1361-6420/ab1c09)
+  develop constrained ensemble Kalman methods. When applying a physical
+  bound, check how the constraint changes the mean, spread and volume.
+* [Shean et al. (2019)](https://doi.org/10.5194/tc-13-2633-2019)
+  estimate basal melt rates on Pine Island Glacier using elevation
+  records. Their treatment of geometry, firn and hydrostatic balance
+  explains why an idealized relation between elevation and thickness
+  needs further checks for field data.
+
 ## Parallel computation and data layout
 
 | Reference | Question it helps answer | Connection to ICESEE |
