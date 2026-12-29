@@ -296,7 +296,7 @@ LETKF starts, clipping affected 21, 120 and 44 member-node combinations
 23.28 m correction would fail the 3 m guard. Clipping alone added
 0.01634 km³, measured by integrating linear nodal changes over the mesh
 and averaging members. The full net change was +1.406 km³. Retain the
-original runs as diagnostics only.
+three clipped runs as diagnostics only.
 
 For the corrected experiment (`bounded_surface`), limit the downward
 shift at each node to the distance between the thinnest member and the
@@ -307,3 +307,25 @@ nodes. Repeat the three affected launches. The other five already
 meet the stricter condition and have exactly the same initial member
 states and forcing sequences. Reuse them. Verify the same endpoints
 for all eight cases before drawing conclusions.
+
+Job 17854870 [reconstructed the corrected launches](evidence/pig-bounded-launch.csv)
+and checked them against the model logs. In the original case order the
+shared shift was limited at 1, 6 and 2 nodes. The minimum member thickness
+at launch was 30 m in all eight cases with **zero clipping**. The five
+unchanged launches reproduce every original diagnostic. For 100 m LETKF
+seed 137, the absolute shift reached 303.23 m at node 30879. Six of the
+733 initial discrepancies remained outside the band. The net change in
+ensemble-mean ice volume was +1.496 km³, with 4.549 km³ of absolute change.
+In the seven other runs net changes ranged from −0.089 to +0.203 km³.
+Launching with bounded thickness does not imply volume conservation.
+
+| Scale | Seed | Initial EnKF | Initial LETKF | First scores | Bounded LETKF | Revised scores |
+|---|---:|---:|---:|---:|---:|---:|
+| 10 m | 137 | 17854454 | 17854456 | 17854461 | unchanged | unchanged |
+| 10 m | 211 | 17854457 | 17854458 | 17854462 | 17854745 | 17854748 |
+| 100 m | 137 | 17854446 | 17854447 | 17854459 | 17854743 | 17854746 |
+| 100 m | 211 | 17854451 | 17854452 | 17854460 | 17854744 | 17854747 |
+
+The first launches and scoring used `2a5fb8c`. Bounded reruns, scoring
+and the final launch audit used `b6b8810`. All forecasts used 12 ranks
+on a single node. The earlier replay checks covered that rank count.
