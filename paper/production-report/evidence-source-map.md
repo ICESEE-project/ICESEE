@@ -23,3 +23,15 @@ The summary is pinned to `3748e416d3a8120cc860119bd7224c6f9ad41ff7`. Code links 
 | L01 | 184 focused current-source contract tests passed without skips | [test_timestep_contract.py](https://github.com/ICESEE-project/ICESEE/blob/3748e416d3a8120cc860119bd7224c6f9ad41ff7/src/tests/test_timestep_contract.py); [test_distributed_analysis.py](https://github.com/ICESEE-project/ICESEE/blob/3748e416d3a8120cc860119bd7224c6f9ad41ff7/src/tests/test_distributed_analysis.py); [test_distributed_checkpoint.py](https://github.com/ICESEE-project/ICESEE/blob/3748e416d3a8120cc860119bd7224c6f9ad41ff7/src/tests/test_distributed_checkpoint.py) |
 | L02 | 12 real local MPI tests passed without skips | [test_mode3_checkpoint_recovery_mpi.py](https://github.com/ICESEE-project/ICESEE/blob/3748e416d3a8120cc860119bd7224c6f9ad41ff7/src/tests/test_mode3_checkpoint_recovery_mpi.py); [test_distributed_history_export_mpi.py](https://github.com/ICESEE-project/ICESEE/blob/3748e416d3a8120cc860119bd7224c6f9ad41ff7/src/tests/test_distributed_history_export_mpi.py); [test_resource_plan_mpi_topology.py](https://github.com/ICESEE-project/ICESEE/blob/3748e416d3a8120cc860119bd7224c6f9ad41ff7/src/tests/test_resource_plan_mpi_topology.py); [test_mpi_failure_handling.py](https://github.com/ICESEE-project/ICESEE/blob/3748e416d3a8120cc860119bd7224c6f9ad41ff7/src/tests/test_mpi_failure_handling.py) |
 | L03 | Existing three-variable Lorenz CI integration passed in modes0/1/2 | [run_lorenz96_ci.py](https://github.com/ICESEE-project/ICESEE/blob/3748e416d3a8120cc860119bd7224c6f9ad41ff7/scripts/ci/run_lorenz96_ci.py); [_lorenz96_model.py](https://github.com/ICESEE-project/ICESEE/blob/3748e416d3a8120cc860119bd7224c6f9ad41ff7/applications/lorenz_model/examples/lorenz96/_lorenz96_model.py) |
+
+## December 2026 forecast study
+
+The original numerical evidence above retains its November source identity.
+The following studies use separate ICESEE commits and preserve their
+own verification windows and controls.
+
+| Evidence | Question | Record |
+|---|---|---|
+| P01 | Does assimilation help after surveys end? | [Matched displaced backgrounds](../../docs/paper/pig-background-skill.md) |
+| P02 | What changes when the first melt update is delayed? | [Reruns, controls and incoming survey scores](../../docs/paper/pig-first-melt.md) |
+| P03 | Are the forecasts calibrated over melting ice? | [Member trends, controls and distribution mixtures](../../docs/paper/pig-matched-reforecast.md) |

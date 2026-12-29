@@ -2,6 +2,8 @@
 
 This report explains the four parallelization modes, ensemble formulation, model coupling, related literature, recoverable histories and observation timing at ICESEE development commit `3748e416d3a8120cc860119bd7224c6f9ad41ff7`. It is a new technical-development narrative with a student operations component, distinct from the original model-description paper. It does not assign a new software release or claim a new filter merely because computation is streamed.
 
+The December 2026 revision adds a separate Mode 3 study with 48 Icepack members. The [displaced starts](../../docs/paper/pig-background-skill.md), [first survey](../../docs/paper/pig-first-melt.md) and [free forecasts](../../docs/paper/pig-matched-reforecast.md) have individual run records. The [user manual](../../docs/handbook/README.md) gives the execution and verification procedure.
+
 The [rendered technical report](ICESEE-technical-report.pdf) is provided alongside its editable `main.tex` source. Its bibliography is embedded in the LaTeX, with verified BibTeX metadata also provided in `references.bib`. It includes vector diagrams, with no downloaded figure or publisher-class dependency. Build with a current TeX Live installation:
 
 ```bash

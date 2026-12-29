@@ -1,7 +1,7 @@
 {
-  "verified_date": "2026-11-10",
-  "reference_count": 26,
-  "scope": "Primary sources cited in the current manuscript; method context is distinct from ICESEE implementation and numerical evidence.",
+  "verified_date": "2026-12-29",
+  "reference_count": 27,
+  "scope": "Individual verification dates identify the November baseline and December study additions.",
   "references": [
     {
       "key": "amdahl1967",
@@ -622,6 +622,31 @@
       "placement": "Hybrid inversion and parameter inference",
       "supported_idea": "Context distinguishing exact and incomplete adjoints in an ISSM inverse setting, not proof of installed solver defaults.",
       "caution": "Literature context is distinct from validation of the active ICESEE MATLAB handoff or the installed solver."
+    },
+    {
+      "key": "jung2010",
+      "authors": [
+        "Jung, Youngsun",
+        "Xue, Ming",
+        "Zhang, Guifu"
+      ],
+      "year": 2010,
+      "title": "Simultaneous estimation of microphysical parameters and the atmospheric state using simulated polarimetric radar data and an ensemble Kalman filter in the presence of an observation operator error",
+      "venue": "Monthly Weather Review",
+      "doi": "10.1175/2009MWR2748.1",
+      "url": "https://doi.org/10.1175/2009MWR2748.1",
+      "verification_sources": [
+        "https://journals.ametsoc.org/view/journals/mwre/138/2/2009mwr2748.1.xml"
+      ],
+      "verified_date": "2026-12-29",
+      "source_type": "primary research paper",
+      "placement": "Forecast verification from uncertain glacier geometry",
+      "supported_idea": "Early errors in the state can compromise estimation of model parameters from radar measurements.",
+      "caution": "The glacier experiment evaluates a related hypothesis in a different model.",
+      "type": "article",
+      "volume": "138",
+      "number": "2",
+      "pages": "539--562"
     }
   ]
 }
