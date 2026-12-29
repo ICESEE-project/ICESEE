@@ -1,10 +1,38 @@
 # Can annual surface surveys improve Pine Island Glacier forecasts?
 
 The annual experiment tests four outcomes in the 100 m displacement
-[stress case](pig-background-skill.md). The following results are for
-the **two-year benchmark**. The annual simulations require separate verification.
+[stress case](pig-background-skill.md). The full-period results are for the **two-year benchmark**.
+The annual comparison below is an interim check through year 17.
 
 ![Thickness through assimilation and forecast, with errors in the fitted melt amplitude](figures/pig-cadence-baseline.png)
+
+## First shared survey after adding a measurement
+
+All eight annual runs reproduced the archived year-15 state digests
+at every analysis stage. The year-16 survey was the first addition.
+At year 17 both filters saw the same original survey as the benchmark.
+The [interim scores](evidence/pig-cadence-year17.csv) cover the primary
+annual schedule for both seeds, with scoring jobs 17867721, 17867779,
+17867780 and 17867782. Each pair below compares the original schedule
+with the annual schedule. Errors pool the two seeds before taking the
+square root.
+
+| Year 17 RMSE | EnKF every two years | EnKF annual | LETKF every two years | LETKF annual |
+| --- | ---: | ---: | ---: | ---: |
+| Thickness before update (m) | 14.079 | 7.717 | 9.620 | 4.718 |
+| Thickness after update (m) | 4.153 | 3.382 | 4.696 | 4.154 |
+| Surface elevation after update (m) | 3.920 | 3.295 | 1.808 | 1.569 |
+| Speed after update (m/yr) | 111.578 | 58.282 | 35.782 | 15.122 |
+| Melt field after update (m/yr) | 6.678 | 6.970 | 0.859 | 0.725 |
+| Melt amplitude after update (m/yr) | 52.676 | 55.388 | 2.316 | 0.889 |
+
+The added survey reduced pre-update thickness error for each seed and
+filter. After the update, EnKF thickness error increased for seed 211
+from 1.60 to 2.31 m despite a lower pooled error. LETKF reduced thickness
+and melt-field errors for both seeds. Its pooled amplitude error declined
+but its absolute amplitude error grew for seed 211. The two trend windows
+still use the same short history. One extra survey cannot establish late
+stability, reliable parameter recovery or skill after year 65.
 
 ## What would count as improvement?
 
@@ -118,7 +146,6 @@ RMS 0.09990 m on the 26 retained dates and 0.09999 m on the 25 added dates.
 Across all eight runs, every member matched its no-update control exactly
 at initialization and year 1 in thickness, both velocity components,
 surface elevation and basal melt. These checks establish a matched start.
-They provide no evidence yet about the effect of extra surveys.
 
 The scorers at revision `6308d49` also
 compare each year-15 forecast mean against the no-update ensemble before
