@@ -160,8 +160,6 @@ It provides no evidence yet about forecast RMSE.
 | Thickness | 211 | 17457647 | 17457648 | 17457649 |
 | Flotation | 211 | 17457650 | 17457651 | 17457652 |
 
-The PACE project root is
-`/storage/home/hcoda1/8/bkyanjo3/r-arobel3-0/ICESEE-Spack/ICESEE`.
 Each `pig82-float-ff7a13a-<seed>-<treatment>` directory contains
 the configuration, provenance and job IDs. The treatment suffix includes
 `-rtpp`. The paired scoring jobs wrote `scores-letkf.json` after both

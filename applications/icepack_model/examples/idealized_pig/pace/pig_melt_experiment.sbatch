@@ -18,7 +18,6 @@ set -euo pipefail
 }
 [[ "${SLURM_JOB_NUM_NODES:?}" == 1 && "${SLURM_CPUS_PER_TASK:?}" == 1 ]] || exit 2
 export ICESEE_SOURCE_ROOT="$1"
-export ICESEE_SPACK_ROOT="${ICESEE_SPACK_ROOT:-/storage/home/hcoda1/8/bkyanjo3/r-arobel3-0/ICESEE-Spack}"
 case_dir="$2"
 algorithm="$3"
 root="$case_dir/$algorithm/full"

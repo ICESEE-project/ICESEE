@@ -16,7 +16,6 @@ if [[ ( $# != 4 && $# != 5 ) || "$1" != /* || "$2" != /* || "$3" != /* ||
     exit 2
 fi
 export ICESEE_SOURCE_ROOT="$1"
-export ICESEE_SPACK_ROOT="${ICESEE_SPACK_ROOT:-/storage/home/hcoda1/8/bkyanjo3/r-arobel3-0/ICESEE-Spack}"
 export OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1 BLIS_NUM_THREADS=1 NUMEXPR_NUM_THREADS=1 PYTHONUNBUFFERED=1
 case_dir="$2"
 baseline="$3"

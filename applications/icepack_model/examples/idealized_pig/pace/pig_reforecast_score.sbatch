@@ -9,7 +9,6 @@
 #SBATCH --time=01:00:00
 set -euo pipefail
 export ICESEE_SOURCE_ROOT="${1:?PIG checkout}"
-export ICESEE_SPACK_ROOT="${ICESEE_SPACK_ROOT:-/storage/home/hcoda1/8/bkyanjo3/r-arobel3-0/ICESEE-Spack}"
 export OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1 PYTHONUNBUFFERED=1
 case_dir="${2:?child case}"
 baseline="${3:?paired reference}"
