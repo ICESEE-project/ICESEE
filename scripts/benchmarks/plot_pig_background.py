@@ -89,6 +89,7 @@ def _canvas(title, note, arms, *, ncols=4, size=(15.6, 7.6)):
         ax.grid(axis="y", color="#D8E1E7", lw=.8)
         ax.spines[:].set_visible(False)
         ax.tick_params(colors=SUB, which="both", length=0, pad=5, labelsize=10)
+        ax.tick_params(axis="x", pad=8)
         ax.yaxis.set_major_locator(MaxNLocator(nbins=5, min_n_ticks=3))
     fig.text(.52, .019, "Model year", color=INK, ha="center", size=11)
     return fig, axes
@@ -102,13 +103,13 @@ def _line(ax, arm, years, values, every=1):
 
 def _label(data, ex):
     seeds = included(data, ex)
-    return CASES[ex] + " start\n" + ("Two seeds" if len(seeds) == 2 else f"Seed {seeds[0]}")
+    return CASES[ex] + " scale\n" + ("Two seeds" if len(seeds) == 2 else f"Seed {seeds[0]}")
 
 
 def plot_history(data=None):
     data = read_data() if data is None else data
-    fig, axes = _canvas("How much error remains after assimilation?",
-                        "Ensemble-mean RMSE on log scales. Surveys start in year 15. Shading marks the free forecast after year 65.",
+    fig, axes = _canvas("Error before, during and after assimilation",
+                        "Ensemble-mean RMSE on log scales. Each triplet shares a history up to the first survey at year 15. Shading marks the forecast after year 65.",
                         ARMS)
     for i, ex in enumerate(CASES):
         axes[i, 0].set_ylabel(_label(data, ex), color=INK, labelpad=8, fontsize=11, weight="bold")
@@ -129,7 +130,7 @@ def plot_history(data=None):
 
 def plot_forecast(data=None):
     data = read_data() if data is None else data
-    fig, axes = _canvas("Error growth after the last survey",
+    fig, axes = _canvas("Forecast errors after the last survey",
                         "Ensemble-mean RMSE on linear scales. Year 65 is the final analysis. The last aligned melt rate is at year 81.",
                         ("enkf", "letkf"))
     for i, ex in enumerate(CASES):
@@ -152,13 +153,13 @@ def plot_forecast(data=None):
 def plot_physics(data=None):
     data = read_data() if data is None else data
     fig, axes = _canvas("Where does the forecast lose accuracy?",
-                        "The first panel compares flotation contours. The two melt tests replace one modeled quantity at a time during scoring.",
+                        "The left column compares flotation contours. The melt tests substitute the reference amplitude or mask during scoring only.",
                         ("enkf", "letkf"), ncols=3, size=(14.3, 7.6))
     for i, ex in enumerate(CASES):
         axes[i, 0].set_ylabel(_label(data, ex), color=INK, labelpad=8, fontsize=11, weight="bold")
         for j, (key, label) in enumerate([("gl_distance_m", "Mean contour distance (m)"),
-                ("activity_only_rmse", "Melt RMSE with true amplitude (m/yr)"),
-                ("amplitude_only_rmse", "Melt RMSE with true mask (m/yr)")]):
+                ("activity_only_rmse", "Melt RMSE with reference amplitude (m/yr)"),
+                ("amplitude_only_rmse", "Melt RMSE with reference mask (m/yr)")]):
             ax = axes[i, j]
             ax.set_title(label, color=INK, weight="bold", fontsize=11.4, loc="left", pad=9)
             years = np.arange(65, 82 if j else 83)
@@ -182,8 +183,9 @@ def plot_amplitude():
     fig.text(.035, .905, "What did the first survey change?", color=INK, size=18, weight="bold")
     fig.legend(handles=_handles(ARMS), loc="upper right", bbox_to_anchor=(.99,.98),
                ncol=3, frameon=False, fontsize=10.5, labelcolor=INK)
-    fig.text(.035, .825, "Year 15, before and after the first update. The vertical line marks the reference melt amplitude.",
+    fig.text(.035, .825, "Gray squares show the prior at year 15. Circles and triangles show the two analyses. The dotted line marks the reference amplitude.",
              color=SUB, size=11.3)
+    ref = float(rows["stress", 211, "open"]["reference_amplitude"])
     pairs = [(ex, seed) for ex in CASES for seed in (137, 211)]
     for j, (ax, key, title) in enumerate(zip(axes, ["h_rmse", "forecast_amplitude"],
             ["Thickness RMSE (m)", "Melt amplitude (m/yr)"])):
@@ -196,15 +198,16 @@ def plot_amplitude():
         ax.spines[:].set_visible(False)
         ax.tick_params(colors=SUB, length=0, pad=6)
         if j == 1:
-            ref = float(rows["stress", 211, "open"]["reference_amplitude"])
             ax.axvline(ref, color=INK, ls=":", lw=1.6)
             ax.set_xticks([0, 20, 40, 60, 80, 100, 120])
         for i, (ex, seed) in enumerate(pairs):
             for offset, arm in zip((-.24, 0., .24), ARMS):
                 _, color, marker, _ = ARMS[arm]
                 v = float(rows[ex, seed, arm][key])
+                left = j == 1 and ref-15 < v < ref
                 ax.scatter(v, i+offset, marker=marker, s=43, color=color, zorder=3, clip_on=False)
-                ax.annotate(f"{v:.2f}", (v, i+offset), xytext=(7, 0), textcoords="offset points",
+                ax.annotate(f"{v:.2f}", (v, i+offset), xytext=(-7 if left else 7, 0),
+                            textcoords="offset points", ha="right" if left else "left",
                             va="center", fontsize=9.5, color=color, weight="bold")
     fig.text(.035, .035, "Row labels give the nominal thickness displacement and random seed. Each run uses 48 members.",
              color=SUB, size=10)

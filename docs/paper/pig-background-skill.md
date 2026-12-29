@@ -8,11 +8,17 @@ magnitude, how much with the extent of melting, and where is the error in
 ice thickness concentrated? This study keeps the previous observation
 realization and physical inputs. All changes are opt-in.
 
+Across all four matched starts, both assimilation systems reduce
+forecast thickness error relative to the zero-drift control. The filter
+with lower error depends on the initial displacement. Both ensembles
+retain excess thickness spread during the forecast. These conclusions
+apply to one synthetic forcing and one set of survey errors.
+
 ## Matched experiments
 
 Each run uses 48 Icepack members in mode 3. One seed selects a common
 smooth displacement of the thickness background and independent smooth
-perturbations for each member. Both draws have a nominal 10 m standard
+perturbations for each member. In the first series both have a nominal 10 m standard
 deviation and 20 km correlation length. The common displacement shifts
 the ensemble center. Independent perturbations provide ensemble spread.
 Both taper near the 30 m minimum thickness. We diagnose surface elevation
@@ -20,7 +26,7 @@ from thickness and bed, recompute the smoothed floating mask and basal
 friction and solve for velocity. This gives physically related errors in
 the state variables. The prescribed inflow thickness, bed, initial draft
 in the melt basis and friction reference remain fixed. The nominal 10 m
-scale is a stress-test choice, not an uncertainty estimate for this site.
+scale is an experimental choice. Its relevance to this site is unknown.
 
 A second series changes only the nominal displacement scale from 10 m
 to 100 m via `pig_background_thickness_sd_m`. The common Fourier draw
@@ -28,17 +34,17 @@ is unchanged for each seed. Its local scale is the lesser of the requested
 value and one third of the thickness above the 30 m floor. Member noise
 still has a nominal scale of 10 m, with the original taper. Clipping can
 change the actual spread near the floor. This is a deliberately biased,
-underdispersed start. The 100 m scale is neither a uniform offset nor a
-requirement to attain exactly 100 m RMSE. The run does not read reference
-errors to set the initial displacement. Comparing the 10 m and 100 m
+underdispersed start. The 100 m scale describes the input distribution.
+Actual errors vary over the domain and between seeds. The simulation uses no
+reference errors to set the displacement. Comparing the 10 m and 100 m
 series holds the melt prior, sampling, surveys and model choices fixed.
 
 The model's nominal 20 m/yr melt amplitude now has an initial multiplier
 uniform on [0.5, 2.5] in place of [0, 2]. This moves the prior expectation
 from 20 to 30 m/yr without widening the range. The same seeds supply the
 draws. We chose these inputs before checking errors against the reference.
-The experiment combines geometry and melt shifts. It cannot separate
-their individual effects.
+The comparison with the earlier shared-geometry runs combines geometry
+and melt shifts. It cannot separate their individual effects.
 
 * **Open loop** uses no observation updates and retains zero prior drift.
   The common reader validates the external survey file. No survey values
@@ -56,8 +62,9 @@ their individual effects.
 The separate reference file is available only to offline scoring routines.
 The 26 surface surveys occur every two years from year 15 through 65.
 Check every member at initialization and through year 14 across the three
-arms. Compare the year-15 forecast means before the first survey. For
-each field, pool squared ensemble-mean errors over nodes, dates and seeds
+arms. Compare the year-15 thickness, surface and melt forecast means before
+the first survey. For each field, pool squared ensemble-mean errors over
+nodes, dates and seeds
 before taking the square root. Speed averages the member speeds before
 calculating error. Vector RMSE combines both velocity components. Skill
 is $1-\mathrm{RMSE}_{DA}/\mathrm{RMSE}_{open}$ for matched dates.
@@ -122,13 +129,16 @@ and estimates 32.28 m/yr.
 In seed 137, EnKF reduces thickness RMSE from 34.56 to 12.24 m but
 estimates 113.88 m/yr. Its speed RMSE rises from 311 to 728 m/yr.
 LETKF reduces thickness RMSE to 8.76 m and estimates 32.03 m/yr.
-The opposite EnKF errors across seeds warrant a separate test of
+The original EnKF diagnostic velocity solve failed at this update. The
+[recovery](#pace-record) resumed at year 14 and retried the failed solve.
+The opposite EnKF amplitude errors across seeds warrant a separate test of
 confounding between geometry and melt. See the
 [first-survey comparison](figures/pig-background-amplitude.png).
 At year 65 the two amplitudes for seed 211 are within 0.08 m/yr of
-the reference.
+the reference. For seed 137, the EnKF and LETKF amplitudes are 83.54
+and 81.75 m/yr against a reference of 83.41 m/yr.
 
-### Independent forecast scores
+### Forecast scores after the final survey
 
 [Annual error plot](figures/pig-background-history.png) ·
 [Forecast detail](figures/pig-background-forecast.png) ·
@@ -159,26 +169,67 @@ Errors still grow after the last analysis. Thickness RMSE rises from
 0.345 and 0.130 m at year 65 to 1.759 and 1.485 m at year 82. Reference
 grounding-line edge endpoints account for 63.1% and 62.9% of pooled
 squared thickness error. Supplying the reference amplitude in scoring
-leaves melt RMSE at 1.446 and 1.404 m/yr. Supplying the reference mask
+leaves melt RMSE at 1.445 and 1.404 m/yr. Supplying the reference mask
 reduces it to 0.197 and 0.130 m/yr. The evidence favors investigating
 where melting is active before increasing parameter dimension.
 
 ### Larger displacement
 
-The following comparison holds seed 211 fixed across both starts.
-There is one observation realization. The differences are descriptive.
+The same calculation for the 100 m starts gives the following pooled
+scores over seeds 137 and 211.
 
-| Initial scale | Thickness RMSE (m) | Surface RMSE (m) | Speed RMSE (m/yr) | Melt RMSE (m/yr) |
+| Metric | No assimilation | EnKF | LETKF |
+| --- | ---: | ---: | ---: |
+| Thickness (m) | 100.21 | 2.259 | 2.924 |
+| Surface elevation (m) | 48.48 | 0.425 | 0.581 |
+| Speed (m/yr) | 524.52 | 5.101 | 7.124 |
+| Velocity vector (m/yr) | 529.96 | 5.320 | 7.361 |
+| Basal melt (m/yr) | 23.26 | 1.502 | 1.550 |
+| Contour distance (m) | 5,943 | 25.75 | 29.95 |
+
+Thickness RMSE grows from 0.392 m for EnKF and 1.690 m for LETKF at
+year 65 to 2.631 and 3.237 m at year 82. Reference contour edge endpoints
+account for 83.5% and 64.7% of the squared thickness error over the
+forecast. As in the 10 m case, substituting the reference amplitude
+leaves most melt error in place (1.480 and 1.523 m/yr). Substituting the
+reference mask instead yields 0.209 and 0.332 m/yr. These are separate,
+nonadditive scoring diagnostics. Neither substitution changes any run.
+
+### Sensitivity to the initial state
+
+The table separates thickness RMSE in metres by seed. Each entry pools
+the 17 annual forecasts from year 66 through 82.
+
+| Displacement | Seed | No assimilation | EnKF | LETKF |
 | --- | ---: | ---: | ---: | ---: |
-| 10 m EnKF | 1.447 | 0.320 | 4.381 | 1.434 |
-| 100 m EnKF | 1.423 | 0.323 | 4.393 | 1.429 |
-| 10 m LETKF | 1.280 | 0.286 | 4.274 | 1.416 |
-| 100 m LETKF | 1.505 | 0.358 | 4.300 | 1.428 |
+| 10 m | 137 | 107.089 | 1.427 | 1.193 |
+| 10 m | 211 | 95.682 | 1.447 | 1.280 |
+| 100 m | 137 | 105.231 | 2.861 | 3.851 |
+| 100 m | 211 | 94.921 | 1.423 | 1.505 |
 
-A larger initial RMSE produces a more conspicuous decrease during
-assimilation. For this seed it does not consistently improve the forecast.
-EnKF slightly improves thickness, LETKF loses some thickness skill,
-and speed and melt change little.
+LETKF has lower thickness error for both 10 m starts. EnKF has lower
+error for both 100 m starts. This reversal persists in the pooled
+[mesh calculation](evidence/pig-transition-node.csv) that integrates
+the squared piecewise linear thickness error over triangles. At 10 m
+the area-integrated RMSEs are 0.556 m for EnKF and 0.473 m for LETKF.
+At 100 m they are 0.964 and 1.529 m. With just two sampling seeds and
+one survey realization, these comparisons cannot establish a general
+filter ranking.
+
+Seed 137 accounts for much of the deterioration at 100 m. The maximum
+absolute thickness error occurs at the same vertex on all 17 forecast
+dates in each filter, vertex 39816 for EnKF and 30879 for LETKF. The
+vertex numbers are zero-based. The largest errors in the other starts
+occur at vertices 41539 or 41693. These locations were identified after
+examining the forecasts. All scores include every vertex.
+
+We pool the sample variance of member thickness over vertices, dates and
+seeds, then divide the square root of this mean variance by the
+corresponding ensemble-mean thickness RMSE. The ratios for EnKF and LETKF are 3.67 and
+4.02 at 10 m and 2.36 and 1.78 at 100 m. Both ensembles have more
+aggregate spread than error. This measure alone cannot establish local
+coverage near the flotation contour. The [matched follow-up](pig-matched-reforecast.md)
+holds each year-65 analysis fixed to examine forecast treatment separately.
 
 ## PACE record
 
@@ -215,8 +266,10 @@ unsatisfied dependencies and were retired. Job 17544198 measured the
 first five unassimilated snapshots, including both 100 m seeds.
 
 The year-15 checkpoint was committed after a single retry with 150
-iterations allowed. Job 17591841 verified the inherited history and
-first prior against the unassimilated forecast. The other first-survey
+iterations allowed. Job 17591332 completed year 82 with 26 accepted
+updates and no further surveys after year 65. Jobs 17591343 and 17591344
+verified the annual and mesh scores. Job 17591841 verified the inherited
+history and first prior against the unassimilated forecast. The other first-survey
 checks used 17543977, 17543978 and 17568710.
 
 The recovery uses the existing converged forecast as the source of the
@@ -226,8 +279,7 @@ and a 150-iteration PETSc limit. Further attempts use backtracking or a
 trust region. Solver tolerances are unchanged. Only a converged finite
 velocity can be committed. Failed diagnostics do not advance model time.
 
-Use the physical PACE project directory under
-`r-arobel3-0/ICESEE-Spack/ICESEE`. The run directories are
+Within the project directory the original run directories are
 `pig82-bg-<revision>-<seed>/<arm>/full`. Keep the initial and annual
 checkpoints in `output/_mode3_state_history`. Each solver has a separate
 output directory, run pin and logs. The scorers depend on successful
@@ -337,12 +389,20 @@ The annual evidence is keyed by experiment, seed, arm and model year.
 year-65 member-trend restarts, `displaced` the 10 m runs and `stress`
 the 100 m runs. The plotting script accepts only complete annual
 triplets. All experiments use the same reference and observation hashes.
-The first survey comparison has its own table so it can include a
-verified early checkpoint even when later results are unavailable.
+The [first survey](evidence/pig-first-survey.csv) uses a separate
+read of years 0, 14 and 15. The archive checks those manifests against
+the [full annual record](evidence/pig-background-physics.csv).
 
-Collect the `scores-<job>.csv` files listed above from the three PACE
-summary directories in a single directory. Set `SCORES` to that directory.
-From the repository root run the following commands.
+To redraw the figures and regenerate the forecast table from the
+archived CSVs, run the following command from the repository root.
+
+```sh
+python scripts/benchmarks/plot_pig_background.py
+```
+
+To rebuild the underlying archive from the PACE outputs, collect the
+`scores-<job>.csv` files listed above from the three summary directories
+in a single directory. Set `SCORES` to that directory and run
 
 ```sh
 python scripts/benchmarks/archive_pig_background.py "$SCORES"
@@ -351,9 +411,7 @@ python scripts/benchmarks/plot_pig_background.py
 
 The archive checks the schedule, paired dates, skill calculation,
 inherited first survey, independent mesh scores and the earlier archived
-tables. To reproduce the interim tables without the 100 m seed 137 annual
-triplet, add `--interim` to the archive command. Only the full archive
-can support the pooled 100 m forecast result. Run
+tables. Use the complete archive for all pooled comparisons. Run
 [read_results.ipynb](../../applications/icepack_model/examples/idealized_pig/read_results.ipynb)
 to embed the figures. The notebook does not require the large simulation
 files for these comparisons.
