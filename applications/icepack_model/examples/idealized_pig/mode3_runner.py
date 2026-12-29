@@ -632,6 +632,10 @@ def run_icepack_execution_mode_3(**icesee_kwargs):
         topology.spatial_comm,
         global_nodes,
     )
+    if reforecast and reforecast["policy"] == "surface_band" and not resume:
+        from ._surface_band import apply_band
+        apply_band(pool, adapter, topology, icesee_kwargs, plan.completed_step,
+                   observation_plan, hu_obs, reference_to_layout)
     if export_history:
         prepare_reference_layout(
             world, checkpoints.history_root, run_id=run_id,

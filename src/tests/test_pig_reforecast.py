@@ -125,3 +125,27 @@ def test_member_trends_gls_scale_and_restart():
     assert near.max() <= 3. and near.mean() == pytest.approx(2.99)
     with pytest.raises(ValueError, match="bounded"):
         rf.member_trends(history, 3., .2, opts)
+
+
+def test_surface_band_handles_transition_and_replay():
+    from ICESEE.applications.icepack_model.examples.idealized_pig._surface_band import thickness_shift
+    # Grounded, floating, straddling flotation, within band, below floor.
+    h = np.array([100., 70., 300., 80., 40.])
+    z = np.array([20., -400., -90., -20., -40.])
+    survey = np.array([115., 15., 10., 60., -20.])
+    delta = thickness_shift(h, z, survey, np.ones(5), .1, 30.)
+    np.testing.assert_allclose(h+delta, [98., 120., 103., 80., 30.])
+    with pytest.raises(ValueError):
+        thickness_shift(h, z, survey, np.zeros(5), .1, 30.)
+    with pytest.raises(ValueError):
+        thickness_shift(h, z[:1], survey, np.ones(5), .1, 30.)
+    with pytest.raises(ValueError):
+        rf.reforecast_policy(config("surface_band"))
+    opts = config("surface_band", pig_analysis_state_policy="diagnostic_balance",
+                  basal_melt_spatial_policy="fixed_initial_depth", observed_params=["s"])
+    projected = rf.ReforecastNoise(object(), topology=SimpleNamespace(spatial_comm=MPI.COMM_SELF),
+                                   canonical_rows=np.arange(10), reference_coords=np.zeros((2, 2)),
+                                   icesee_kwargs=opts, start=4)
+    control = make_noise("replay")
+    for k in range(4, 11):
+        np.testing.assert_array_equal(control._increment(1, k, {}), projected._increment(1, k, {}))

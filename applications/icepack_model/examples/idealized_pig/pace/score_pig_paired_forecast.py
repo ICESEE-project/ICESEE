@@ -125,10 +125,12 @@ if __name__ == "__main__":
     p.add_argument("output", type=Path)
     p.add_argument("--sd", type=int, choices=study.STARTS, required=True)
     p.add_argument("--seed", type=int, choices=study.bg.SEEDS, required=True)
-    p.add_argument("--policy", choices=("trend", "replay"), required=True)
+    p.add_argument("--policy", choices=("trend", "replay", "surface_band"), required=True)
     p.add_argument("--revision", default="073133c")
     p.add_argument("--years", type=int, nargs="+", choices=range(66, 83))
     args = p.parse_args()
+    if args.policy == "surface_band" and args.years is None:
+        args.years = list(range(66, 71))
     data = list(run(args.project.resolve(), args.revision, args.sd, args.seed, args.policy,
                     sorted(set(args.years)) if args.years else range(66, 83)))
     with args.output.open("x", newline="") as stream:
