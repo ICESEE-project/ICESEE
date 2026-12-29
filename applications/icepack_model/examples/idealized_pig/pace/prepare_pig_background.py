@@ -18,7 +18,7 @@ VARIANTS = {10: "displaced-background-v1", 100: "displaced-background-100m-v1"}
 
 def configuration(base, case, arm, seed, smoke=False, background_sd=10):
     """Shift the mean initial melt by 10 m/yr without changing its prior width."""
-    if arm not in ARMS or seed not in SEEDS or background_sd not in VARIANTS:
+    if arm not in ARMS or background_sd not in VARIANTS or type(seed) is not int or not 0 <= seed < 2**31:
         raise ValueError("Unknown forecast arm or sampling seed")
     alg = "enkf" if arm == "open" else arm
     cfg = paired.configure(base, case, alg, smoke, seed, "background-moderate-rtpp")
@@ -37,6 +37,8 @@ def configuration(base, case, arm, seed, smoke=False, background_sd=10):
 
 
 def prepare(source, case, frozen, seed, smoke=False, ranks=16, background_sd=10):
+    if seed not in SEEDS:
+        raise ValueError("Unknown sampling seed for archived triplet")
     if background_sd not in VARIANTS:
         raise ValueError("Expected a nominal background scale of 10 or 100 m")
     if ranks not in (16, 24):

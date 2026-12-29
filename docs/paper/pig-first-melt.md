@@ -45,3 +45,17 @@ using the matched open ensemble. These are marginal checks. Spatial
 correlation prevents treating nodes as independent trials. This check
 uses no synthetic truth. The same survey subsequently enters the update,
 so this is sequential prediction rather than permanent withholding.
+
+## Replication design fixed after the first two year-17 scores
+
+The two exploratory 100 m starts showed lower EnKF thickness RMSE before
+the second survey when the first melt update was deferred. LETKF errors
+increased slightly. Test the EnKF finding on two additional sampling
+seeds, 307 and 401, with no change in amplitude rule, geometry scale,
+inflation, localization or survey file. Run the first 14 years once per
+seed on 24 ranks and fork both policies from the same 48-member state.
+Compare pre-update thickness RMSE at year 17 within each pair. Report
+both regardless of direction. Check year 19, survey residuals, speed,
+melt and the flotation contour as secondary outcomes. The same reference
+and observation errors are reused. These additional seeds check sensitivity
+to ensemble draws only. They do not create independent glacier scenarios.

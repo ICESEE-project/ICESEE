@@ -84,3 +84,21 @@ def test_next_survey_measures_an_error_before_the_update():
     assert result == dict(rmse=np.sqrt(2.5), bias=.5, rms_in_sigma=1.)
     with pytest.raises(ValueError):
         scores(np.ones(2), np.array([np.nan, 2.]), np.ones(2))
+
+
+@pytest.mark.parametrize("seed", [307, 401])
+def test_replication_changes_only_first_survey_policy(seed):
+    from pathlib import Path
+    from ICESEE.applications.icepack_model.examples.idealized_pig.pace import prepare_pig_replication as rep
+    base = {"enkf-parameters": {}}
+    parent = rep.configuration(base, Path("case"), seed, "parent")["enkf-parameters"]
+    assert parent.pop("run_stop_time") == 14.
+    assert parent["base_seed"] == seed and parent["pig_background_thickness_sd_m"] == 100
+    for policy in ("replay", "defer"):
+        child = rep.configuration(base, Path("case"), seed, policy, Path("anchor"))["enkf-parameters"]
+        assert child.pop("run_stop_time") == 19.
+        assert child.pop("pig_first_melt_update") == policy
+        assert child.pop("pig_preanalysis_checkpoint") == "anchor"
+        assert child == parent
+    with pytest.raises(ValueError):
+        rep.configuration(base, Path("case"), 137, "parent")
