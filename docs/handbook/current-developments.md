@@ -1,5 +1,7 @@
 # Current developments and their implementation boundaries
 
+The [Pine Island forecast chapter](pine-island-forecasts.md) covers the later Mode 3 developments in uncertain geometry, depth-dependent melt, forecast restarts and verification against arriving observations.
+
 This chapter covers inference, configuration, diagnostics and recovery at commit `3748e416d3a8120cc860119bd7224c6f9ad41ff7`. Check the application runner to see which optional helpers it calls.
 
 For the EnKF formulation and execution modes, read [numerics](numerics.md) and [parallelization modes](parallelization-modes.md). The [inversion and inference guide](inversion-and-inference.md) explains ISSM's external friction inverse problem and its generic/native handoffs. Here we distinguish that solver from post-analysis regularization and trace the other supporting developments.

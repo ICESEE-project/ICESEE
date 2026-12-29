@@ -52,16 +52,16 @@ loaded arrays are refused. An analysis-enabled run with no active observations
 is refused. The configuration loader protects the observation file against
 output cleanup, including CLI, home-directory and symlink paths.
 
-## Initial-state limitation
+## Initial geometry
 
-The present PIG mode 3 cold initializer copies its background thickness,
-surface and velocity into every member; in the estimated-field case it can
-vary melt. It does not implement `initial_perturbation_vars` for those native
-physical fields. The external-input path refuses a nonempty request rather than
-silently ignoring it and requires an explicit `pig_allow_shared_geometry_prior`
-acknowledgement for a cold start. This makes a limited software demonstration
-possible; it is **not a calibrated uncertain initial ensemble**. Same-run
-restart can continue an existing native ensemble.
+The original shared geometry path needs an explicit
+`pig_allow_shared_geometry_prior` acknowledgement. Resident Mode 3
+also supports [spatial thickness perturbations](../handbook/pine-island-forecasts.md)
+with diagnostic surface, friction, mask and velocity reconstruction.
+The uncertain ensemble requires estimated depth-law forcing and disables
+shared geometry. Both cold starts reject a nonempty generic
+`initial_perturbation_vars` list. Sampled displacement scales must be
+justified independently for an observational application.
 
 A separate [external-prior validation contract](external-prior-contract.md)
 checks native time-zero prior artifacts, hashes, units, layout and basic bounds.

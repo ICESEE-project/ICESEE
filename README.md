@@ -7,6 +7,7 @@ ICESEE (ICE ShEet State and Parameter Estimator) couples ensemble data assimilat
 - Run the [Lorenz tutorial](docs/handbook/student-tutorial.md) to check a local installation.
 - Follow the [deployment guide](docs/handbook/deployment.md) to configure an Icepack or ISSM environment.
 - See the [Idealized PIG example](applications/icepack_model/examples/idealized_pig/README.md) for a complete ice-sheet workflow.
+- Compare [Pine Island forecasts](docs/handbook/pine-island-forecasts.md) with and without elevation surveys.
 - Use the [model integration guide](docs/handbook/model-integration.md) to connect another model.
 
 ### Related projects
@@ -54,7 +55,7 @@ boundary target is described in [`docs/model-adapter.md`](docs/model-adapter.md)
 
 ### Handbook and technical report
 
-The [student and developer handbook](docs/handbook/README.md) documents the inspected `features_debug` implementation at commit `3748e416d3a8120cc860119bd7224c6f9ad41ff7`: [first run](docs/handbook/student-tutorial.md), [parallelization modes](docs/handbook/parallelization-modes.md), [architecture](docs/handbook/architecture.md), [analysis mathematics](docs/handbook/numerics.md), [literature](docs/handbook/literature.md), [configuration](docs/handbook/configuration.md), [HPC and containers](docs/handbook/deployment.md), [production and recovery](docs/handbook/operations.md), and [testing](docs/handbook/testing-and-contributing.md). The [technical-report preprint source](paper/production-report/README.md) explains the updated developments and their validation limits.
+The [ICESEE user manual](docs/handbook/README.md) includes a December 2026 [Mode 3 forecast study](docs/handbook/pine-island-forecasts.md). The core chapters document the inspected `features_debug` implementation at commit `3748e416d3a8120cc860119bd7224c6f9ad41ff7`: [first run](docs/handbook/student-tutorial.md), [parallelization modes](docs/handbook/parallelization-modes.md), [architecture](docs/handbook/architecture.md), [analysis mathematics](docs/handbook/numerics.md), [literature](docs/handbook/literature.md), [configuration](docs/handbook/configuration.md), [HPC and containers](docs/handbook/deployment.md), [production and recovery](docs/handbook/operations.md), and [testing](docs/handbook/testing-and-contributing.md). The [technical-report preprint source](paper/production-report/README.md) explains the updated developments and their validation limits.
 
 Use a unique output directory for a fresh run. Configuration loading can remove an existing `data_path`; `restart_enabled` alone does not protect it. Follow the documented explicit resume path before touching a valuable run. The [wiki](https://github.com/ICESEE-project/ICESEE/wiki) provides task-oriented entry points.
 

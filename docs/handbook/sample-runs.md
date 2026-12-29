@@ -1,5 +1,7 @@
 # Sample runs and the evidence to retain
 
+For an 82-year Icepack example that can be inspected without rerunning the model, follow [Pine Island forecast verification](pine-island-forecasts.md). The public scores cover two initial displacements and two sampling seeds.
+
 We begin with a small calculation whose expected dimensions, observation times and active callbacks are explicit. These exercises connect the [parallelization modes](parallelization-modes.md), [Icepack coupling](coupling-icepack.md), [ISSM coupling](coupling-issm.md) and [inversion guide](inversion-and-inference.md) to executable cases. They supply a reproducible teaching route before changing mesh resolution, ensemble size or parameter controls.
 
 An executable command, an executed model and a scientifically accepted result are different evidence. The Lorenz endpoint, coarse Icepack and all three capped basal-friction profiles below have recorded local runs. The Choi case remains unexecuted. Do not interpret a configuration or source check as an executed PDE calculation. The [readiness record](production-readiness.md) retains the broader production decisions.

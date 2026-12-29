@@ -1,5 +1,7 @@
 # Coupling Icepack to ICESEE
 
+For the December 2026 experiments with external observations, uncertain initial thickness and local ensemble transforms, see [Pine Island forecast verification](pine-island-forecasts.md). The coupling table below retains the earlier verification record.
+
 We couple Icepack at two boundaries. The generic runners exchange packed arrays with an example's forecast hooks; the spatial native PIG runner retains Firedrake fields and exchanges owned entries with the analysis. Both boundaries require a precise definition of the physical fields, observation numbering and model time. Sharing a model name does not make their initialization, memory use or available scientific policies identical.
 
 This guide describes source inspected at runtime commit `3748e416d3a8120cc860119bd7224c6f9ad41ff7`. **Source inspected** means the route and its checks exist in that source. **Measured** refers to the retained PACE experiments and the separately recorded local teaching fixture. A source route or a backend test file is not evidence that every configuration has been run successfully. The [Icepack model paper](https://doi.org/10.5194/gmd-14-4593-2021) and [Firedrake paper](https://doi.org/10.1145/2998441) describe the forecast software; the ICESEE adapter and its validation are additional layers.

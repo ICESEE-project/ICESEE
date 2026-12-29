@@ -815,11 +815,14 @@ plt.xlabel("Time (years)")
 plt.legend()
 ```
 
-Open `read_results.ipynb` from this example directory. In its configuration cell,
-set `results_dir` to the completed run's `data` directory, then restart the kernel
-and run all cells. `ICESEE_DATA_PATH`, if set in the notebook environment, overrides
-that default. No simulation configuration import, MPI initialization or Firedrake
-mesh reconstruction is needed. The notebook provides:
+Open [read_results.ipynb](read_results.ipynb) from this example directory.
+With `ICESEE_DATA_PATH` unset, the default cells compare the archived
+EnKF, LETKF and unassimilated forecasts. See
+[forecast verification](../../../../docs/handbook/pine-island-forecasts.md)
+for interpretation. To inspect one exported run, set `ICESEE_DATA_PATH`
+before starting Jupyter or enter its data directory in `results_dir`.
+Restart the kernel and run all cells. These plots require no MPI or
+Firedrake initialization. The single-run reader provides the following views.
 
 - Member time series, means and 10–90% member ranges for thickness, surface,
   velocity components, speed and basal melt.
@@ -1353,9 +1356,11 @@ An experimental mode-3 `observation_data_file` path can instead assimilate an
 explicit, node-aligned observation artifact without requiring a truth file.
 Metadata, physical units, model-time origin/calendar, canonical mesh ordering,
 active errors and rank agreement are validated; truth-based RMSE is unavailable.
-Current PIG cold starts share initial geometry between members and require an
-explicit acknowledgement, so this is not yet a general uncertain-prior or
-off-grid satellite-observation solution. The [observation-only record](../../../../docs/paper/observation-only-readiness.md)
+Cold starts can explicitly share geometry or sample uncertain thickness
+and diagnose surface and velocity in resident Mode 3. The
+[forecast verification chapter](../../../../docs/handbook/pine-island-forecasts.md)
+explains the two scales of uncertainty. Off-grid observations require
+separate preprocessing. The [observation-only record](../../../../docs/paper/observation-only-readiness.md)
 documents the input contract and remaining validation.
 
 Use `pace/prepare_diagnostic_config.py --spread-relaxation 0.5

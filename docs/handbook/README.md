@@ -1,8 +1,14 @@
-# ICESEE production and development handbook
+# ICESEE user manual
 
 Start with the [Lorenz tutorial](student-tutorial.md) to run a complete forecast and analysis. For an ice-sheet case, choose the model and execution mode below, then record the source revision, input data, and environment alongside the results.
 
-The implementation baseline is the published `features_debug` commit `3748e416d3a8120cc860119bd7224c6f9ad41ff7`, inspected on 10 November 2026. A branch name can move. Record the full commit and any local diff. The repository package metadata declares version `0.1.9`; the earlier paper and archive use `v1.0.0`. These identifiers have not been reconciled into a new release. Use the commit as the unambiguous identifier until maintainers resolve release metadata. The handbook is documentation of an inspected implementation, not certification of every model/configuration combination. Later [ISSM corrections](https://github.com/ICESEE-project/ICESEE/pull/74) identified during the compact runs fix missing-result propagation, directory restoration and initial/terminal reference output; retain the exact published source and sample record when using them.
+The core chapters describe the published `features_debug` commit `3748e416d3a8120cc860119bd7224c6f9ad41ff7`, inspected on 10 November 2026. A branch name can move. Record the full commit and any local diff. The repository package metadata declares version `0.1.9`; the earlier paper and archive use `v1.0.0`. These identifiers have not been reconciled into a new release. Use the commit as the unambiguous identifier until maintainers resolve release metadata. The handbook is documentation of an inspected implementation, not certification of every model/configuration combination. Later [ISSM corrections](https://github.com/ICESEE-project/ICESEE/pull/74) identified during the compact runs fix missing-result propagation, directory restoration and initial/terminal reference output; retain the exact published source and sample record when using them.
+
+The December 2026 [Pine Island forecast chapter](pine-island-forecasts.md)
+covers later Mode 3 experiments with EnKF, LETKF and an ensemble advanced
+without observations. It gives instructions for checking the archived results
+and for running a matched comparison. The chapter identifies its own source
+revisions. The code and configuration indexes reflect the current checkout.
 
 ## Reading routes
 
@@ -14,6 +20,7 @@ The implementation baseline is the published `features_debug` commit `3748e416d3
 | Read the scientific background | [Annotated literature](literature.md), [numerics](numerics.md) |
 | Student submitting an ice-sheet calculation | [Deployment](deployment.md), the example README, [operations](operations.md), [numerics](numerics.md) |
 | Developer diagnosing a hang or unexpected state | [Architecture](architecture.md), [testing](testing-and-contributing.md), [module and API index](api-reference.md) |
+| Compare EnKF and LETKF with a forecast without updates | [Pine Island forecasts](pine-island-forecasts.md), [observation coverage](observation-coverage.md) |
 | Couple Icepack or ISSM | [Icepack coupling](coupling-icepack.md), [ISSM coupling](coupling-issm.md), [mode-by-mode execution](parallelization-modes.md) |
 | Bring a new application on board | [Application onboarding](application-onboarding.md), [copyable templates](templates/README.md), [model integration](model-integration.md) |
 | Developer integrating another model | [Model integration](model-integration.md), [state ownership](architecture.md#state-ownership), [configuration](configuration.md) |

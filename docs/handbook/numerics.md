@@ -66,6 +66,27 @@ Finite ensembles estimate correlations imperfectly, particularly when the true c
 
 Local ensemble analysis is also an algorithmic choice. The LETKF of [Hunt et al. (2007)](https://doi.org/10.1016/j.physd.2006.11.008) is a particular deterministic local transform formulation. ICESEE's grouped local stochastic calculation retains its selected factor and innovation policy; neither grouping neighborhoods nor selecting execution Mode 3 identifies that calculation as LETKF.
 
+### Local ensemble transforms in the Pine Island experiments
+
+The [Mode 3 comparison](pine-island-forecasts.md) uses a deterministic
+[LETKF](../../src/EnKF/letkf.py). For a target and each active
+observation, the algorithm divides the taper weight by the observation
+variance. With unnormalized predicted-observation anomalies (Y), a
+diagonal matrix of those precisions (D), innovation (d) and
+ensemble size (N), the ensemble-space matrix is
+`C = (N - 1) I + Yᵀ D Y`. The mean weights solve
+`C w = Yᵀ D d`. The symmetric square root of `(N - 1) C⁻¹`
+transforms the anomalies in the centered ensemble subspace. The local
+transform is the identity when no observation has positive weight.
+Separate spread controls and physical finalization may still affect
+the stored analysis.
+
+In this implementation the Gaspari–Cohn radius is the outer cutoff.
+A 20 km setting gives zero weight at and beyond 20 km. An EnKF
+thickness update using only the colocated surface measurement has a
+different spatial scope. Compare the full analysis settings when
+interpreting scores.
+
 The code contains covariance/localization utilities and grouped local analysis. `localization_flag`, `local_analysis`, `global_analysis`, `localized_vars`, radii and taper settings have different roles. The selected runner's analysis branch determines which mechanism is active. A flag alone does not establish that the application implements the requested local analysis.
 
 `compute_local_patches_X5` builds neighborhoods using physical node coordinates and a KD tree. It maps observation rows back to block coordinates, finds observations within each target's radius, and groups target nodes with exactly the same sorted observation-neighbor tuple. One transform per unique tuple replaces repeated identical factorizations. For a manual radius, `localization_radius` may be a scalar or a dictionary by variable. Otherwise `estimate_adaptive_radius` estimates a radius from the bounding-box area and observation density with a target count. This density heuristic is not a physically calibrated correlation length.

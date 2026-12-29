@@ -1,5 +1,7 @@
 # Production validation
 
+For the December 2026 Mode 3 glacier study, see [verification of a matched PIG triplet](pine-island-forecasts.md). Its numerical evidence applies to the specific synthetic case.
+
 The following checks were recorded on 10 November 2026. For run details, see the [sample runs](sample-runs.md) and the [technical report](../../paper/production-report/README.md).
 
 ## Inspected and exercised
