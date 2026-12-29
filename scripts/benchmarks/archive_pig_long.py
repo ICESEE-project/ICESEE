@@ -1,13 +1,11 @@
-"""Check the 100 m LETKF forecasts from ce8ac79 and pool their annual scores.
+"""Check all eight bounded forecasts from ce8ac79 and pool their annual scores.
 
-Pass a directory with score-ids.txt and the two scores-<job>.csv files to
+Pass a directory with all-scores.txt and eight scores-<job>.csv files to
 import. Without arguments verify both published tables without changing them.
 """
 import argparse
 from itertools import product
-import math
 from pathlib import Path
-import re
 
 if __package__:
     from . import archive_pig_paired as paired
@@ -16,29 +14,27 @@ else:
 
 ANNUAL = paired.EVIDENCE/"pig-long-annual.csv"
 SUMMARY = paired.EVIDENCE/"pig-long-summary.csv"
+CASES = tuple(product(paired.SCALES, paired.SEEDS, ("bounded_long",)))
+STARTS = tuple(product(paired.SCALES, paired.SEEDS, paired.ARMS))
 POLICIES = ("original", "bounded_long")
 WINDOWS = {"66-82": paired.YEARS, "71-82": paired.YEARS[5:]}
 
 
-def keys(seeds):
-    return set(product(("100",), seeds, ("letkf",), POLICIES, paired.YEARS))
-
-
 def collect(folder):
     jobs = {}
-    for line in (folder/"score-ids.txt").read_text().splitlines():
-        sd, seed, policy, job = line.split()
-        paired.check(sd == "100" and seed in paired.SEEDS and policy == "bounded_long"
-                     and seed not in jobs and job.isdecimal() and job not in jobs.values(),
-                     f"Unexpected scoring job {line}")
-        jobs[seed] = job
-    paired.check(set(jobs) == set(paired.SEEDS), "Missing scoring job")
+    for line in (folder/"all-scores.txt").read_text().splitlines():
+        sd, seed, policy, arm, job = line.split()
+        start = sd, seed, arm
+        paired.check(start in STARTS and policy == "bounded_long" and start not in jobs
+                     and job.isdecimal() and job not in jobs.values(), f"Unexpected scoring job {line}")
+        jobs[start] = job
+    paired.check(set(jobs) == set(STARTS), "Missing scoring job")
     rows = []
-    for seed in paired.SEEDS:
-        records = paired.read(folder/f"scores-{jobs[seed]}.csv")
-        expected = keys([seed])
+    for start in STARTS:
+        records = paired.read(folder/f"scores-{jobs[start]}.csv")
+        expected = {(*start, p, y) for p, y in product(POLICIES, paired.YEARS)}
         paired.check(len(records) == len(expected) and set(paired.INDEX) <= records[0].keys()
-                     and {paired.key(r) for r in records} == expected, f"Unmatched scores for {seed}")
+                     and {paired.key(r) for r in records} == expected, f"Unmatched scores for {start}")
         for r in records:
             paired.check(not set(paired.DELTAS).intersection(r), "Unexpected replay columns")
             r.update(dict.fromkeys(paired.DELTAS, ""))
@@ -47,52 +43,34 @@ def collect(folder):
 
 
 def verify(rows):
-    # The original archive validator requires both filters. Verify that
-    # archive in full, then use its LETKF rows as the checked reference.
+    paired.verify(rows, cases=CASES)
     archive = paired.read(paired.EVIDENCE/paired.ANNUAL)
     paired.verify(archive)
     controls = {paired.key(r): r for r in archive if r["policy"] == "original"}
     previous = {r["manifest"] for r in archive}
-    expected = keys(paired.SEEDS)
-    paired.check(all(r.keys() == archive[0].keys() for r in rows), "Unexpected long forecast columns")
-    paired.check(len(rows) == len(expected) and {paired.key(r) for r in rows} == expected,
-                 "Missing, duplicate or unexpected long forecast")
-    paired.check(len({r["manifest"] for r in rows}) == len(rows), "Reused checkpoint")
+    for name in ("pig-surface-band-annual.csv", "pig-bounded-reruns.csv"):
+        path = paired.EVIDENCE/name
+        if path.exists():
+            previous.update(r["manifest"] for r in paired.read(path))
     for r in rows:
         sd, seed, arm, policy, year = k = paired.key(r)
         control = controls[sd, seed, arm, "original", year]
         if policy == "original":
             paired.check(paired.same_control(r, control), f"Changed control {k}")
-            continue
-        paired.check(re.fullmatch("[a-f0-9]{64}", r["manifest"]) and r["manifest"] not in previous
-                     and all(r[n] == control[n] for n in ("anchor", "truth", "observations")),
-                     f"Foreign or reused forecast {k}")
-        for name in r.keys() - set(paired.INDEX + paired.HASHES):
-            # Includes replay-only columns and undefined year-82 melt scores.
-            if not control[name]:
-                paired.check(r[name] == "", f"Unexpected {name} at {k}")
-                continue
-            value = float(r[name])
-            paired.check(math.isfinite(value), f"Nonfinite {name} at {k}")
-            if name.endswith(("_coverage90", "_fraction", "_share")):
-                paired.check(0 <= value <= 1, f"Invalid fraction {name} at {k}")
-            if name.endswith(("_rmse", "_spread", "_width90", "_crps")) or name == "gl_distance_m":
-                paired.check(value >= 0, f"Negative {name} at {k}")
-            if name.endswith("_peak_node"):
-                paired.check(0 <= int(r[name]) < paired.NODES, f"Invalid node at {k}")
-            if name.startswith(("reference_", "gl_reference_")) or name == "active_nodes":
-                paired.check(math.isclose(value, float(control[name]), abs_tol=1e-10),
-                             f"Different reference {name} at {k}")
+        else:
+            paired.check(r["manifest"] not in previous, f"Reused earlier forecast {k}")
+            paired.check(all(r[n] == control[n] for n in ("anchor", "truth", "observations", "active_nodes")),
+                         f"Different reference at {k}")
 
 
 def summarize(rows):
     verify(rows)
     result = []
     for window, years in WINDOWS.items():
-        for seed, policy in product((*paired.SEEDS, "pooled"), POLICIES):
-            group = [r for r in rows if r["policy"] == policy and seed in ("pooled", r["seed"])
-                     and r["year"] in years]
-            result.append(dict(sd="100", seed=seed, arm="letkf", policy=policy, window=window,
+        for sd, seed, arm, policy in product(paired.SCALES, (*paired.SEEDS, "pooled"), paired.ARMS, POLICIES):
+            group = [r for r in rows if r["sd"] == sd and r["arm"] == arm and r["policy"] == policy
+                     and seed in ("pooled", r["seed"]) and r["year"] in years]
+            result.append(dict(sd=sd, seed=seed, arm=arm, policy=policy, window=window,
                                **paired.aggregate(group)))
     return result
 

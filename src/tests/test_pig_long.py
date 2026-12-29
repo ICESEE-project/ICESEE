@@ -1,4 +1,4 @@
-"""Use temporary score files to check the two long LETKF forecast windows."""
+"""Use temporary score files to check the two long forecast windows for both filters."""
 import hashlib
 import math
 
@@ -13,12 +13,12 @@ def scores(tmp_path, monkeypatch):
     monkeypatch.setattr(study, "ANNUAL", tmp_path/"annual.csv")
     monkeypatch.setattr(study, "SUMMARY", tmp_path/"summary.csv")
     source = paired.read(paired.EVIDENCE/paired.ANNUAL)
-    with (tmp_path/"score-ids.txt").open("w") as jobs:
-        for job, seed in enumerate(paired.SEEDS, 1):
-            print("100", seed, "bounded_long", job, file=jobs)
+    with (tmp_path/"all-scores.txt").open("w") as jobs:
+        for job, (sd, seed, arm) in enumerate(study.STARTS, 1):
+            print(sd, seed, "bounded_long", arm, job, file=jobs)
             rows = []
             for r in source:
-                if (r["sd"], r["seed"], r["arm"]) != ("100", seed, "letkf") or r["policy"] == "replay":
+                if (r["sd"], r["seed"], r["arm"]) != (sd, seed, arm) or r["policy"] == "replay":
                     continue
                 row = {k: v for k, v in r.items() if k not in paired.DELTAS}
                 if r["policy"] == "trend":
@@ -33,11 +33,11 @@ def test_long_both_windows_and_terminal_melt(scores):
     study.main()
     rows = study.paired.read(study.ANNUAL)
     summaries = study.paired.read(study.SUMMARY)
-    assert len(rows) == 68 and len(summaries) == 12
+    assert len(rows) == 272 and len(summaries) == 48
     for s in summaries:
         start = int(s["window"].split("-")[0])
         sample = [r for r in rows if int(r["year"]) >= start and r["policy"] == s["policy"]
-                  and s["seed"] in ("pooled", r["seed"])]
+                  and s["sd"] == r["sd"] and s["arm"] == r["arm"] and s["seed"] in ("pooled", r["seed"])]
         for key in ("h_rmse", "melt_rmse"):
             data = [float(r[key]) for r in sample if key != "melt_rmse" or r["year"] != "82"]
             assert float(s[key]) == pytest.approx(math.sqrt(sum(v*v for v in data)/len(data)))
@@ -62,6 +62,27 @@ def test_long_refuses_mixed_archives(scores):
     ):
         with pytest.raises(ValueError):
             study.verify([dict(r, **changes) if (r["policy"], r["year"]) == (policy, year) else r for r in rows])
-    (scores/"score-ids.txt").write_text("100 137 bounded_long 1\n100 211 bounded_long 1\n")
+    (scores/"all-scores.txt").write_text("100 137 bounded_long enkf 1\n100 211 bounded_long letkf 1\n")
     with pytest.raises(ValueError, match="Unexpected scoring job"):
+        study.collect(scores)
+
+
+def test_long_rejects_relabeling_earlier_runs(scores):
+    rows = study.collect(scores)
+    old = study.paired.read(study.paired.EVIDENCE/study.paired.ANNUAL)
+    for r in rows:
+        if r["policy"] == "bounded_long":
+            r["manifest"] = next(o["manifest"] for o in old if o["policy"] == "trend")
+            break
+    with pytest.raises(ValueError, match="Reused earlier forecast"):
+        study.verify(rows)
+    jobs = scores/"all-scores.txt"
+    lines = jobs.read_text().splitlines()
+    jobs.write_text("\n".join(lines[:-1]))
+    with pytest.raises(ValueError, match="Missing scoring job"):
+        study.collect(scores)
+    lines[0] = lines[0].replace("enkf", "letkf")
+    lines[1] = lines[1].replace("letkf", "enkf")
+    jobs.write_text("\n".join(lines))
+    with pytest.raises(ValueError, match="Unmatched scores"):
         study.collect(scores)
