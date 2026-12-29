@@ -30,3 +30,22 @@ For melt, stop at year 81 and separately check nodes with positive
 reference melt. Distinguish lower mean error from calibrated uncertainty.
 All comparisons reuse one synthetic observation realization and a known
 family of melt profiles. These are retrospective sensitivity experiments.
+
+## Exploratory combination after inspecting the forecast errors
+
+One 100 m LETKF case had 5.8% coverage on melting ice under the trend
+policy. Test an equal-weight linear pool of the original and member-trend
+forecast distributions for **every** filter, scale and seed. At each
+node the empirical distribution contains both sets of 48 values, each
+with weight 1/96. Keep the member trajectories intact. The two samples
+share their initial conditions and random streams. There are still only
+48 initial members. This forecast costs two model integrations per
+member. No observations after year 65 and no reference values enter
+the combination.
+
+Use the original scoring windows, and examine both interval width and
+coverage together with mean error and CRPS. The mixing weight is fixed
+before computing these scores. This retrospective test was motivated
+by the observed failure and cannot validate an operational weight.
+[Gneiting and Ranjan](https://arxiv.org/abs/1106.1638) discuss linear
+pooling and the distinction between dispersion and calibration.

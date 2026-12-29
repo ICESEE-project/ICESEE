@@ -31,6 +31,9 @@ elif [[ ${1:-} == --next-survey ]]; then
 elif [[ ${1:-} == --replicate ]]; then
     program=score_pig_replication
     shift
+elif [[ ${1:-} == --pool ]]; then
+    program=score_pig_linear_pool
+    shift
 elif [[ ${1:-} == --first-survey ]]; then
     program=score_pig_first_survey
     shift

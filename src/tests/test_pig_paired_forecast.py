@@ -45,3 +45,17 @@ def test_positive_melt_region_and_missing_terminal_reference(monkeypatch):
     del target[score.MELT]
     result = score.summarize(fields, target, inputs, 82, area, weights)
     assert "melt_crps" not in result and result["h_peak_ref_active"] is None
+
+
+def test_pool_combines_distributions_without_averaging_members():
+    from ICESEE.applications.icepack_model.examples.idealized_pig.pace.score_pig_linear_pool import pool
+    a, b = np.array([[0., 2.]]), np.array([[6., 8.]])
+    mixed = pool({"s": a}, {"s": b})["s"]
+    np.testing.assert_array_equal(mixed, [[0, 2, 6, 8]])
+    stats = score.distribution(mixed, np.array([4.]))
+    assert stats["coverage90"] == 1 and stats["width90"] == pytest.approx(7.4)
+    assert stats["crps"] == pytest.approx(1.25)
+    with pytest.raises(ValueError):
+        pool({"s": a}, {"s": b[:, :1]})
+    with pytest.raises(ValueError):
+        pool({"h": a}, {"s": b})
