@@ -35,3 +35,13 @@ rerun the usual update in both filters to year 17 as restart controls.
 A result that depends on displacement, filter or seed will be reported
 as conditional. Even a consistent improvement in this short experiment
 cannot establish performance through year 82.
+
+As an observation-only diagnostic, score the saved **pre-update** mean
+elevation against each incoming survey. Compute RMS residual, signed
+forecast minus observed mean and RMS residual in units of reported
+measurement standard deviations. At the first survey also divide each
+innovation by the square root of summed prior and measurement variances
+using the matched open ensemble. These are marginal checks. Spatial
+correlation prevents treating nodes as independent trials. This check
+uses no synthetic truth. The same survey subsequently enters the update,
+so this is sequential prediction rather than permanent withholding.

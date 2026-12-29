@@ -76,3 +76,11 @@ def test_normalized_surface_innovations_use_measurement_variance():
     assert y["first_innovation_rms"] == pytest.approx(np.sqrt(.5))
     with pytest.raises(ValueError):
         innovations(x, np.ones(2), np.array([1., 0.]))
+
+
+def test_next_survey_measures_an_error_before_the_update():
+    from ICESEE.applications.icepack_model.examples.idealized_pig.pace.verify_pig_next_survey import scores
+    result = scores(np.array([10., 14.]), np.array([11., 12.]), np.array([1., 2.]))
+    assert result == dict(rmse=np.sqrt(2.5), bias=.5, rms_in_sigma=1.)
+    with pytest.raises(ValueError):
+        scores(np.ones(2), np.array([np.nan, 2.]), np.ones(2))
