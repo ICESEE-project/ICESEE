@@ -20,6 +20,14 @@ def thickness_shift(mean, bed, survey, sigma, freeboard, floor):
     return np.clip(mean, inverse(survey-3*sigma), inverse(survey+3*sigma)) - mean
 
 
+def bounded_shift(shift, minimum, floor):
+    """Closest common translation preserving all member anomalies and the floor."""
+    if (minimum.shape != shift.shape or not np.isfinite(shift).all()
+            or not np.isfinite(minimum).all() or not np.isfinite(floor) or (minimum < floor).any()):
+        raise ValueError("Invalid projected shift or ensemble minimum")
+    return np.maximum(shift, floor-minimum)
+
+
 def apply_band(pool, adapter, topology, options, step, plan, observations, reference_to_layout):
     """Use only the last active survey, before the first free forecast step."""
     from icepack.constants import ice_density, water_density
@@ -44,19 +52,23 @@ def apply_band(pool, adapter, topology, options, step, plan, observations, refer
 
     initial, h, bed, survey, sigma = collective_check(topology, aligned)
     mean = np.empty_like(survey, dtype=float)
+    minimum = np.empty_like(mean)
     local = {i: values[h] for i, values in initial.members.items()}
     for rows, block in iter_local_ensemble_row_blocks(
             local, options["Nens"], topology.ensemble_comm, row_chunk_size=4096):
         mean[rows] = block.mean(axis=1)
+        minimum[rows] = block.min(axis=1)
     floor = float(options["hThresh"])
-    shift = collective_check(topology, lambda: thickness_shift(
+    proposal = collective_check(topology, lambda: thickness_shift(
         mean, bed, survey, sigma, float(1-ice_density/water_density), floor))
+
+    shift = collective_check(topology, lambda: bounded_shift(proposal, minimum, floor))
 
     def balance():
         updated = {}
         for i, prior in initial.members.items():
             values = prior.copy()
-            values[h] = np.maximum(floor, prior[h]+shift)
+            values[h] = prior[h]+shift
             updated[i] = values
         # Reuse the existing physical finalizer and the incoming amplitude
         # on the new floating area. Do not append another analysis event.
@@ -69,6 +81,7 @@ def apply_band(pool, adapter, topology, options, step, plan, observations, refer
 
     collective_check(topology, balance)
     if topology.world_rank == 0:
-        print("[ICESEE] surface_band " + json.dumps(dict(
-            nodes=int(np.count_nonzero(shift)), max_m=float(np.abs(shift).max()),
+        print("[ICESEE] bounded_surface " + json.dumps(dict(
+            nodes=int(np.count_nonzero(shift)), limited=int(np.count_nonzero(shift != proposal)),
+            max_m=float(np.abs(shift).max()),
             rms_m=float(np.sqrt(np.mean(shift**2))), step=int(step))), flush=True)

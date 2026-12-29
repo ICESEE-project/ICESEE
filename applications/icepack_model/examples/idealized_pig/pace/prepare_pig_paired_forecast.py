@@ -24,7 +24,7 @@ def parent_case(project, sd, seed, arm):
 def configuration(base, case, arm, seed, sd, checkpoint, policy):
     cfg = bg.configuration(base, case, arm, seed, background_sd=sd)
     cfg["enkf-parameters"].update(pig_reforecast_checkpoint=str(checkpoint), pig_forecast_noise=policy)
-    if policy == "surface_band":
+    if policy in ("surface_band", "bounded_surface"):
         cfg["enkf-parameters"]["run_stop_time"] = 70.
     return cfg
 
@@ -55,7 +55,7 @@ def anchor(project, base, sd, seed, arm, expected):
 
 
 def prepare(source, project, case, sd, seed, policy):
-    if sd not in STARTS or seed not in bg.SEEDS or policy not in ("replay", "trend", "surface_band"):
+    if sd not in STARTS or seed not in bg.SEEDS or policy not in ("replay", "trend", "bounded_surface"):
         raise ValueError("Unsupported matched forecast")
     frozen = project/"pig82-enkf-spread125-truthfree-20261218"
     record = json.loads(paired.checked(frozen/"provenance.json", paired.FROZEN["full"]).read_text())
@@ -86,6 +86,6 @@ if __name__ == "__main__":
         parser.add_argument("--"+key, type=Path, required=True)
     parser.add_argument("--sd", type=int, choices=STARTS, required=True)
     parser.add_argument("--seed", type=int, choices=bg.SEEDS, required=True)
-    parser.add_argument("--policy", choices=("trend", "replay", "surface_band"), required=True)
+    parser.add_argument("--policy", choices=("trend", "replay", "bounded_surface"), required=True)
     args = parser.parse_args()
     prepare(args.source.resolve(), args.project.resolve(), args.case.resolve(), args.sd, args.seed, args.policy)

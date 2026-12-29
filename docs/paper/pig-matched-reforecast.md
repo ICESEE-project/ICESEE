@@ -282,3 +282,28 @@ leave the forecast ensemble subspace. The [Pine Island observations of
 Shean et al. (2019)](https://tc.copernicus.org/articles/13/2633/2019/)
 illustrate the importance of bed, firn and hydrostatic assumptions.
 A three-sigma measurement band alone omits those uncertainties.
+
+### Launch audit before inspecting forecast outcomes
+
+The first implementation (`surface_band`, `2a5fb8c`) clipped individual
+members **before** the model's usual 3 m projection guard. A separate
+[reconstruction of all eight launches](evidence/pig-surface-band-launch.csv)
+(job 17854605, `739622e`) matched the logged number of shifted nodes and
+maximum and RMS shifts. Five launches needed no clipping. At three
+LETKF starts, clipping affected 21, 120 and 44 member-node combinations
+(10 m seed 211, 100 m seed 137 and 100 m seed 211, respectively). In the
+100 m seed 137 run, the smallest proposed thickness was 6.72 m. The
+23.28 m correction would fail the 3 m guard. Clipping alone added
+0.01634 km³, measured by integrating linear nodal changes over the mesh
+and averaging members. The full net change was +1.406 km³. Retain the
+original runs as diagnostics only.
+
+For the corrected experiment (`bounded_surface`), limit the downward
+shift at each node to the distance between the thinnest member and the
+floor. This gives the closest feasible common translation, keeps the
+member differences intact and leaves the finalizer's guard in place.
+The analysis mean may stay outside the target band. Report any such
+nodes. Repeat the three affected launches. The other five already
+meet the stricter condition and have exactly the same initial member
+states and forcing sequences. Reuse them. Verify the same endpoints
+for all eight cases before drawing conclusions.

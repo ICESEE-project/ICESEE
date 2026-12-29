@@ -632,7 +632,7 @@ def run_icepack_execution_mode_3(**icesee_kwargs):
         topology.spatial_comm,
         global_nodes,
     )
-    if reforecast and reforecast["policy"] == "surface_band" and not resume:
+    if reforecast and reforecast["policy"] == "bounded_surface" and not resume:
         from ._surface_band import apply_band
         apply_band(pool, adapter, topology, icesee_kwargs, plan.completed_step,
                    observation_plan, hu_obs, reference_to_layout)

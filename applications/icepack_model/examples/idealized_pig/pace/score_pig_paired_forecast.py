@@ -92,7 +92,7 @@ def summarize(fields, target, inputs, year, area, weights):
     return out
 
 
-def run(project, revision, sd, seed, policy, years):
+def run(project, revision, sd, seed, policy, years, *, arms=study.FILTERS):
     inputs = bg.resolve_inputs(project, include_cells=True)
     area, weights = mesh_weights(inputs["geo"]["coordinates"], inputs["cells"])
     ex = "stress" if sd == 100 else "displaced"
@@ -100,12 +100,12 @@ def run(project, revision, sd, seed, policy, years):
     parents = bg.verified_cases(project, seed, ex, study.STARTS[sd], inputs, resumed)
     case = project/f"pig82-pf-{revision}-{sd}-{seed}-{policy}"
     children = {a: verify_child(project, case, sd, seed, a, policy, inputs, parents[a], revision)
-                for a in study.FILTERS}
+                for a in arms}
     with h5py.File(inputs["truth"]) as ref:
         for year in years:
             target = {k: ref["true_state"][i*NODES:(i+1)*NODES, year*STEPS+int(k == MELT)]
                       for i, k in enumerate(FIELDS) if k != MELT or year < 82}
-            for arm in study.FILTERS:
+            for arm in arms:
                 child, rid, anchor = children[arm]
                 original, _, before = bg.load(parents[arm][0], year, parents[arm][1], arm, inputs)
                 changed, _, after = bg.load(child, year, rid, arm, inputs)
@@ -125,14 +125,16 @@ if __name__ == "__main__":
     p.add_argument("output", type=Path)
     p.add_argument("--sd", type=int, choices=study.STARTS, required=True)
     p.add_argument("--seed", type=int, choices=study.bg.SEEDS, required=True)
-    p.add_argument("--policy", choices=("trend", "replay", "surface_band"), required=True)
+    p.add_argument("--policy", choices=("trend", "replay", "surface_band", "bounded_surface"), required=True)
+    p.add_argument("--arm", choices=study.FILTERS)
     p.add_argument("--revision", default="073133c")
     p.add_argument("--years", type=int, nargs="+", choices=range(66, 83))
     args = p.parse_args()
-    if args.policy == "surface_band" and args.years is None:
+    if args.policy in ("surface_band", "bounded_surface") and args.years is None:
         args.years = list(range(66, 71))
     data = list(run(args.project.resolve(), args.revision, args.sd, args.seed, args.policy,
-                    sorted(set(args.years)) if args.years else range(66, 83)))
+                    sorted(set(args.years)) if args.years else range(66, 83),
+                    arms=(args.arm,) if args.arm else study.FILTERS))
     with args.output.open("x", newline="") as stream:
         writer = csv.DictWriter(stream, fieldnames=list(dict.fromkeys(k for r in data for k in r)),
                                 lineterminator="\n")

@@ -140,8 +140,8 @@ def test_surface_band_handles_transition_and_replay():
     with pytest.raises(ValueError):
         thickness_shift(h, z[:1], survey, np.ones(5), .1, 30.)
     with pytest.raises(ValueError):
-        rf.reforecast_policy(config("surface_band"))
-    opts = config("surface_band", pig_analysis_state_policy="diagnostic_balance",
+        rf.reforecast_policy(config("bounded_surface"))
+    opts = config("bounded_surface", pig_analysis_state_policy="diagnostic_balance",
                   basal_melt_spatial_policy="fixed_initial_depth", observed_params=["s"])
     projected = rf.ReforecastNoise(object(), topology=SimpleNamespace(spatial_comm=MPI.COMM_SELF),
                                    canonical_rows=np.arange(10), reference_coords=np.zeros((2, 2)),
@@ -162,3 +162,21 @@ def test_surface_audit_distinguishes_clipping_and_infeasible_bands():
     assert r["min_raw_h"] == 20.
     assert r["volume_km3"] == pytest.approx(-40.e-9)
     assert r["clipping_km3"] == pytest.approx(10.e-9)
+
+
+def test_bounded_band_preserves_member_spread_at_the_floor():
+    from ICESEE.applications.icepack_model.examples.idealized_pig._surface_band import bounded_shift
+    from ICESEE.applications.icepack_model.examples.idealized_pig.pace.audit_pig_surface_band import metrics
+    h = np.array([[30., 70.], [40., 54.], [50., 80.]])
+    shift = bounded_shift(np.array([-10., -22., 5.]), h.min(axis=1), 30.)
+    corrected = h+shift[:, None]
+    np.testing.assert_array_equal(shift, [0., -10., 5.])
+    assert corrected.min() == 30.
+    np.testing.assert_array_equal(h.std(axis=1), corrected.std(axis=1))
+    with pytest.raises(ValueError):
+        bounded_shift(shift, h.min(axis=1)-1., 30.)
+    with pytest.raises(ValueError):
+        rf.reforecast_policy(config("surface_band"))
+    r = metrics(h, np.zeros(3), np.array([37., 30., 73.]), np.ones(3), .1,
+                np.ones(3), 30., bounded=True)
+    assert r["limited"] == r["outside_after"] == 2 and r["clipped"] == 0

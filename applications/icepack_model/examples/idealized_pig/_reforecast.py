@@ -17,8 +17,8 @@ def reforecast_policy(options):
     policy = options.get("pig_forecast_noise")
     if path is None and policy is None:
         return None
-    if not path or policy not in ("replay", "reduced", "stationary", "fitted", "trend", "surface_band"):
-        raise ValueError("Specify a reforecast checkpoint and replay, reduced, stationary, fitted, trend or surface_band")
+    if not path or policy not in ("replay", "reduced", "stationary", "fitted", "trend", "bounded_surface"):
+        raise ValueError("Specify a reforecast checkpoint and replay, reduced, stationary, fitted, trend or bounded_surface")
     melt = "basal_melt_field"
     if (options.get("execution_mode") != 3 or options.get("mode3_export_ensemble_history")
             or not options.get("observation_data_file") or options.get("diagnostic_fork_checkpoint")
@@ -33,14 +33,14 @@ def reforecast_policy(options):
             or options.get("basal_melt_forecast") != "estimated_depth_law"
             or not float(options["process_noise_correlation_time"]) > 0):
         raise ValueError("Reforecast requires resident external-observation PIG with scalar AR melt noise")
-    if policy == "surface_band" and (
+    if policy == "bounded_surface" and (
             int(options.get("model_nprocs") or 1) != 1
             or options.get("pig_analysis_state_policy") != "diagnostic_balance"
             or options.get("basal_melt_spatial_policy") != "fixed_initial_depth"
             or list(options.get("observed_params", ())) != ["s"]
             or options.get("use_store_streaming_analysis") or options.get("use_member_streaming")
             or options.get("pig_preanalysis_checkpoint")):
-        raise ValueError("surface_band needs resident, single-spatial-rank, balanced surface-only PIG")
+        raise ValueError("bounded_surface needs resident, single-spatial-rank, balanced surface-only PIG")
     return policy, str(path)
 
 
