@@ -28,6 +28,9 @@ elif [[ ${1:-} == --ring ]]; then
 elif [[ ${1:-} == --next-survey ]]; then
     program=verify_pig_next_survey
     shift
+elif [[ ${1:-} == --replicate ]]; then
+    program=score_pig_replication
+    shift
 elif [[ ${1:-} == --first-survey ]]; then
     program=score_pig_first_survey
     shift
