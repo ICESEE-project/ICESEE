@@ -34,6 +34,9 @@ elif [[ ${1:-} == --replicate ]]; then
 elif [[ ${1:-} == --pool ]]; then
     program=score_pig_linear_pool
     shift
+elif [[ ${1:-} == --volume ]]; then
+    program=audit_pig_volume
+    shift
 elif [[ ${1:-} == --local-error ]]; then
     program=audit_pig_local_error
     shift

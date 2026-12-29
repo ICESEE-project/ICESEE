@@ -169,3 +169,20 @@ def test_local_error_contributions_and_signed_volume():
     for invalid in ([], [1, 1], [0, 2], [2, 5], [1, -1], [1, 2, 3, 4]):
         with pytest.raises(ValueError):
             partition_error(errors, weights, 0, invalid)
+
+
+def test_volume_keeps_signed_and_compensating_errors_separate():
+    from ICESEE.applications.icepack_model.examples.idealized_pig.pace.audit_pig_volume import volume_error
+
+    reference = np.array([100., 100.])
+    weights = np.array([2., 1.])*1.e9
+    h = np.array([[99., 103.], [99., 97.]])
+    result = volume_error(h, reference, weights)
+    assert result["mean_km3"] == pytest.approx(300.)
+    assert result["signed_km3"] == pytest.approx(0.)
+    assert result["nodal_abs_km3"] == pytest.approx(4.)
+    assert result["lo_km3"] == pytest.approx(297.3)
+    assert result["hi_km3"] == pytest.approx(302.7)
+    assert result["h_rmse"] == pytest.approx(np.sqrt(2.5))
+    with pytest.raises(ValueError):
+        volume_error(h, reference, -weights)
