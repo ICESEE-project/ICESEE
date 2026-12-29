@@ -63,3 +63,16 @@ def test_preserve_annual_stop():
     assert resolve_stop_step(opts) == 500
     with pytest.raises(ValueError, match="scheduled"):
         resolve_stop_step(dict(opts, run_stop_time=24.95))
+
+
+def test_normalized_surface_innovations_use_measurement_variance():
+    from ICESEE.applications.icepack_model.examples.idealized_pig.pace.score_pig_first_survey import innovations
+    x = np.array([[1., 3.], [5., 5.]])
+    result = innovations(x, np.array([2., 13.]), np.array([2., 2.]))
+    assert result["first_innovation_gt3"] == .5
+    assert result["first_innovation_rms"] == pytest.approx(np.sqrt(8.))
+    assert result["first_innovation_median_abs"] == 2.
+    y = innovations(x, np.array([2.+np.sqrt(6.), 5.]), np.array([2., 2.]))
+    assert y["first_innovation_rms"] == pytest.approx(np.sqrt(.5))
+    with pytest.raises(ValueError):
+        innovations(x, np.ones(2), np.array([1., 0.]))
