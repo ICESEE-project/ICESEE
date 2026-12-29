@@ -342,3 +342,11 @@ Assess thickness RMSE over years 71–82, at year 82 and across years
 66–82 against the original forecasts. Also examine elevation, speed,
 flotation and melt, including the interval on melting ice through year
 81. This is a retrospective follow-up within the same synthetic case.
+
+Before scoring the long reruns, fix vertex 30879 and its edge neighbors
+for an additional diagnostic in both seeds. Split the total squared
+thickness error into that vertex, its neighbors and the remaining mesh.
+Calculate the signed error in volume by integrating the linear thickness
+error over the triangles. This checks whether local improvement transfers
+to other locations and to total mass at fixed ice density. Report all
+nodes in the primary outcome.

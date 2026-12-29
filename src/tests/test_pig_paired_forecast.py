@@ -155,3 +155,17 @@ def test_long_geometry_branch_changes_only_stop_and_rank_count(monkeypatch):
     assert short["pig_forecast_noise"] == "bounded_surface"
     assert prep.ranks("bounded_long") == 48
     assert all(prep.ranks(p) == 12 for p in ("replay", "trend", "bounded_surface"))
+
+
+def test_local_error_contributions_and_signed_volume():
+    from ICESEE.applications.icepack_model.examples.idealized_pig.pace.audit_pig_local_error import partition_error
+
+    errors = np.array([-5., 4., 2., 3., -1.])
+    weights = 1.e9*np.array([2., 1., 2., 1., 1.])
+    scores = partition_error(errors, weights, 0, [2, 4])
+    assert scores == dict(site_error=-5., neighbors=2, neighbor_sse=5., outside_sse=25., volume_bias_km3=0.)
+    assert partition_error(-errors, weights/2, 1, [0])["site_error"] == -4.
+    assert partition_error(errors+1., weights, 0, [2, 4])["volume_bias_km3"] == pytest.approx(7.)
+    for invalid in ([], [1, 1], [0, 2], [2, 5], [1, -1], [1, 2, 3, 4]):
+        with pytest.raises(ValueError):
+            partition_error(errors, weights, 0, invalid)
