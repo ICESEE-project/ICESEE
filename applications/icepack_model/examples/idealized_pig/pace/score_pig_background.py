@@ -23,7 +23,7 @@ from ICESEE.applications.icepack_model.examples.idealized_pig.pace.pig_physical_
     geometry, physical_metrics,
 )
 from ICESEE.applications.icepack_model.examples.idealized_pig.pace.score_pig_melt_experiment import (
-    EVENTS, FIELDS, LAYOUT, MEMBERS, NODES, SCHEDULE, STEPS, check_diagnostic, require,
+    EVENTS, FIELDS, LAYOUT, MEMBERS, NODES, STEPS, check_diagnostic, require,
     schedule_digest, sha256, validate_distributed_checkpoint,
 )
 from ICESEE.applications.icepack_model.examples.idealized_pig.pace.score_pig_reforecast import (
@@ -99,13 +99,13 @@ def verify_run(case, seed, arm, inputs, revision, shared, background_sd=10):
     return root, rid
 
 
-def load(root, year, rid, arm, inputs):
+def load(root, year, rid, arm, inputs, *, events=EVENTS):
     path = at(root, year)
     manifest = validate_distributed_checkpoint(path, expected_run_id=rid, number_of_members=MEMBERS)
     meta = manifest["metadata"]
-    analysis = arm != "open" and year in EVENTS
-    count = 0 if arm == "open" else sum(y <= year for y in EVENTS)
-    schedule = schedule_digest(82*STEPS, []) if arm == "open" else SCHEDULE
+    analysis = arm != "open" and year in events
+    count = 0 if arm == "open" else sum(y <= year for y in events)
+    schedule = schedule_digest(82*STEPS, [] if arm == "open" else [y*STEPS-1 for y in events])
     require(meta["nt"] == 82*STEPS and meta["model_time"] == year and meta["next_step"] == year*STEPS
             and meta["completed_step"] == year*STEPS-1 and meta["did_analysis"] is analysis
             and meta["analysis_events_completed"] == count and meta["schedule_digest"] == schedule

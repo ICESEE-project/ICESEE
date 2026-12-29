@@ -28,6 +28,9 @@ if [[ ${1:-} == --annual-obs ]]; then
     ln "$work/annual.json" "$summary/annual.json"
     cat "$summary/annual.json"
     exit
+elif [[ ${1:-} == --annual-score ]]; then
+    program=score_pig_annual
+    shift
 elif [[ ${1:-} == --transitions ]]; then
     program=pig_transition_timing
     shift
