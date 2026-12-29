@@ -21,9 +21,17 @@ def parent_case(project, sd, seed, arm):
     return project / f"pig82-bg-{revision}-{seed}"
 
 
+def ranks(policy):
+    return 48 if policy == "bounded_long" else RANKS
+
+
+def model_policy(policy):
+    return "bounded_surface" if policy == "bounded_long" else policy
+
+
 def configuration(base, case, arm, seed, sd, checkpoint, policy):
     cfg = bg.configuration(base, case, arm, seed, background_sd=sd)
-    cfg["enkf-parameters"].update(pig_reforecast_checkpoint=str(checkpoint), pig_forecast_noise=policy)
+    cfg["enkf-parameters"].update(pig_reforecast_checkpoint=str(checkpoint), pig_forecast_noise=model_policy(policy))
     if policy in ("surface_band", "bounded_surface"):
         cfg["enkf-parameters"]["run_stop_time"] = 70.
     return cfg
@@ -55,7 +63,7 @@ def anchor(project, base, sd, seed, arm, expected):
 
 
 def prepare(source, project, case, sd, seed, policy):
-    if sd not in STARTS or seed not in bg.SEEDS or policy not in ("replay", "trend", "bounded_surface"):
+    if sd not in STARTS or seed not in bg.SEEDS or policy not in ("replay", "trend", "bounded_surface", "bounded_long"):
         raise ValueError("Unsupported matched forecast")
     frozen = project/"pig82-enkf-spread125-truthfree-20261218"
     record = json.loads(paired.checked(frozen/"provenance.json", paired.FROZEN["full"]).read_text())
@@ -70,7 +78,7 @@ def prepare(source, project, case, sd, seed, policy):
     path = case/"provenance.json"
     record = json.loads(path.read_text())
     del record["study"]
-    record.update(ranks=RANKS, paired_forecast=dict(sd=sd, seed=seed, policy=policy, parents=parents))
+    record.update(ranks=ranks(policy), paired_forecast=dict(sd=sd, seed=seed, policy=policy, parents=parents))
     for arm, item in parents.items():
         cfg = configuration(base, case, arm, seed, sd, item["checkpoint"], policy)
         params = case/arm/"full/params.yaml"
@@ -86,6 +94,6 @@ if __name__ == "__main__":
         parser.add_argument("--"+key, type=Path, required=True)
     parser.add_argument("--sd", type=int, choices=STARTS, required=True)
     parser.add_argument("--seed", type=int, choices=bg.SEEDS, required=True)
-    parser.add_argument("--policy", choices=("trend", "replay", "bounded_surface"), required=True)
+    parser.add_argument("--policy", choices=("trend", "replay", "bounded_surface", "bounded_long"), required=True)
     args = parser.parse_args()
     prepare(args.source.resolve(), args.project.resolve(), args.case.resolve(), args.sd, args.seed, args.policy)

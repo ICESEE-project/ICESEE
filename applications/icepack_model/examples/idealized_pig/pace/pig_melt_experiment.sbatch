@@ -16,7 +16,10 @@ set -euo pipefail
   echo "Usage: sbatch $0 /absolute/source /absolute/case enkf|letkf|open [resume]" >&2
   exit 2
 }
-[[ "${SLURM_JOB_NUM_NODES:?}" == 1 && "${SLURM_CPUS_PER_TASK:?}" == 1 ]] || exit 2
+[[ "${SLURM_CPUS_PER_TASK:?}" == 1 ]] || exit 2
+nodes=${SLURM_JOB_NUM_NODES:?}
+(( nodes > 0 && ${SLURM_NTASKS:?} > 0 && SLURM_NTASKS % nodes == 0 )) || exit 2
+per_node=$((SLURM_NTASKS / nodes))
 export ICESEE_SOURCE_ROOT="$1"
 case_dir="$2"
 algorithm="$3"
@@ -37,8 +40,8 @@ args=(--source "$ICESEE_SOURCE_ROOT" --case "$case_dir" --preflight "$algorithm"
 if [[ "${4:-}" == resume ]]; then args+=(--resume); fi
 python "$PIG_DIR/pace/prepare_pig_melt_experiment.py" "${args[@]}"
 cd "$root/idealized_pig"
-cmd=(srun --mpi=pmix --exact --exclusive --nodes=1 --ntasks="$SLURM_NTASKS"
-     --ntasks-per-node="$SLURM_NTASKS" --cpus-per-task=1 --hint=nomultithread
+cmd=(srun --mpi=pmix --exact --exclusive --nodes="$nodes" --ntasks="$SLURM_NTASKS"
+     --ntasks-per-node="$per_node" --cpus-per-task=1 --hint=nomultithread
      --distribution=block:block --cpu-bind=cores "$PIG_DIR/pace/launch_rank.sh"
      "$PIG_DIR/run_da_icepack.py" --execution_mode=3 --force-params="$log/params.run.yaml")
 printf '%q ' "${cmd[@]}" > "$log/command.txt"

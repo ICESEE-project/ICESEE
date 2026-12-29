@@ -143,3 +143,15 @@ def test_floor_screen_matches_original_analysis_records():
         if int(r["flagged"]):
             assert float(r["max_analysis_h"]) == pytest.approx(30., abs=1.e-9)
     assert sum(int(r["flagged"]) for r in rows) == 11
+
+
+def test_long_geometry_branch_changes_only_stop_and_rank_count(monkeypatch):
+    monkeypatch.setattr(prep.bg, "configuration", lambda *a, **kw: {"enkf-parameters": {}})
+    def options(policy):
+        return prep.configuration({}, "/new", "letkf", 137, 100, "/parent", policy)["enkf-parameters"]
+    short = options("bounded_surface")
+    assert short.pop("run_stop_time") == 70.
+    assert short == options("bounded_long")
+    assert short["pig_forecast_noise"] == "bounded_surface"
+    assert prep.ranks("bounded_long") == 48
+    assert all(prep.ranks(p) == 12 for p in ("replay", "trend", "bounded_surface"))

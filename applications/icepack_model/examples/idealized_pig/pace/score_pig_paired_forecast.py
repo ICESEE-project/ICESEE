@@ -26,7 +26,7 @@ def verify_child(project, case, sd, seed, arm, policy, inputs, parent, revision)
     record = read_json(path)
     info = record["paired_forecast"]
     child = case/arm/"full"
-    require(record["ranks"] == study.RANKS and record["kind"] == "full"
+    require(record["ranks"] == study.ranks(policy) and record["kind"] == "full"
             and record["source_commit"].startswith(revision)
             and record["frozen_sha256"] == study.paired.FROZEN["full"]
             and (info["sd"], info["seed"], info["policy"]) == (sd, seed, policy),
@@ -34,7 +34,7 @@ def verify_child(project, case, sd, seed, arm, policy, inputs, parent, revision)
     for name, digest in record["files"].items():
         study.paired.checked(case/name, digest)
     pin = read_json(child/"run-pin.json")
-    require(pin == dict(source_commit=record["source_commit"], ranks=study.RANKS,
+    require(pin == dict(source_commit=record["source_commit"], ranks=study.ranks(policy),
                         params_sha256=sha256(child/"params.yaml"), inputs_sha256=sha256(path)),
             "Changed child pin")
     digest = read_json(Path(study.__file__).with_name("paired_forecast_anchors.json"))[f"{sd}-{seed}-{arm}"]
@@ -49,7 +49,7 @@ def verify_child(project, case, sd, seed, arm, policy, inputs, parent, revision)
             "Unexpected configuration, truth or analysis")
     for name, item in inputs["physical"].items():
         study.paired.checked(child/"idealized_pig/data"/name, item["sha256"])
-    return child, f"{parent[1]}:reforecast-v1:{policy}:{digest}", digest
+    return child, f"{parent[1]}:reforecast-v1:{study.model_policy(policy)}:{digest}", digest
 
 
 def summarize(fields, target, inputs, year, area, weights):
@@ -125,7 +125,7 @@ if __name__ == "__main__":
     p.add_argument("output", type=Path)
     p.add_argument("--sd", type=int, choices=study.STARTS, required=True)
     p.add_argument("--seed", type=int, choices=study.bg.SEEDS, required=True)
-    p.add_argument("--policy", choices=("trend", "replay", "surface_band", "bounded_surface"), required=True)
+    p.add_argument("--policy", choices=("trend", "replay", "surface_band", "bounded_surface", "bounded_long"), required=True)
     p.add_argument("--arm", choices=study.FILTERS)
     p.add_argument("--revision", default="073133c")
     p.add_argument("--years", type=int, nargs="+", choices=range(66, 83))

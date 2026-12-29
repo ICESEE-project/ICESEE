@@ -329,3 +329,16 @@ Launching with bounded thickness does not imply volume conservation.
 The first launches and scoring used `2a5fb8c`. Bounded reruns, scoring
 and the final launch audit used `b6b8810`. All forecasts used 12 ranks
 on a single node. The earlier replay checks covered that rank count.
+
+### Extension protocol for the two 100 m LETKF starts
+
+The first two years of the revised runs suggested a large improvement
+for seed 137. To test its persistence, repeat **both** stress seeds at
+48 ranks from the original final analyses. The case label `bounded_long`
+applies the same `bounded_surface` rule and removes the year-70 stop.
+Check the first five years against the 12-rank forecasts. Record any
+discrepancies and do not count repeated years as new replicates.
+Assess thickness RMSE over years 71–82, at year 82 and across years
+66–82 against the original forecasts. Also examine elevation, speed,
+flotation and melt, including the interval on melting ice through year
+81. This is a retrospective follow-up within the same synthetic case.
