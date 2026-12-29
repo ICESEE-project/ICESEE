@@ -192,3 +192,28 @@ cutoff is fitted. The observation-space perspective is related to
 [Desroziers et al. (2005)](https://rainbow.ldeo.columbia.edu/~alexeyk/Desroisiers_etal2005.pdf).
 We use a descriptive error decomposition, without estimating a full
 observation or background covariance.
+
+Job 17852488 at `e2a3c53` checked [48 prior–survey pairs](evidence/pig-surface-departures.csv).
+The table gives elevation departures in metres. The fraction is the square
+of the persistent RMS divided by the square of the pooled RMS. Positive
+and negative errors at a fixed location can cancel in the time mean.
+With only six dates, a nonzero fraction is expected even without bias.
+
+| Case | Pooled RMS | Persistent RMS | Fraction | 95th percentile of absolute time means |
+|---|---:|---:|---:|---:|
+| 100 m LETKF, 137 | 0.574 | 0.540 | 88.7% | 0.318 |
+| 100 m LETKF, 211 | 0.246 | 0.197 | 64.0% | 0.151 |
+| Six remaining runs, range | 0.138–0.178 | 0.060–0.078 | 19.0–20.6% | 0.085–0.089 |
+
+For 100 m LETKF seed 137 the forecast at vertex 30879 averaged 85.58 m
+below the incoming elevations. That vertex contributes 46.33% of the
+persistent sum of squares. It later has the largest absolute thickness
+error at all 17 dates in the member-trend forecast, contributing 34.15%
+of the nodal squared error at year 82. In five other runs the largest
+persistent departure occurs at 41539, the largest thickness error on
+13 or 14 dates. The worst departure **never** selects the largest
+thickness error in the remaining two runs (100 m EnKF seed 137 and
+100 m LETKF seed 211). The 100 m LETKF seed 211 trend forecast has
+full active melt coverage despite elevated persistence. This is a
+retrospective prompt to inspect local geometry. The comparison cannot
+validate a classifier for forecast failure.

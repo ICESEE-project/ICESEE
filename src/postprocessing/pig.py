@@ -19,6 +19,44 @@ LABELS = {"h": "Thickness (m)", "u": "x velocity (m/year)",
           "speed": "Speed (m/year)", "basal_melt_field": "Basal melt (m/year)"}
 
 
+def surface_departure_persistence(forecasts, observations):
+    """Compare pre-update surface forecasts with successive incoming surveys.
+
+    Each dense array must have the same (survey, node) layout in metres,
+    with at least two dates. Align observations in time and space and
+    restrict to common valid nodes before calling. Node indices are
+    zero-based columns in the supplied arrays. All nodes have equal weight.
+
+    The persistent fraction is the fraction of mean squared departure
+    accounted for by the time mean at each node. A perfect match returns
+    zero for both fractions. No calibration threshold is implied.
+    """
+    if any(np.ma.is_masked(a) for a in (forecasts, observations)):
+        raise ValueError("Select a common set of unmasked nodes first")
+    x, y = (np.asarray(a, dtype=float) for a in (forecasts, observations))
+    if x.shape != y.shape or x.ndim != 2 or x.shape[0] < 2 or not x.shape[1]:
+        raise ValueError("Expected matching (survey, node) arrays with at least two surveys")
+    if not (np.isfinite(x).all() and np.isfinite(y).all()):
+        raise ValueError("Select a common set of finite nodes first")
+    departures = x - y
+    mean = departures.mean(axis=0)
+    mse = np.mean(departures**2)
+    total = mean @ mean
+    magnitude = np.abs(mean)
+    node = int(np.argmax(magnitude))
+    return {
+        "pooled_rmse": np.sqrt(mse),
+        "persistent_rms": np.sqrt(total / len(mean)),
+        "persistent_fraction": total / (len(mean) * mse) if mse else 0.,
+        "worst_node": node,
+        "worst_signed": mean[node],
+        "largest_share": mean[node]**2 / total if total else 0.,
+        "median_abs": np.median(magnitude),
+        "p95_abs": np.quantile(magnitude, .95),
+        "p99_abs": np.quantile(magnitude, .99),
+    }
+
+
 def extract_datasets_from_h5(path, *, max_bytes=32 * 1024**2):
     """Read small metadata files; refuse large arrays before allocating them.
 

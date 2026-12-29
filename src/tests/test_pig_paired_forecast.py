@@ -62,11 +62,49 @@ def test_pool_combines_distributions_without_averaging_members():
 
 
 def test_departures_separate_cancellation_from_persistent_local_bias():
-    from ICESEE.applications.icepack_model.examples.idealized_pig.pace.pig_survey_watch import persistence
-    out = persistence([[1, -2], [-1, -2]])
+    from ICESEE.src.postprocessing.pig import surface_departure_persistence as persistence
+    out = persistence([[11, 8], [9, 8]], np.full((2, 2), 10))
     assert out["persistent_fraction"] == pytest.approx(4/5)
     assert out["persistent_rms"] == pytest.approx(np.sqrt(2))
     assert out["worst_node"] == 1 and out["worst_signed"] == -2 and out["largest_share"] == 1
-    assert persistence(np.zeros((3, 2)))["persistent_fraction"] == 0
+    assert persistence(np.ones((3, 2)), np.ones((3, 2)))["persistent_fraction"] == 0
+    for bad in (np.ones((1, 2)), np.array([1, 2]), [[1, 2], [1, np.nan]],
+                np.ma.array([[1, 2], [1, 2]], mask=[[0, 1], [0, 0]])):
+        with pytest.raises(ValueError):
+            persistence(np.ones((2, 2)), bad)
     with pytest.raises(ValueError):
-        persistence([[1., 2.]])
+        persistence([[1, 2]], [[1, 2]])
+
+
+def test_preanalysis_departures_match_six_surveys_and_annual_states():
+    from ICESEE.scripts.benchmarks import archive_pig_first as first
+
+    parent = {(sd, r["seed"], r["arm"], int(r["year"])): r
+              for r in first.read(first.EVIDENCE/"pig-background-physics.csv")
+              for sd, ex in first.CASES.items() if ex == r["experiment"]}
+    rows = first.read(first.EVIDENCE/"pig-surface-departures.csv")
+    dates = range(55, 66, 2)
+    index = {first.key(r): r for r in rows}
+    assert len(rows) == len(index) == 48
+    for sd in first.CASES:
+        for seed in first.SEEDS:
+            for arm in first.ARMS:
+                group = sd, seed, arm
+                series = [index[(*group, y)] for y in dates]
+                rms = np.sqrt(np.mean([float(r["rmse"])**2 for r in series]))
+                for y, row in zip(dates, series):
+                    base = parent[(*group, y)]
+                    assert row["manifest"] == base["manifest"]
+                    assert row["observations"] == base["observations"]
+                    assert row["anchor"] == parent[(*group, 65)]["manifest"]
+                    assert float(row["pooled_rmse"]) == pytest.approx(rms)
+                    assert (float(row["persistent_rms"])/rms)**2 == pytest.approx(float(row["persistent_fraction"]))
+                    for k in ("persistent_rms", "worst_node", "worst_signed", "largest_share"):
+                        assert row[k] == series[0][k]
+    peak = max(rows, key=lambda r: float(r["persistent_rms"]))
+    assert first.key(peak)[:3] == ("100", "137", "letkf")
+    forecast = [r for r in first.read(first.EVIDENCE/"pig-matched-annual.csv")
+                if r["anchor"] == peak["anchor"] and r["policy"] == "trend"]
+    assert {int(r["year"]) for r in forecast} == set(range(66, 83))
+    assert {r["h_peak_node"] for r in forecast} == {peak["worst_node"]}
+    assert float(max(forecast, key=lambda r: int(r["year"]))["h_peak_share"]) == pytest.approx(.34148, abs=1e-5)

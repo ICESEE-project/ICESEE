@@ -13,22 +13,7 @@ from ICESEE.applications.icepack_model.examples.idealized_pig.pace.score_pig_bac
     NODES, STEPS, require, read_json, sha256,
 )
 from ICESEE.applications.icepack_model.examples.idealized_pig.pace.verify_pig_next_survey import scores
-
-
-def persistence(departures):
-    """Rows are forecast minus observation at successive dates in common node order."""
-    d = np.asarray(departures, dtype=float)
-    require(d.ndim == 2 and d.shape[0] >= 2 and d.shape[1] and np.isfinite(d).all(), "Invalid departures")
-    mean = d.mean(axis=0)
-    norm2 = np.mean(d**2)
-    total = mean @ mean
-    abs_mean = np.abs(mean)
-    node = int(np.argmax(abs_mean))
-    return dict(pooled_rmse=np.sqrt(norm2), persistent_rms=np.sqrt(total/len(mean)),
-                persistent_fraction=total/(len(mean)*norm2) if norm2 else 0.,
-                worst_node=node, worst_signed=mean[node], largest_share=mean[node]**2/total if total else 0.,
-                median_abs=np.median(abs_mean), p95_abs=np.quantile(abs_mean, .95),
-                p99_abs=np.quantile(abs_mean, .99))
+from ICESEE.src.postprocessing.pig import surface_departure_persistence
 
 
 def run(project):
@@ -52,7 +37,7 @@ def run(project):
                 artifact = root/"observation-values-only.h5"
                 obs_hash = sha256(artifact)
                 require(":external-observations-sha256:"+obs_hash in rid, "Unexpected surveys")
-                dates, departures = [], []
+                dates, forecasts, surveys = [], [], []
                 with h5py.File(artifact, "r") as obs:
                     require(obs.attrs["R_quantity"] == "standard_deviation"
                             and np.array_equal(obs["obs_t"][:], bg.EVENTS)
@@ -74,10 +59,11 @@ def run(project):
                             x = data["s"][indices]
                         y, sigma = obs["hu_obs"][3*NODES:4*NODES, col], obs["R"][col, 3*NODES:4*NODES]
                         result = scores(x, y, sigma)
-                        departures.append(x-y)
+                        forecasts.append(x)
+                        surveys.append(y)
                         dates.append(dict(sd=sd, seed=seed, arm=arm, year=year, manifest=sha256(path), anchor=digest,
                                           observations=obs_hash, **result))
-                diagnostic = persistence(departures)
+                diagnostic = surface_departure_persistence(forecasts, surveys)
                 for row in dates:
                     yield dict(**row, **diagnostic)
 
