@@ -178,3 +178,17 @@ by 100 m seeds 137 and 211. No model was rerun. Verify the
 rebuild the [summary](evidence/pig-pool-summary.csv) with
 `python scripts/benchmarks/archive_pig_pool.py`. Pass the scoring
 directory containing `jobs.txt` to reimport the PACE outputs.
+
+## Retrospective check for an observable warning
+
+We have seen the coverage failure. Using only information available by
+year 65, examine the six most recent forecast minus observed elevation
+arrays at years 55, 57, 59, 61, 63 and 65. At each node average the six
+**signed** pre-update departures, then compute the RMS over nodes.
+Compare this persistent component to the pooled RMS departure. Inspect
+the median, upper quantiles and the contribution of the largest node to
+avoid confusing a localized problem with domain-wide bias. No decision
+cutoff is fitted. The observation-space perspective is related to
+[Desroziers et al. (2005)](https://rainbow.ldeo.columbia.edu/~alexeyk/Desroisiers_etal2005.pdf).
+We use a descriptive error decomposition, without estimating a full
+observation or background covariance.

@@ -59,3 +59,14 @@ def test_pool_combines_distributions_without_averaging_members():
         pool({"s": a}, {"s": b[:, :1]})
     with pytest.raises(ValueError):
         pool({"h": a}, {"s": b})
+
+
+def test_departures_separate_cancellation_from_persistent_local_bias():
+    from ICESEE.applications.icepack_model.examples.idealized_pig.pace.pig_survey_watch import persistence
+    out = persistence([[1, -2], [-1, -2]])
+    assert out["persistent_fraction"] == pytest.approx(4/5)
+    assert out["persistent_rms"] == pytest.approx(np.sqrt(2))
+    assert out["worst_node"] == 1 and out["worst_signed"] == -2 and out["largest_share"] == 1
+    assert persistence(np.zeros((3, 2)))["persistent_fraction"] == 0
+    with pytest.raises(ValueError):
+        persistence([[1., 2.]])
