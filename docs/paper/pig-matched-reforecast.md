@@ -237,3 +237,48 @@ one-sided because a lower observed elevation cannot justify thinning
 below the floor. The factor five is descriptive. It is neither a test
 of statistical significance nor an operational data rejection rule.
 No reference trajectory enters the screen.
+
+The [208 survey checks](evidence/pig-survey-floor.csv) at `6483982`
+(job 17854098) find just 11 flagged node-dates, all at 100 m and
+seed 137. Three belong to EnKF and eight to LETKF. At any survey
+their combined contribution to squared surface departures never exceeds
+0.105%. Six remain exactly at 30 m in every member. At the other five
+the mean differs from 30 m by less than 0.000000001 m. The large LETKF
+departure at vertex 30879 precedes thinning to the floor. Its mean
+thickness is still 280.88 m at year 66 in the original forecast.
+The floor alone cannot explain the earlier discrepancy. Job 17854097
+also reproduced the six-survey table byte for byte.
+
+## A single geometry adjustment at forecast launch
+
+We next test a constraint on the **mean thickness** at year 65. Keep
+the original, unmodified forecasts as controls. Use the same eight
+analyses and replay noise, including both filters and both sampling
+seeds. Compare thickness RMSE over years 66–70 within each pair.
+Also examine the area integral, surface, velocity, flotation, melt,
+probability scores, spread and interval coverage. Keep failures in
+the record. We chose this short experiment after seeing a large local
+departure. It is exploratory and cannot establish 17-year performance.
+
+For known bed elevation b and freeboard fraction f, Icepack's idealized
+surface operator is max(h + b, f h). Its inverse is min(s − b, s / f).
+Apply the inverse to each side of the final elevation survey ± three
+measurement standard deviations. Respect the 30 m minimum. Move the
+analyzed mean thickness to the nearest point of this interval, leaving
+it unchanged inside the interval. Give every member the same displacement
+and enforce the minimum again. Clipping can change the mean and spread.
+The surface of the mean thickness need not equal the mean surface at
+a grounding transition. Recompute surface, flotation, friction, velocity
+and melt support while retaining the incoming member amplitudes and
+the existing trend history. Use no reference state in this adjustment.
+
+This experiment uses the final survey a second time as a constraint.
+It is a heuristic consistency check, without a claim of an optimal
+posterior or mass conservation. The interval width is prespecified for
+this synthetic example. The [Icepack tutorial](https://icepack.github.io/notebooks/tutorials/04-synthetic-ice-stream-x/)
+explains the surface calculation. [Albers et al. (2019)](https://pmc.ncbi.nlm.nih.gov/articles/PMC7677878/)
+discuss constrained ensemble methods. Our direct mean adjustment may
+leave the forecast ensemble subspace. The [Pine Island observations of
+Shean et al. (2019)](https://tc.copernicus.org/articles/13/2633/2019/)
+illustrate the importance of bed, firn and hydrostatic assumptions.
+A three-sigma measurement band alone omits those uncertainties.

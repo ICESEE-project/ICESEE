@@ -123,3 +123,23 @@ def test_floor_response_requires_large_positive_gap_and_checks_the_analysis():
     assert floor_response(h + 1, y, y, np.ones_like(h), post, 30.)["max_node"] is None
     with pytest.raises(ValueError):
         floor_response(h - 1, y, y, np.ones_like(h), post, 30.)
+
+
+def test_floor_screen_matches_original_analysis_records():
+    from ICESEE.scripts.benchmarks import archive_pig_first as first
+
+    parent = {(sd, r["seed"], r["arm"], int(r["year"])): r
+              for r in first.read(first.EVIDENCE/"pig-background-physics.csv")
+              for sd, ex in first.CASES.items() if ex == r["experiment"]
+              and r["arm"] in first.ARMS and int(r["year"]) in range(15, 66, 2)}
+    rows = first.read(first.EVIDENCE/"pig-survey-floor.csv")
+    assert len(rows) == len(parent) == 208
+    assert {first.key(r) for r in rows} == set(parent)
+    for r in rows:
+        original = parent[first.key(r)]
+        assert (r["observations"], r["manifest"]) == (original["observations"], original["manifest"])
+        assert 0 <= int(r["all_still_at_bound"]) <= int(r["flagged"]) <= int(r["at_bound"])
+        assert 0 <= float(r["share"]) < .00105
+        if int(r["flagged"]):
+            assert float(r["max_analysis_h"]) == pytest.approx(30., abs=1.e-9)
+    assert sum(int(r["flagged"]) for r in rows) == 11
