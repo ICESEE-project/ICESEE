@@ -151,3 +151,30 @@ before computing these scores. This retrospective test was motivated
 by the observed failure and cannot validate an operational weight.
 [Gneiting and Ranjan](https://arxiv.org/abs/1106.1638) discuss linear
 pooling and the distinction between dispersion and calibration.
+
+### What pooling recovered and what it cost
+
+For the 100 m LETKF seed 137 case, the combination improves both
+probability scores. It covers every reference melt value on melting ice
+at the expense of a much wider interval. Its mean thickness error still
+exceeds the original error.
+
+| Forecast | Thickness RMSE (m) | Thickness CRPS (m) | Thickness coverage | Active melt CRPS (m/yr) | Active melt width (m/yr) | Active melt coverage |
+|---|---:|---:|---:|---:|---:|---:|
+| Original | 3.851 | 0.491 | 91.8% | 1.629 | 19.52 | 100% |
+| Member trends | 3.959 | 0.543 | 53.6% | 1.902 | 1.99 | 5.8% |
+| Equal mixture | 3.882 | 0.456 | 91.8% | 1.485 | 15.15 | 100% |
+
+The other seven forecasts have lower thickness and active melt CRPS with
+the trend treatment alone than with the mixture. The equal mixture covers
+every active melt value in all eight cases. This is excessive for a nominal
+90% interval on this sample. The combination provides a sensitivity
+check on model uncertainty. No automatic switch or default was introduced.
+
+Scoring revision `fa9bde2`, jobs 17852181, 17852182, 17852183 and
+17852184, read existing trajectories for 10 m seeds 137 and 211 followed
+by 100 m seeds 137 and 211. No model was rerun. Verify the
+[136 combined distributions by date](evidence/pig-pool-annual.csv) and
+rebuild the [summary](evidence/pig-pool-summary.csv) with
+`python scripts/benchmarks/archive_pig_pool.py`. Pass the scoring
+directory containing `jobs.txt` to reimport the PACE outputs.

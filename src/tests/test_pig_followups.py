@@ -46,3 +46,16 @@ def test_matched_figure_does_not_average_seeds():
                     np.testing.assert_allclose(points[2*i+j].get_offsets()[0, 0], factor*float(row[name]))
         finally:
             plt.close(fig)
+
+
+def test_linear_pool_is_traceable_to_both_inputs():
+    from ICESEE.scripts.benchmarks import archive_pig_pool as mix
+    data = mix.paired.read(mix.paired.EVIDENCE/mix.paired.ANNUAL)
+    rows = mix.paired.read(mix.ANNUAL)
+    mix.verify(data, rows)
+    assert mix.summarize(rows) == [{k: v if k in mix.paired.INDEX else float(v)
+                                    for k, v in r.items()} for r in mix.paired.read(mix.SUMMARY)]
+    with pytest.raises(ValueError, match="trajectory hashes"):
+        mix.verify(data, [dict(rows[0], trend=rows[0]["original"]), *rows[1:]])
+    with pytest.raises(ValueError, match="convexity"):
+        mix.verify(data, [dict(rows[0], h_crps="100000"), *rows[1:]])
