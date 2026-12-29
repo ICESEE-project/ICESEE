@@ -108,3 +108,18 @@ def test_preanalysis_departures_match_six_surveys_and_annual_states():
     assert {int(r["year"]) for r in forecast} == set(range(66, 83))
     assert {r["h_peak_node"] for r in forecast} == {peak["worst_node"]}
     assert float(max(forecast, key=lambda r: int(r["year"]))["h_peak_share"]) == pytest.approx(.34148, abs=1e-5)
+
+
+def test_floor_response_requires_large_positive_gap_and_checks_the_analysis():
+    from ICESEE.applications.icepack_model.examples.idealized_pig.pace.pig_survey_watch import floor_response
+    h = np.array([30., 30., 30., 30., 31.])
+    y = np.array([8., 6., 5., -9., 12.])
+    post = np.column_stack((h, h))
+    post[1, 0] = 33.
+    r = floor_response(h, np.zeros_like(h), y, np.ones_like(h), post, 30.)
+    assert (r["at_bound"], r["flagged"], r["all_still_at_bound"]) == (4, 2, 1)
+    assert r["share"] == pytest.approx(100/(y @ y))
+    assert r["max_node"] == 0 and r["max_gap"] == 8.
+    assert floor_response(h + 1, y, y, np.ones_like(h), post, 30.)["max_node"] is None
+    with pytest.raises(ValueError):
+        floor_response(h - 1, y, y, np.ones_like(h), post, 30.)

@@ -217,3 +217,23 @@ thickness error in the remaining two runs (100 m EnKF seed 137 and
 full active melt coverage despite elevated persistence. This is a
 retrospective prompt to inspect local geometry. The comparison cannot
 validate a classifier for forecast failure.
+
+### Are repeated survey departures associated with the thickness floor?
+
+Test all 26 surveys in each of the eight analysis histories. Check that
+all forecast members respect the 30 m lower bound. At a node where their
+mean is exactly 30 m to stored precision, the thickness perturbations
+are effectively zero. A covariance update cannot move this row in exact
+arithmetic. Multiplicative inflation cannot create an anomaly there.
+See the [DART ensemble assimilation guide](https://docs.dart.ucar.edu/en/stable/guide/introduction-ensemble-da.html)
+for the distinction between inflation and adding variability.
+
+Count nodes at the bound where measured elevation exceeds the predicted
+mean by more than five reported measurement standard deviations. Count
+how many remain at the bound for every member after the update. Report
+the largest positive departure at the bound and the fraction of squared
+elevation departures contributed by the flagged nodes. This screen is
+one-sided because a lower observed elevation cannot justify thinning
+below the floor. The factor five is descriptive. It is neither a test
+of statistical significance nor an operational data rejection rule.
+No reference trajectory enters the screen.
