@@ -1,5 +1,7 @@
 # ICESEE user manual
 
+[Download the illustrated manual](ICESEE-user-manual.pdf) · [Build the PDF](../../scripts/docs/manual/README.md)
+
 Start with the [Lorenz tutorial](student-tutorial.md) to run a complete forecast and analysis. For an ice-sheet case, choose the model and execution mode below, then record the source revision, input data, and environment alongside the results.
 
 The core chapters describe the published `features_debug` commit `3748e416d3a8120cc860119bd7224c6f9ad41ff7`, inspected on 10 November 2026. A branch name can move. Record the full commit and any local diff. The repository package metadata declares version `0.1.9`; the earlier paper and archive use `v1.0.0`. These identifiers have not been reconciled into a new release. Use the commit as the unambiguous identifier until maintainers resolve release metadata. The handbook is documentation of an inspected implementation, not certification of every model/configuration combination. Later [ISSM corrections](https://github.com/ICESEE-project/ICESEE/pull/74) identified during the compact runs fix missing-result propagation, directory restoration and initial/terminal reference output; retain the exact published source and sample record when using them.

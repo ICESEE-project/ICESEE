@@ -8,10 +8,10 @@ assimilating and examine error as a function of forecast lead time.
 
 This chapter covers the December 2026 Icepack experiments in resident
 Mode 3. The original 82-year cases use revisions `124ddcc` and `f1a8b98`
-with a documented recovery at `8a0bf7f`. The follow-up experiments use
-`073133c` and `bad4e44`. These identifiers refer to ICESEE commits.
-Execution in other modes, ISSM performance and strong scaling require
-separate evidence.
+with a documented recovery at `8a0bf7f`. The melt experiments use `073133c`,
+`bad4e44` and `47b6098`. The bounded geometry runs use `b6b8810` and
+`ce8ac79` and retain five verified launches at `2a5fb8c` for comparison.
+These identifiers refer to ICESEE commits.
 
 ## Inspect the comparison on a laptop
 
@@ -25,6 +25,10 @@ git rev-parse HEAD
 python scripts/benchmarks/archive_pig_first.py
 python scripts/benchmarks/archive_pig_paired.py --from-annual
 python scripts/benchmarks/archive_pig_pool.py
+python scripts/benchmarks/archive_pig_paired.py --surface-band --from-annual
+python scripts/benchmarks/archive_pig_bounded.py
+python scripts/benchmarks/archive_pig_long.py
+python scripts/benchmarks/archive_pig_consistency.py
 python scripts/benchmarks/plot_pig_background.py
 python scripts/benchmarks/plot_pig_followups.py
 jupyter lab applications/icepack_model/examples/idealized_pig/read_results.ipynb
@@ -106,7 +110,7 @@ checkpoint_every: 20
 checkpoint_keep_last: 0
 ```
 
-Change only `pig_background_thickness_sd_m` to 100 for the stress
+For the initial geometry, change only `pig_background_thickness_sd_m` to 100 for the stress
 experiment. Varying `pig_initial_thickness_sd_m` would change ensemble
 spread as well. The estimates use a fixed initial draft profile with a
 linear ramp from 450 to 500 m depth and a moving area of floating ice.
@@ -298,8 +302,9 @@ the floor.
   the adjustment again.
 
 Keep each child outside its parent. These options leave the default
-filter unchanged. Run the restart experiments separately. Two sampling seeds
-share one synthetic survey realization. The comparison does not establish
+filter unchanged. Run the restart experiments separately. Two long-run seeds
+and two additional EnKF seeds share one survey realization. These
+experiments do not establish
 general performance under different observational errors, uncertain beds
 or an independently specified melt law.
 
@@ -312,6 +317,20 @@ surveys through year 25. Results differed between 10 m seeds, and all
 four LETKF forecasts had larger thickness error at year 17. Use a
 paired replay when considering a change. A large initial innovation
 can justify a closer look. It does not identify which parameter to hold.
+
+Check a proposed change with new ensemble draws before relying on it.
+For two [additional 100 m EnKF starts](../paper/evidence/pig-enkf-replication.csv),
+deferring the first melt estimate lowered pooled thickness RMSE from
+7.23 to 3.87 m at year 17 and from 6.16 to 1.96 m at year 19. The
+elevation residual against the next survey also fell in each pair.
+After the updates, both estimated flotation contours lay farther from
+the reference on both dates. For seed 401 at year 17, speed RMSE rose
+from 5.86 to 15.86 m/yr. Keep these physical checks alongside the
+thickness score. The new runs end at year 19.
+
+![Predictions before two successive surveys in four EnKF stress tests](../paper/figures/pig-followup-replication.png)
+
+### Check the uncertainty on melting ice
 
 The member-trend experiment starts separately from the original analyses.
 It lowers forecast thickness RMSE in seven of eight paired cases.
@@ -331,3 +350,144 @@ For a real glacier, define the region of interest from independent data
 or a documented physical mask and assess it separately. The positive
 reference melt mask in this example is available only for synthetic
 verification.
+
+### Test ice geometry at the final survey
+
+Check the bed and the density ratio before translating an elevation
+difference into a thickness change. In this idealized model, let
+`f = 1 - ice_density / water_density`. The surface of ice of thickness
+`h` over a bed at elevation `b` is the larger of `h + b` and `f h`.
+Consequently an elevation `s` implies the smaller of `s - b` and `s / f`
+for thickness. On floating ice, dividing by a small freeboard fraction
+can amplify a modest elevation error.
+
+The optional geometry adjustment works as follows.
+
+1. Convert the final elevation plus and minus three reported measurement
+   standard deviations into a thickness interval. Apply the 30 m floor.
+2. Move the mean to the nearest point in the interval by adding the
+   same increment to each member. Limit any downward movement so the
+   thinnest member stays at or above the floor. Some means can therefore
+   remain outside the interval. This step preserves member differences
+   in thickness at launch.
+3. Recompute the surface, flotation, friction and velocity. Retain the
+   inferred melt amplitude on the revised floating area. Continue with
+   the original forcing sequence. Compare against an unchanged restart.
+4. Check the `bounded_surface` entry in the solver log for the number
+   of affected and limited nodes and the maximum and RMS shifts.
+   Review the [integrated change in volume](../paper/evidence/pig-bounded-launch.csv)
+   and the subsequent velocity, flotation and melt errors.
+
+The most affected run was 100 m LETKF with seed 137. The largest
+thickness shift was 303 m. Six nodes remained outside the target range.
+The change added 1.50 km³ of ice at launch. This adjustment reuses a
+survey that has already entered the analysis. It can change mass and
+omits uncertainty in the bed, firn and density. Use it as a sensitivity
+test on this synthetic problem. Independent observations and a justified
+error model are needed before using such a constraint on field data.
+
+In the [five-year comparison](../paper/evidence/pig-bounded-summary.csv)
+the constrained runs had lower thickness error at each of the five
+annual dates in all eight pairs. At 100 m displacement, pooling both
+seeds gave 1.26 to 0.65 m for EnKF and 2.21 to 1.04 m for LETKF. The
+reduction was smaller at 10 m. All eight pairs had smaller elevation
+error and contour distance. Only two had smaller speed error and four
+had smaller melt error. Thickness spread divided by RMSE increased in
+every pair.
+
+### Check whether a gain lasts
+
+Use the same forecast leads in the original and constrained runs.
+A five-year reduction can disappear over a longer forecast. The
+[annual scores](../paper/evidence/pig-long-annual.csv) include every
+year from 66 to 82. The [window summaries](../paper/evidence/pig-long-summary.csv)
+also give the last 12 years separately. Each value below is thickness
+RMSE in metres, pooling squared errors over both seeds, nodes and years
+before taking the square root.
+
+| Displacement | Filter | Original 66–82 | Constrained 66–82 | Reduction | Original 71–82 | Constrained 71–82 |
+|---|---|---:|---:|---:|---:|---:|
+| 10 m | EnKF | 1.437 | 1.424 | 0.9% | 1.648 | 1.646 |
+| 10 m | LETKF | 1.238 | 1.228 | 0.8% | 1.426 | 1.420 |
+| 100 m | EnKF | 2.259 | 1.472 | 34.9% | 2.564 | 1.701 |
+| 100 m | LETKF | 2.924 | 1.810 | 38.1% | 3.175 | 2.048 |
+
+![Original and constrained forecasts for both sampling seeds](../paper/figures/pig-followup-long.png)
+
+The solid and dashed curves nearly coincide in six panels. In the
+100 m case, seed 137 benefited most. Its thickness RMSE decreased by
+about 46% in each filter. For seed 211 the corresponding gains were
+1.0% and 1.3%. The constrained result was closer to the reference on
+101 of 136 paired dates. The [overlap check](../paper/evidence/pig-long-overlap.csv)
+found the same member fields with 12 and 48 ranks for the first five
+years. Those dates are counted once.
+
+Do not treat the two filters as independent evidence for the same
+geometry. Each shares the same background draw and survey file. Keep
+the differences by seed and compare the late forecast window separately.
+The experiment isolates the year-65 adjustment from the member-trend
+and first-survey tests. There is no experiment here that combines them.
+
+### Check total ice volume separately
+
+Integrate each member's thickness over the mesh, then calculate the
+ensemble mean volume. Report the signed difference from the reference
+and its RMS over the forecast period. Overestimates and underestimates
+can cancel in the integral. Also inspect a spatial error measure that
+retains the magnitude of local errors.
+
+A useful check is to compare the RMS error of total volume with a sum
+of absolute local errors weighted by area. For a linear triangular mesh
+the area associated with each node is one third of the total area of its
+adjacent triangles. Keep both signs when calculating the volume integral.
+For example, an excess of 2 km³ in one region and a deficit of 2 km³
+in another give zero net error. Correcting the deficit alone makes the
+regional field more accurate while leaving a net excess of 2 km³.
+
+The [volume archive](../paper/evidence/pig-long-volume.csv) reports
+each ensemble's mean and the 5th and 95th percentiles of the 48 member
+volumes. Compute these percentiles **after** integration to retain the
+spatial dependence within each member. Integrating percentiles computed
+separately at each location gives a different quantity.
+
+![Local thickness and volume errors under both forecast policies](../paper/figures/pig-followup-site.png)
+
+The left column shows the vertex with the largest recurring elevation
+departure for seed 137. In the original forecast the thickness there fell
+to 30 m. The constrained forecast ended at 630.65 m and the reference
+at 630.52 m. This point and its six neighbors accounted for about 74%
+of the reduction in squared thickness error. The middle column excludes
+just these seven points to show what happened elsewhere. The reported
+whole-glacier scores retain them.
+
+The right column shows that the original seed 137 forecast already
+overestimated total volume. Correcting the local thickness deficit
+increased the excess. Volume RMSE rose from 12.86 to 16.10 km³. Only
+three of the eight pairs improved in [volume RMSE](../paper/evidence/pig-long-volume-summary.csv).
+All nominal 90% intervals contained the reference volume on all 17
+dates. Their mean widths ranged from 135 to 155 km³.
+
+**When to use the adjustment.** Keep it off for routine forecasts.
+Test it separately if surface residuals persist and the surface operator
+is reliable. For a new case, specify the comparison before examining
+the outcomes. Check uncertainty on melting ice, total volume and speed
+alongside thickness. Vary the bed, survey errors and melt pattern
+independently. The [experiment record](../paper/pig-matched-reforecast.md)
+identifies the inputs, revisions, checks and limitations of this test.
+
+## Distinguish forecast verification from strong scaling
+
+Use the [LETKF strong-scaling study](../paper/letkf-strong-scaling.md)
+for the computational benchmark. It timed a fixed analysis separately
+from the forecast. With eight spatial ranks the Icepack replay achieved
+3.31 times the single-rank speed (41.4% efficiency) and the ISSM replay
+1.85 times (23.2%). Those replays used four and two members respectively.
+The 48-member experiments in this chapter assess forecast skill.
+
+For a fixed workload, divide the median single-rank time by the median
+time with the selected rank count to obtain speedup. Divide speedup by
+the rank count to obtain efficiency. Retain the model state, operator,
+ensemble size, processor type and timed steps for each comparison.
+The overlapping 12- and 48-rank forecasts establish numerical agreement.
+The two runs covered different durations and used different allocations,
+so their elapsed times alone cannot establish parallel efficiency.

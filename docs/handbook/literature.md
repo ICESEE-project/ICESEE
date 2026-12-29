@@ -63,5 +63,3 @@ Read these studies alongside the [Pine Island forecast chapter](pine-island-fore
 | [Amdahl (1967), Validity of the single processor approach](https://doi.org/10.1145/1465482.1465560) | What limits speedup for a fixed workload? | Provides context for root analysis, communication, synchronization and I/O costs that do not decrease with independent forecast work. |
 | [Gustafson (1988), Reevaluating Amdahl's law](https://doi.org/10.1145/42411.42415) | How does speedup interpretation change when the workload grows? | Motivates an explicit definition of ensemble, spatial and observation scaling. It does not turn unequal-resource operational runs into a measured weak-scaling study. |
 | [h5py documentation, Virtual Datasets](https://docs.h5py.org/en/3.15.0/vds.html) | How can several source datasets appear as one logical array? | Explains why the Mode-2 history view needs its backing files. This documentation version does not identify the h5py version used by the recorded experiments. |
-
-The [parallelization chapter](parallelization-modes.md) connects these concepts to the actual ownership, collectives and storage used by each execution mode.
