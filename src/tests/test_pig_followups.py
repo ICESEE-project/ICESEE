@@ -145,3 +145,41 @@ def test_corrected_geometry_study_uses_only_unclipped_launches():
                 assert value == pytest.approx(float(r["h_rmse"]))
     finally:
         plt.close(fig)
+
+
+def test_long_plot_has_the_two_matched_curves_for_every_start():
+    records = figures.read("pig-long-annual.csv")
+    fig = figures.plot_long()
+    try:
+        assert len(fig.axes) == 8
+        for ax, group in zip(fig.axes, figures.GROUPS):
+            assert len(ax.lines) == 2
+            for line, policy in zip(ax.lines, ("original", "bounded_long")):
+                rows = {int(r["year"]): float(r["h_rmse"]) for r in records
+                        if (r["sd"], r["seed"], r["arm"], r["policy"]) == (*group, policy)}
+                assert len(rows) == 17
+                assert ax.get_ylim()[1] > max(rows.values())
+                assert list(line.get_xdata()) == list(range(66, 83))
+                np.testing.assert_allclose(line.get_ydata(), [rows[y] for y in range(66, 83)])
+    finally:
+        plt.close(fig)
+
+
+def test_local_figure_includes_volume_bias_and_excludes_only_seven_sites():
+    rows = figures.read("pig-long-site.csv")
+    fig = figures.plot_site()
+    try:
+        assert len(fig.axes) == 6
+        for i, seed in enumerate(("137", "211")):
+            for j, policy in enumerate(("original", "bounded_long")):
+                group = sorted((r for r in rows if (r["seed"], r["policy"]) == (seed, policy)),
+                               key=lambda r: int(r["year"]))
+                assert len(group) == 17 and all(r["neighbors"] == "6" for r in group)
+                for k, field in enumerate(("site_h", "outside_sse", "volume_bias_km3")):
+                    values = np.array([float(r[field]) for r in group])
+                    if k == 1:
+                        values = np.sqrt(values / (54123-7))
+                    line = fig.axes[3*i+k].lines[j+int(k != 1)]
+                    np.testing.assert_allclose(line.get_ydata(), values)
+    finally:
+        plt.close(fig)

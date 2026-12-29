@@ -175,9 +175,113 @@ def plot_replication():
     return fig
 
 
+def plot_long():
+    """Show the annual errors without counting the five repeated years twice."""
+    records = read("pig-long-annual.csv")
+    lookup = {(r["sd"], r["seed"], r["arm"], r["policy"], int(r["year"])): float(r["h_rmse"])
+              for r in records}
+    if len(lookup) != len(records) or len(records) != 272:
+        raise ValueError("Expected the eight complete paired forecasts")
+    fig, axes = plt.subplots(2, 4, figsize=(15, 7.3), sharex=True, sharey="row")
+    fig.subplots_adjust(left=.08, right=.978, top=.775, bottom=.137, hspace=.29, wspace=.145)
+    fig.text(.025, .919, "Thickness after the last survey", fontsize=19, color=INK, weight="bold")
+    fig.text(.025, .855, "Ensemble-mean RMSE in metres. Shading marks the five years tested first. The following 12 years show whether the gain lasts.",
+             fontsize=11.7, color=TEXT)
+    fig.legend(handles=[Line2D([], [], color=c, marker=m, lw=2, ms=6, label=label)
+                        for label, c, m in STYLES.values()] +
+               [Line2D([], [], color=INK, lw=2, label=name, ls=style)
+                for name, style in (("Original", "--"), ("Constrained", "-"))],
+               bbox_to_anchor=(.991, .977), loc="upper right", ncol=4, frameon=False,
+               labelcolor=INK, fontsize=11.5, columnspacing=1.15)
+    years = list(range(66, 83))
+    for i, sd in enumerate(("10", "100")):
+        for j, (seed, arm) in enumerate((s, a) for s in ("137", "211") for a in STYLES):
+            label, color, marker = STYLES[arm]
+            ax = axes[i, j]
+            if i == 0:
+                ax.set_title(f"{label}   /   Seed {seed}", fontsize=12.5, color=color, weight="bold", pad=12)
+            if j == 0:
+                ax.set_ylabel(f"{sd} m start\nRMSE (m)", color=INK, fontsize=11.5, labelpad=9)
+            ax.axvspan(65.6, 70.5, color="#E9F1F5", zorder=-1)
+            for policy in ("original", "bounded_long"):
+                original = policy == "original"
+                ax.plot(years, [lookup[sd, seed, arm, policy, y] for y in years],
+                        c=color, lw=1.95, ls="--" if original else "-", marker=marker, ms=5,
+                        mfc="white" if original else color, markevery=2, alpha=.83 if original else 1.)
+            ax.set_xlim(65.6, 82.6)
+            ax.set_ylim(0, 1.09 * max(v for k, v in lookup.items() if k[0] == sd))
+            ax.set_xticks([66, 70, 74, 78, 82])
+            ax.grid(axis="y", lw=.72, color=LIGHT)
+            ax.tick_params(axis="both", color=LIGHT, labelsize=10, labelcolor=TEXT)
+            ax.spines[["top", "right", "left"]].set_visible(False)
+            ax.spines["bottom"].set_color(LIGHT)
+    fig.text(.53, .041, "Model year", ha="center", fontsize=12, color=INK)
+    return fig
+
+
+def plot_site():
+    """Resolve local thickness, the remaining mesh and signed volume error."""
+    from math import sqrt
+    data = read("pig-long-site.csv")
+    by_key = {(r["seed"], r["policy"], int(r["year"])): r for r in data}
+    if len(data) != 68 or len(by_key) != 68:
+        raise ValueError("Expected two complete pairs of fixed-site forecasts")
+    fig, axes = plt.subplots(2, 3, figsize=(14.7, 7.2), sharex=True)
+    fig.subplots_adjust(left=.104, right=.976, top=.773, bottom=.124, hspace=.25, wspace=.26)
+    fig.text(.023, .919, "Where did the thickness error change?", fontsize=18, color=INK, weight="bold")
+    fig.text(.023, .851, "100 m LETKF starts. The middle column excludes vertex 30879 and its six neighbors. Volume includes the full mesh.",
+             fontsize=11.7, color=TEXT)
+    legend = []
+    years = list(range(66, 83))
+    for i, seed in enumerate(("137", "211")):
+        for j, heading in enumerate(("Thickness at 30879 (m)", "Remaining mesh RMSE (m)", "Volume error (km³)")):
+            ax = axes[i, j]
+            if i == 0:
+                ax.set_title(heading, fontsize=12.5, loc="left", pad=13, color=INK, weight="bold")
+            if j == 0:
+                ax.set_ylabel(f"Seed {seed}", labelpad=11, fontsize=12, weight="bold", color=INK)
+                truth = [float(by_key[seed, "original", y]["site_ref"]) for y in years]
+                ref, = ax.plot(years, truth, color="#207567", lw=4.2, label="Reference")
+                if i == 0:
+                    legend.append(ref)
+            if j == 2:
+                ax.axhline(0, c=TEXT, lw=1.15, ls=(0, (2, 2)))
+            for policy, label, color, marker in (("original", "Original", "#465E76", "o"),
+                                                  ("bounded_long", "Constrained", "#BA460A", "^")):
+                values = []
+                for y in years:
+                    r = by_key[seed, policy, y]
+                    outside = sqrt(float(r["outside_sse"])/(54123 - 1 - int(r["neighbors"])))
+                    values.append((float(r["site_h"]), outside, float(r["volume_bias_km3"]))[j])
+                line, = ax.plot(years, values, label=label, color=color, lw=1.85, marker=marker, ms=5.7,
+                                mfc="white" if policy == "original" else color,
+                                markevery=(0 if policy == "original" else 1, 2),
+                                ls="--" if policy == "original" else "-")
+                if i == 0 and j == 0:
+                    legend.append(line)
+            ax.set_xlim(65.6, 82.6)
+            if j == 0 and i == 0:
+                ax.set_ylim(0, 700)
+            if j == 0 and i == 1:
+                ax.ticklabel_format(axis="y", useOffset=False)
+            if j == 1:
+                ax.set_ylim(bottom=0)
+            ax.locator_params(axis="y", nbins=5)
+            ax.set_xticks([66, 70, 74, 78, 82])
+            ax.grid(axis="y", lw=.8, color=LIGHT)
+            ax.tick_params(colors=TEXT, labelsize=10, length=0, pad=6)
+            ax.spines[["top", "right", "left"]].set_visible(False)
+            ax.spines["bottom"].set_color(LIGHT)
+    fig.legend(handles=legend, bbox_to_anchor=(.988, .978), loc="upper right", ncol=3, frameon=False,
+               labelcolor=INK, fontsize=11.5)
+    fig.text(.54, .037, "Model year", ha="center", color=INK, fontsize=12)
+    return fig
+
+
 if __name__ == "__main__":
     for label, draw in (("first", plot_first), ("errors", plot_errors), ("uncertainty", plot_uncertainty),
-                        ("replication", plot_replication), ("bounded", plot_bounded)):
+                        ("replication", plot_replication), ("bounded", plot_bounded),
+                        ("long", plot_long), ("site", plot_site)):
         figure = draw()
         for fmt in ("pdf", "png"):
             figure.savefig(PAPER/f"figures/pig-followup-{label}.{fmt}", dpi=165)

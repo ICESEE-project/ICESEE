@@ -427,5 +427,169 @@ before obtaining any year-82 treatment results. Keep the two 100 m LETKF
 runs already launched and add the other six with the same settings.
 This avoids relying on the most promising case. The 100 m LETKF subset
 remains identifiable in the tables. Apply the same endpoints and overlap
-check to all eight pairs. The vertex and volume analysis remains limited
-to the two 100 m LETKF starts. All extensions are exploratory.
+check to all eight pairs. The initial plan limits the vertex and volume
+analysis to the two 100 m LETKF starts. All extensions are exploratory.
+
+## Does the geometry adjustment last through year 82?
+
+The main gain persisted for **one of the two 100 m starts** in both
+filters. When both seeds are pooled, the reduction in thickness RMSE
+over years 66–82 is 34.9% for EnKF and 38.1% for LETKF at 100 m, but
+only 0.9% and 0.8% at 10 m. The effect at 100 m is therefore sensitive
+to the particular initial geometry. The same result for two filters
+on the same initial draw is not an independent replication.
+
+The table shows thickness RMSE in metres, original → constrained.
+The second window excludes the five years examined first. It still
+uses the same trajectories. The year-82 column shows only the final
+annual state.
+
+| Scale | Seed | Filter | Years 66–82 | Years 71–82 | Year 82 |
+|---|---:|---|---:|---:|---:|
+| 10 m | 137 | EnKF | 1.427 → 1.416 | 1.641 → 1.641 | 1.8030 → 1.7958 |
+| 10 m | 137 | LETKF | 1.193 → 1.185 | 1.378 → 1.373 | 1.4677 → 1.4662 |
+| 10 m | 211 | EnKF | 1.447 → 1.432 | 1.654 → 1.652 | 1.7133 → 1.7165 |
+| 10 m | 211 | LETKF | 1.280 → 1.269 | 1.473 → 1.466 | 1.5014 → 1.5011 |
+| 100 m | 137 | EnKF | 2.861 → 1.532 | 3.241 → 1.774 | 3.3318 → 1.9049 |
+| 100 m | 137 | LETKF | 3.851 → 2.086 | 4.145 → 2.335 | 4.2316 → 2.3431 |
+| 100 m | 211 | EnKF | 1.423 → 1.409 | 1.625 → 1.624 | 1.6565 → 1.6585 |
+| 100 m | 211 | LETKF | 1.505 → 1.485 | 1.727 → 1.715 | 1.7459 → 1.7423 |
+
+![Annual thickness errors through year 82 for all eight starts](figures/pig-followup-long.png)
+
+Over years 71–82 alone, pooled thickness error at 100 m fell from
+2.564 to 1.701 m for EnKF and from 3.175 to 2.048 m for LETKF. The
+other six cases outside 100 m seed 137 improved by less than 1% each
+in this late window. The constrained forecast was better at 101 of
+136 paired dates, including all 40 dates at years 66–70. It had a
+slightly larger error at year 82 in both EnKF runs with seed 211.
+The [annual records](evidence/pig-long-annual.csv) and
+[window summaries](evidence/pig-long-summary.csv) retain these differences.
+The [overlap check](evidence/pig-long-overlap.csv) found zero absolute
+difference over every member and every field at the 40 repeated dates,
+including the five starts whose earlier forecasts needed no clipping.
+
+### Physical and probabilistic checks
+
+Each row pools the two seeds for years 66–82. Melt stops at year 81.
+Area refers to the RMS of the thickness error integrated over the
+mesh. Contour distance is a mean. The other columns are ensemble-mean
+RMSE.
+
+| Scale and filter | Area (m) | Elevation (m) | Speed (m/yr) | Velocity (m/yr) | Melt (m/yr) | Contour (m) |
+|---|---:|---:|---:|---:|---:|---:|
+| 10 m EnKF | 0.556 → 0.552 | 0.319 → 0.314 | 4.678 → 4.694 | 4.865 → 4.881 | 1.465 → 1.469 | 23.331 → 23.066 |
+| 10 m LETKF | 0.473 → 0.469 | 0.276 → 0.273 | 4.301 → 4.299 | 4.472 → 4.470 | 1.413 → 1.413 | 20.917 → 20.859 |
+| 100 m EnKF | 0.964 → 0.576 | 0.425 → 0.321 | 5.101 → 4.791 | 5.320 → 4.981 | 1.502 → 1.478 | 25.754 → 23.587 |
+| 100 m LETKF | 1.529 → 0.774 | 0.581 → 0.385 | 7.124 → 6.741 | 7.361 → 6.970 | 1.550 → 1.530 | 29.953 → 28.904 |
+
+The area-integrated thickness and elevation scores improved in all
+eight pairs. Speed, velocity and contour distance each improved in
+seven. Some changes were very small. The model surface balance residual
+remained zero. Melt improved in only three pairs. The 100 m reductions
+in pooled melt RMSE were 1.6% and 1.3% for EnKF and LETKF, respectively.
+
+Thickness CRPS improved in only three pairs and the ratio of thickness
+spread to error rose in all eight. At 100 m, the pooled ratio rose from
+2.36 to 3.63 for EnKF and 1.78 to 2.87 for LETKF. The original and
+revised 90% intervals covered every positive reference melt value in
+each pair. Mean widths were 17.5–19.6 m/yr. Only one pair had better
+CRPS on melting ice. These results do not establish calibration.
+
+### How much of the LETKF gain comes from one site?
+
+The [fixed-site comparison](evidence/pig-long-site.csv) tracks the
+100 m LETKF forecasts. Vertex 30879 was identified using a persistent
+elevation departure in seed 137. It is a diagnostic selected after
+examining earlier forecasts. In the original forecast the ice there
+thinned to the 30 m floor. At year 82 the reference was 630.52 m and
+the corrected prediction was 630.65 m. The correction is based on
+the survey, bed and model densities. The forecast never reads this
+reference thickness.
+
+Sum the squared errors over the 17 annual dates within each treatment.
+Of the reduction in that sum for seed 137, 56.3% occurred at vertex
+30879, 17.9% at its six edge neighbors and 25.7% on the remaining
+54,116 nodes. Percentages differ slightly from 100 due to rounding.
+The RMSE on those remaining nodes decreased from 2.655 to 2.086 m.
+The improvement is spatially concentrated but extends beyond the site.
+For seed 211, both forecasts already tracked the thickness at that
+location. The small net improvement comes from the rest of the mesh.
+
+![Thickness, error away from the selected site and signed ice volume error](figures/pig-followup-site.png)
+
+The right column shows a cost of the correction. The original ensemble
+mean for seed 137 already had too much ice globally, despite a severe
+local underestimate. RMS error of total volume rose from 12.86 to
+16.10 km³. At year 82 the signed error grew from +15.99 to +19.73 km³.
+For seed 211 the corresponding RMS decreased from 0.82 to 0.79 km³.
+Local thickness and integrated volume answer different questions.
+There is no independent volume measurement in this experiment that
+would justify imposing the synthetic reference volume on the analysis.
+
+### Can a lower thickness RMSE coincide with worse volume estimates?
+
+Yes. After observing the preceding discrepancy we extended the volume
+check to both filters and both scales. Compute each member's total
+volume by integrating its piecewise-linear thickness. Subtract the
+reference from the ensemble mean and take the RMS across years. Also
+compute the area-weighted sum of **absolute nodal errors** at each date
+using one third of each triangle's area per adjacent vertex. This last
+diagnostic ignores cancellation and uses a nodal quadrature rule.
+
+Across the eight pairs, total volume RMSE improved in only three.
+For 100 m seed 137, EnKF improved from 5.93 to 5.09 km³. For LETKF
+the mean absolute nodal volume error decreased from 29.33 to
+23.92 km³ while the RMS error of total volume increased. Cancellation
+of opposite signs accounts for the difference in interpretation.
+Every central 90% volume interval covered the reference. The widths
+averaged 135.4–154.2 km³ across individual runs. Inspect the
+[annual volume errors](evidence/pig-long-volume.csv) and
+[per-run volume scores](evidence/pig-long-volume-summary.csv) together.
+
+**Recommendation.** Keep the geometry adjustment optional. It recovered
+a severe local failure in one synthetic start. It did little for most
+other starting conditions. For an independent test, freeze the method
+before varying survey errors, bed uncertainty and the melt pattern.
+Assess mass using an independent constraint with a defensible uncertainty
+when one is available. A zero change in initial volume would preserve
+existing bias if the background volume were wrong. Do not tune to the
+reference or infer that the separate trend and geometry gains add.
+
+### Reproduce the extended forecasts
+
+Revision `ce8ac79` ran and scored all extensions. Each used four nodes
+with 12 ranks per node, one spatial rank per member and 48 members.
+Launch `prepare_pig_paired_forecast.py` with `--policy bounded_long`,
+`--sd` and `--seed` plus the project, source and new case paths.
+The project must contain the frozen inputs and parents named by
+`parent_case`. The example's `pig_melt_experiment.sbatch` accepts
+`--nodes=4 --ntasks=48 --ntasks-per-node=12` as **sbatch** options.
+Use one submission per arm. These timings include the forecast. They
+do not measure the strong scaling of a fixed LETKF analysis.
+
+| Scale | Seed | EnKF | EnKF scoring | LETKF | LETKF scoring |
+|---|---:|---:|---:|---:|---:|
+| 10 m | 137 | 17856297 | 17856305 | 17856298 | 17856306 |
+| 10 m | 211 | 17856300 | 17856307 | 17856301 | 17856308 |
+| 100 m | 137 | 17856302 | 17856309 | 17855846 | 17855849 |
+| 100 m | 211 | 17856303 | 17856311 | 17855848 | 17855850 |
+
+Jobs 17855944 (`5ec3091`) and 17856352 (`f258e4d`) checked the common
+five years. Job 17856250 (`38f2492`) partitioned the local errors.
+Jobs 17857744 and 17857755 (`63e1ff1`) integrated the volume errors
+for the 100 m and 10 m starts. The scripts check the forecast identity,
+source manifest, observation file, physical inputs and previous controls.
+To verify the published summaries and draw the figures, run
+
+```sh
+python scripts/benchmarks/archive_pig_long.py
+python scripts/benchmarks/archive_pig_consistency.py
+python scripts/benchmarks/plot_pig_followups.py
+```
+
+To import the PACE files instead, pass the score directory to both
+archive commands. Its `all-scores.txt` lists one job per line with scale,
+seed, policy, arm and score job ID. The `overlap-id.txt`, `remaining-id.txt`,
+`site-id.txt`, `volume-10-id.txt` and `volume-100-id.txt` files identify
+the auxiliary checks. The corresponding files are named `scores-<id>.csv`.

@@ -220,7 +220,7 @@ def test_paired_notebook_without_history(tmp_path, monkeypatch):
         assert not ns["read_history"] and not ns["figures"]
         figs = ns["comparison_figures"]
         assert set(figs) == {"history", "free_forecast", "physics", "amplitude",
-                             "first", "errors", "uncertainty", "bounded", "replication"}
+                             "first", "errors", "uncertainty", "bounded", "replication", "long", "site"}
         from ICESEE.scripts.benchmarks import plot_pig_background as bg
         amplitude = figs["amplitude"].axes[1]
         assert len(amplitude.collections) == 12
@@ -242,7 +242,7 @@ def test_paired_notebook_without_history(tmp_path, monkeypatch):
         exec("".join(optional["source"]), ns)
         assert {"annual", "rmse", "ratio", "crps", "coverage"} <= set(figs)
         assert sum("image/png" in o.get("data", {}) for c in json.loads(NOTEBOOK.read_text())["cells"]
-                   for o in c.get("outputs", [])) == 9
+                   for o in c.get("outputs", [])) == 11
         with (ROOT / "docs/paper/evidence/pig-reforecast.csv").open() as source:
             audit = list(csv.DictReader(source))
         assert len(audit) == 220
