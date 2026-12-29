@@ -59,3 +59,76 @@ both regardless of direction. Check year 19, survey residuals, speed,
 melt and the flotation contour as secondary outcomes. The same reference
 and observation errors are reused. These additional seeds check sensitivity
 to ensemble draws only. They do not create independent glacier scenarios.
+
+## Results for the original sampling seeds
+
+The ordinary-update replays for seed 137 reproduced all five fields
+exactly for all members at years 15, 16 and 17. All eight deferrals
+preserved thickness, surface and both velocity components exactly at
+the first analysis. A changed melt field was the only immediate
+difference among the five tracked variables. This isolates the treatment
+at year 15. The subsequent changes include dynamical feedback and the
+effect of retaining the deferred amplitude in the trend history.
+
+The pairs below show ordinary update → deferred update. The first and
+last thickness columns use the synthetic reference. The middle column
+compares the saved forecast with incoming surface elevation, including
+its measurement error. All three are RMSE in metres **before** the
+indicated survey.
+
+| Scale | Seed | Filter | Thickness at 17 | Elevation at 17 | Thickness at 25 |
+|---|---:|---|---:|---:|---:|
+| 10 m | 137 | EnKF | 1.501 → 1.831 | 0.436 → 0.504 | 0.938 → 0.754 |
+| 10 m | 211 | EnKF | 3.657 → 1.585 | 0.602 → 0.451 | 0.552 → 0.994 |
+| 10 m | 137 | LETKF | 0.985 → 1.659 | 0.360 → 0.418 | 0.519 → 0.612 |
+| 10 m | 211 | LETKF | 1.033 → 1.400 | 0.358 → 0.403 | 0.542 → 0.898 |
+| 100 m | 137 | EnKF | 18.133 → 6.263 | 3.461 → 2.905 | 2.617 → 2.045 |
+| 100 m | 211 | EnKF | 8.222 → 3.204 | 2.232 → 1.963 | 1.131 → 1.017 |
+| 100 m | 137 | LETKF | 7.139 → 7.265 | 2.834 → 2.844 | 3.457 → 3.441 |
+| 100 m | 211 | LETKF | 11.582 → 11.624 | 10.677 → 10.697 | 1.700 → 1.845 |
+
+![Impact of the first amplitude update on the year-17 and year-25 forecasts](figures/pig-followup-first.png)
+
+For 100 m EnKF, deferring the first amplitude update reduced year-17
+thickness RMSE by 65.5% and 61.0% and reduced melt RMSE from 9.91 to
+1.07 and from 4.21 to 0.98 m/yr. Incoming elevation residuals were
+smaller at every follow-up survey in these two cases. The benefit is
+smaller at year 25. The year-25 pre-update melt error increases in one
+case, and the post-update thickness error increases in the other.
+At 10 m the EnKF response changes sign across seeds. All four LETKF
+forecasts have larger thickness RMSE at year 17 with deferral.
+
+The RMS of the first normalized innovation was 0.63 and 0.83 at 10 m,
+compared with 6.12 and 5.11 at 100 m. In the latter cases 37.8% and
+26.5% of observed nodes had absolute normalized innovations above three.
+This describes an observable mismatch between the predicted surface and
+the survey. It does not identify its cause. The EnKF applied a global
+melt update to these residuals. LETKF already localized them. The
+different responses are consistent with excessive sensitivity of the
+global parameter update, but changing the whole filter also changes
+the analysis transform. These four cases cannot determine an automatic
+trigger threshold.
+
+## Verification and provenance
+
+The [annual states](evidence/pig-first-melt.csv) and
+[pre-update survey scores](evidence/pig-arriving-surveys.csv) are
+keyed to the [original states](evidence/pig-background-physics.csv).
+Preparation and integration used `bad4e44`, offline physical verification
+used `11b395c` and the survey-only comparison used `968bd65`. The
+analysis-enabled models loaded a file containing the external surveys.
+They never loaded the truth trajectory.
+
+| Scale | Seed | Treatment | EnKF job | LETKF job | Scoring job |
+|---|---:|---|---:|---:|---:|
+| 10 m | 137 | Defer | 17848304 | 17848305 | 17848368 |
+| 10 m | 211 | Defer | 17848299 | 17848300 | 17848366 |
+| 100 m | 137 | Defer | 17848297 | 17848298 | 17848365 |
+| 100 m | 211 | Defer | 17848301 | 17848302 | 17848367 |
+| 100 m | 137 | Replay | 17848306 | 17848307 | 17848369 |
+
+Job 17848454 verified 48 forecast and incoming-survey pairs. Jobs
+17849516 and 17849517 were partial checks. The archive excludes both.
+Use `python scripts/benchmarks/archive_pig_first.py` to verify the
+published tables. Supply the directory containing `score-ids.txt`,
+`next-id.txt` and the six score CSVs to rebuild from the PACE record.

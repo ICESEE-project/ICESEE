@@ -31,6 +31,108 @@ reference melt. Distinguish lower mean error from calibrated uncertainty.
 All comparisons reuse one synthetic observation realization and a known
 family of melt profiles. These are retrospective sensitivity experiments.
 
+## Forecast results
+
+We checked 17 annual states per continuation. The two 12-rank replays
+reproduced the 16-rank parent states exactly for every member, variable
+and year. No further analysis entered any forecast. The trend policy
+changes how members extrapolate melt, how residuals decay and how noise
+is added. These runs estimate their combined effect.
+
+| Scale | Seed | EnKF original → trend (m) | LETKF original → trend (m) |
+|---|---:|---:|---:|
+| 10 m | 137 | 1.427 → 1.060 | 1.193 → 0.894 |
+| 10 m | 211 | 1.447 → 1.201 | 1.280 → 1.038 |
+| 100 m | 137 | 2.861 → 2.686 | 3.851 → 3.959 |
+| 100 m | 211 | 1.423 → 1.189 | 1.505 → 1.274 |
+
+Thickness RMSE decreases in seven of eight paired forecasts. The same
+seven improve under integration of the squared piecewise-linear error
+over the finite-element mesh. The table below pools squared errors
+over both seeds and all forecast years before taking square roots.
+Melt ends at year 81. Contour distance is an arithmetic mean.
+
+| Scale and filter | Thickness (m) | Elevation (m) | Speed (m/yr) | Melt (m/yr) | Contour distance (m) |
+|---|---:|---:|---:|---:|---:|
+| 10 m EnKF | 1.437 → 1.133 | 0.319 → 0.228 | 4.68 → 1.09 | 1.465 → 0.627 | 23.33 → 8.12 |
+| 10 m LETKF | 1.238 → 0.969 | 0.276 → 0.186 | 4.30 → 0.97 | 1.413 → 0.574 | 20.92 → 5.65 |
+| 100 m EnKF | 2.259 → 2.077 | 0.425 → 0.362 | 5.10 → 2.25 | 1.502 → 0.741 | 25.75 → 10.97 |
+| 100 m LETKF | 2.924 → 2.941 | 0.581 → 0.571 | 7.12 → 6.93 | 1.550 → 1.359 | 29.95 → 19.64 |
+
+![Forecast error with the original and member-trend policies](figures/pig-followup-errors.png)
+
+### Uncertainty and the exception
+
+CRPS uses the empirical member distribution at each node. Central 90%
+intervals use linearly interpolated 5th and 95th sample percentiles.
+Widths and coverage are node-date means. For conditional melt scores
+we pool over all node-dates with positive reference melt. This excludes
+most of the mesh and uses the reference only for verification. Nearby
+nodes and successive dates are dependent. These node counts do not
+measure the number of independent samples.
+
+* At 10 m the pooled thickness spread divided by RMSE declines from
+  3.67 to 1.74 for EnKF and from 4.02 to 1.71 for LETKF. Central 90%
+  intervals still cover more than 99% of node-dates.
+* At 100 m EnKF the ratio falls from 2.36 to 1.03, yet thickness
+  coverage is 99.8%. At year 82 for seed 137, one vertex (39816)
+  accounts for 81.9% of thickness squared error. An aggregate spread
+  ratio near one can coexist with very different local errors.
+* At 100 m LETKF the ratio falls from 1.78 to 0.65 and coverage from
+  92.1% to 72.9%. For seed 137 the year-65 mean melt amplitude was
+  81.75 m/yr and the continuation inherited a low estimate. The six
+  recent amplitudes imply small short-term variability despite this
+  persistent offset. Narrowing around a biased estimate can exclude
+  almost the entire reference trajectory.
+
+For that last seed and filter, whole-domain melt coverage under the
+trend policy is **89.76%**. However, 89.11% of node-dates have identical
+values across the ensemble. At nodes with positive reference melt,
+coverage is **5.77%** (5,428 of 94,121), all at year 66. No positive
+reference rate lies within the central interval at years 67–81. Mean
+interval width there falls from 19.52 to 1.99 m/yr and CRPS worsens
+from 1.63 to 1.90 m/yr. The other seed retains full coverage on melting
+ice. Pooling just the two seeds conceals the severity of this failure.
+
+At year 81 in the 100 m seed 137 continuations, the largest thickness
+errors occur at different nodes. At 39816 (EnKF) and 30879 (LETKF), all
+48 members have positive melt and the mean thickness is at the 30 m
+floor. The reference has zero melt and thicknesses of 659 and 631 m
+respectively. These nodes were identified from the errors after the run.
+No nodes were removed or corrected. A practical investigation should
+check local geometry, mask transitions and sparse spatial support before
+relying on a domain-mean metric.
+
+![Probability scores and central interval coverage](figures/pig-followup-uncertainty.png)
+
+### Reproducibility
+
+Preparation and solver revision `073133c` pins the year-65 manifests.
+Scoring revision `6067ed5` checks child files and forecasts. The
+[annual table](evidence/pig-matched-annual.csv) has 306 rows for eight
+original forecasts, eight trend forecasts and two replay controls.
+Both scoring jobs that read a given original must agree before the
+duplicate is removed. Job 17848167 was a partial check and is excluded.
+
+| Scale | Seed | Policy | EnKF | LETKF | Score |
+|---|---:|---|---:|---:|---:|
+| 10 m | 137 | Trend | 17847896 | 17847897 | 17847956 |
+| 10 m | 211 | Trend | 17847889 | 17847890 | 17847954 |
+| 100 m | 137 | Trend | 17847887 | 17847888 | 17847953 |
+| 100 m | 211 | Trend | 17847891 | 17847894 | 17847955 |
+| 100 m | 137 | Replay | 17847899 | 17847900 | 17847958 |
+
+To rebuild [pooled and per-seed scores](evidence/pig-matched-summary.csv)
+and the figures from the repository, run
+
+```sh
+python scripts/benchmarks/archive_pig_paired.py --from-annual
+python scripts/benchmarks/plot_pig_followups.py
+```
+
+Replace `--from-annual` with the directory containing `score-ids.txt`
+and the five scoring CSVs to rebuild the annual file from PACE.
+
 ## Exploratory combination after inspecting the forecast errors
 
 One 100 m LETKF case had 5.8% coverage on melting ice under the trend
