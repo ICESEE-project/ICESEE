@@ -330,6 +330,74 @@ The first launches and scoring used `2a5fb8c`. Bounded reruns, scoring
 and the final launch audit used `b6b8810`. All forecasts used 12 ranks
 on a single node. The earlier replay checks covered that rank count.
 
+### Five-year results
+
+The bounded adjustment improved thickness RMSE for both filters, both
+scales and both seeds at each of the five dates. These are 40 paired
+annual scores sharing starts and observations. They do not represent
+40 independent experiments. The table compares original → constrained
+RMSE in metres. The five-year columns pool squared errors before taking
+the square root.
+
+| Scale | Seed | EnKF 66–70 | EnKF at 70 | LETKF 66–70 | LETKF at 70 |
+|---|---:|---:|---:|---:|---:|
+| 10 m | 137 | 0.680 → 0.599 | 0.906 → 0.841 | 0.535 → 0.499 | 0.748 → 0.717 |
+| 10 m | 211 | 0.741 → 0.651 | 0.991 → 0.913 | 0.606 → 0.561 | 0.843 → 0.804 |
+| 100 m | 137 | 1.617 → 0.655 | 2.315 → 0.924 | 3.033 → 1.308 | 3.562 → 1.751 |
+| 100 m | 211 | 0.737 → 0.646 | 0.979 → 0.905 | 0.733 → 0.662 | 1.003 → 0.944 |
+
+![Five-year geometry, speed and melt scores](figures/pig-followup-bounded.png)
+
+In the 100 m LETKF start with seed 137, forecast thickness RMSE after
+the adjustment rose from 0.61 m at year 66 to 1.75 m at year 70. The
+untreated error grew from 2.50 to 3.56 m over those dates. The absolute
+gain diminished but remained 1.81 m at year 70. The other seed had a
+much smaller gain. At 10 m, pooling both seeds gives 12% lower thickness
+RMSE for EnKF and 7% lower for LETKF. At 100 m, the corresponding
+reductions were 48% and 53%.
+
+The following scores pool both seeds. The area column integrates squared
+thickness error for linear finite elements. Speed and vector velocity
+are distinct diagnostics. Contour distance is an unsigned mean over
+dates. All other columns are RMSEs.
+
+| Scale and filter | Area (m) | Elevation (m) | Speed (m/yr) | Velocity (m/yr) | Melt (m/yr) | Contour (m) |
+|---|---:|---:|---:|---:|---:|---:|
+| 10 m EnKF | 0.266 → 0.233 | 0.188 → 0.171 | 1.600 → 1.601 | 1.700 → 1.701 | 0.995 → 0.997 | 12.150 → 11.915 |
+| 10 m LETKF | 0.210 → 0.195 | 0.157 → 0.147 | 1.313 → 1.323 | 1.388 → 1.398 | 0.918 → 0.919 | 10.170 → 10.052 |
+| 100 m EnKF | 0.542 → 0.245 | 0.260 → 0.176 | 1.748 → 1.700 | 1.857 → 1.801 | 1.037 → 1.008 | 14.210 → 12.226 |
+| 100 m LETKF | 1.192 → 0.450 | 0.447 → 0.226 | 5.057 → 4.624 | 5.263 → 4.832 | 1.118 → 1.088 | 16.708 → 15.149 |
+
+The integrated thickness error, surface error and contour distance all
+improved in eight of eight pairs. The model surface balance residual
+was zero throughout. Speed RMSE fell in two pairs, vector velocity
+RMSE in three and melt RMSE in four. The shift addressed a geometric
+inconsistency. It did not consistently improve motion or forcing.
+
+Only three pairs improved in thickness CRPS. The thickness spread
+divided by RMSE increased in all eight to between 2.12 and 5.05.
+Even in the difficult 100 m LETKF case, the ratio rose from 0.92 to
+2.12. Its interval covered 90.8% of thickness values. All eight nominal
+90% melt intervals covered 100% of positive reference melt with mean
+widths from 10.60 to 12.65 m/yr. Active melt CRPS improved in only one
+case. The bounded treatment retains the original forcing policy. Its
+coverage therefore cannot be used to claim that the separate member-trend
+experiment recovered.
+
+The [initial archive](evidence/pig-surface-band-annual.csv) retains
+all 80 control and treatment rows, including the clipped trajectories.
+The [corrected reruns](evidence/pig-bounded-reruns.csv) contain 30 rows.
+The [final scores](evidence/pig-bounded-summary.csv) use the launch audit
+to select the five unaffected runs and three corrected reruns, matching
+each to the same original forecast. Twelve rows from the early checks
+(17855554, 17855556 and 17855558) matched the final archive. They add
+no samples. From the repository root, rebuild the two summaries with
+
+```sh
+python scripts/benchmarks/archive_pig_paired.py --surface-band --from-annual
+python scripts/benchmarks/archive_pig_bounded.py
+```
+
 ### Extension protocol for the two 100 m LETKF starts
 
 The first two years of the revised runs suggested a large improvement

@@ -92,3 +92,56 @@ def test_replication_preserves_initial_survey_and_tracks_two_new_pairs():
             assert 0 <= float(row[k]) < np.inf if year % 2 else not row[k]
         for k in ("gl_distance_m", "speed_rmse", "h_rmse", "melt_rmse", "forecast_amplitude"):
             assert 0 <= float(row[k]) < np.inf
+
+
+def test_launch_sensitivity_preserves_every_original_score():
+    from itertools import product
+    from ICESEE.scripts.benchmarks import archive_pig_paired as paired
+
+    annual = paired.read(paired.EVIDENCE/"pig-surface-band-annual.csv")
+    summary = paired.read(paired.EVIDENCE/"pig-surface-band-summary.csv")
+    checks = paired.read(paired.EVIDENCE/"pig-surface-band-launch.csv")
+    controls = {paired.key(r): r for r in paired.read(paired.EVIDENCE/paired.ANNUAL)}
+    cases = tuple(product(paired.SCALES, paired.SEEDS, ("surface_band",)))
+    scores = paired.summarize(annual, cases=cases, years=paired.YEARS[:5])
+    assert len(annual) == 80 and len(scores) == len(summary) == 24
+    assert len(checks) == len({r["anchor"] for r in checks}) == 8
+    assert {r["anchor"] for r in checks} == {r["anchor"] for r in annual}
+    for r in annual:
+        if r["policy"] == "original":
+            assert paired.same_control(r, controls[paired.key(r)])
+    for actual, expected in zip(scores, summary):
+        assert {k: str(v) for k, v in actual.items()} == expected
+    with pytest.raises(ValueError):
+        paired.summarize(annual[:-1], cases=cases, years=paired.YEARS[:5])
+
+
+def test_corrected_geometry_study_uses_only_unclipped_launches():
+    from ICESEE.scripts.benchmarks import archive_pig_bounded as b
+    launches = first.read(b.LAUNCH)
+    rows = first.read(b.ANNUAL)
+    summary = first.read(b.SUMMARY)
+    result = b.combine(launches, rows)
+    assert len(result) == len(summary) == 24
+    assert len(rows) == 30
+    for actual, expected in zip(result, summary):
+        assert {k: str(v) for k, v in actual.items()} == expected
+    with pytest.raises(ValueError, match="clipping"):
+        b.combine([dict(launches[0], clipped="1"), *launches[1:]], rows)
+    with pytest.raises(ValueError, match="Missing or duplicated"):
+        b.combine(launches, rows[:-1])
+    clipped = next(r for r in first.read(first.EVIDENCE/"pig-surface-band-annual.csv")
+                   if r["policy"] == "surface_band" and r["arm"] == "letkf"
+                   and r["sd"] == "100" and r["seed"] == "137")
+    fake = dict(clipped, policy="bounded_surface")
+    with pytest.raises(ValueError, match="Reused earlier forecast"):
+        b.combine(launches, [fake if b.paired.key(r) == b.paired.key(fake) else r for r in rows])
+    fig = figures.plot_bounded()
+    try:
+        for i, group in enumerate(figures.GROUPS):
+            for j, policy in enumerate(("original", "bounded_surface")):
+                r, = [r for r in summary if (r["sd"], r["seed"], r["arm"]) == group and r["policy"] == policy]
+                value = fig.axes[0].collections[2*i+j].get_offsets()[0, 0]
+                assert value == pytest.approx(float(r["h_rmse"]))
+    finally:
+        plt.close(fig)

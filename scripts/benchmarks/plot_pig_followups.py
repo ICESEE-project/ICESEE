@@ -112,6 +112,15 @@ def plot_first():
                     ("survey", "Elevation at 17 (m)", None), ("year25", "Thickness at 25 (m)", None)], pairs)
 
 
+def plot_bounded():
+    return graphic("Five years after the final elevation survey",
+                   "Years 66–70. Both runs use identical random forcing. Filled markers apply a one-time constraint to thickness at year 65.",
+                   "Constrained",
+                   [("h_rmse", "Thickness (m)", None), ("s_rmse", "Elevation (m)", None),
+                    ("speed_rmse", "Speed (m/yr)", None), ("melt_rmse", "Melt (m/yr)", None)],
+                   matched("pig-bounded-summary.csv", "bounded_surface"))
+
+
 def replication_pairs():
     """Pair the four EnKF starts against their own untreated forecasts."""
     old = {(r["seed"], r["year"]): r for r in read("pig-background-physics.csv")
@@ -168,7 +177,7 @@ def plot_replication():
 
 if __name__ == "__main__":
     for label, draw in (("first", plot_first), ("errors", plot_errors), ("uncertainty", plot_uncertainty),
-                        ("replication", plot_replication)):
+                        ("replication", plot_replication), ("bounded", plot_bounded)):
         figure = draw()
         for fmt in ("pdf", "png"):
             figure.savefig(PAPER/f"figures/pig-followup-{label}.{fmt}", dpi=165)
