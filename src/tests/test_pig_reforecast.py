@@ -149,3 +149,16 @@ def test_surface_band_handles_transition_and_replay():
     control = make_noise("replay")
     for k in range(4, 11):
         np.testing.assert_array_equal(control._increment(1, k, {}), projected._increment(1, k, {}))
+
+
+def test_surface_audit_distinguishes_clipping_and_infeasible_bands():
+    from ICESEE.applications.icepack_model.examples.idealized_pig.pace.audit_pig_surface_band import metrics
+    h = np.array([[30., 70.], [40., 40.]])
+    # First mean would move from 50 to 40. One member then falls below 30.
+    # Second survey is incompatible with even the minimum thickness.
+    r = metrics(h, np.zeros(2), np.array([37., 20.]), np.ones(2), .1, np.array([2., 3.]), 30.)
+    assert r["nodes"] == r["outside_after"] == 2
+    assert r["clipped"] == r["impossible"] == r["outside_feasible"] == 1
+    assert r["min_raw_h"] == 20.
+    assert r["volume_km3"] == pytest.approx(-40.e-9)
+    assert r["clipping_km3"] == pytest.approx(10.e-9)

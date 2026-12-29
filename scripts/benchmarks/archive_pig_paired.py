@@ -60,9 +60,9 @@ def key(row):
     return tuple(row[k] for k in INDEX)
 
 
-def grid(sd, seed, policy):
+def grid(sd, seed, policy, *, years=YEARS):
     return {(sd, seed, arm, p, y)
-            for arm, p, y in product(ARMS, ("original", policy), YEARS)}
+            for arm, p, y in product(ARMS, ("original", policy), years)}
 
 
 def same_control(a, b):
@@ -76,19 +76,19 @@ def same_control(a, b):
     return a.keys() == b.keys()
 
 
-def collect(source):
+def collect(source, *, cases=JOBS, years=YEARS):
     jobs = {}
     for line in (source/"score-ids.txt").read_text().splitlines():
         sd, seed, policy, job = line.split()
         case = sd, seed, policy
-        check(case in JOBS and case not in jobs and job.isdecimal() and job not in jobs.values(),
+        check(case in cases and case not in jobs and job.isdecimal() and job not in jobs.values(),
               f"Unexpected scoring job {line}")
         jobs[case] = job
-    check(len(jobs) == len(JOBS), "Missing scoring job")
+    check(len(jobs) == len(cases), "Missing scoring job")
     records = {}
-    for case in JOBS:
+    for case in cases:
         rows = read(source/f"scores-{jobs[case]}.csv")
-        expected = grid(*case)
+        expected = grid(*case, years=years)
         check(set(INDEX) <= rows[0].keys() and len(rows) == len(expected)
               and {key(r) for r in rows} == expected, f"Unmatched dates or policies for {case}")
         for r in rows:
@@ -132,12 +132,12 @@ def schema(shared):
     return metrics, terminal
 
 
-def verify(rows):
+def verify(rows, *, cases=JOBS, years=YEARS):
     old, shared = parents()
     anchors = json.loads(PINS.read_text())
     metrics, terminal = schema(shared)
     columns = set((*INDEX, *HASHES, *metrics, *DELTAS))
-    expected = set().union(*(grid(*case) for case in JOBS))
+    expected = set().union(*(grid(*case, years=years) for case in cases))
     check(all(r.keys() == columns for r in rows), "Unexpected matched forecast columns")
     check(len(rows) == len(expected) and {key(r) for r in rows} == expected,
           "Missing, duplicate or unexpected forecast")
@@ -203,11 +203,14 @@ def aggregate(rows):
     return out
 
 
-def summarize(rows):
-    verify(rows)
+def summarize(rows, *, cases=JOBS, years=YEARS):
+    verify(rows, cases=cases, years=years)
+    policies = ("original", *dict.fromkeys(c[2] for c in cases))
     summary = []
-    for sd, seed, arm, policy in product(SCALES, (*SEEDS, "pooled"), ARMS, ("original", "trend", "replay")):
-        if policy == "replay" and (sd, seed, policy) not in JOBS:
+    for sd, seed, arm, policy in product(SCALES, (*SEEDS, "pooled"), ARMS, policies):
+        if policy != "original" and (sd, seed, policy) not in cases and seed != "pooled":
+            continue
+        if policy == "replay" and seed == "pooled":
             continue
         group = [r for r in rows if r["sd"] == sd and r["arm"] == arm and r["policy"] == policy
                  and seed in ("pooled", r["seed"])]
@@ -220,10 +223,22 @@ if __name__ == "__main__":
     args = parser.add_mutually_exclusive_group(required=True)
     args.add_argument("source", type=Path, nargs="?")
     args.add_argument("--from-annual", action="store_true")
+    parser.add_argument("--surface-band", action="store_true",
+                        help="Compare the eight geometry adjustments with years 66–70 of the originals")
     options = parser.parse_args()
-    annual = read(EVIDENCE/ANNUAL) if options.from_annual else collect(options.source)
-    scores = summarize(annual)
+    settings = {}
+    if options.surface_band:
+        settings.update(cases=tuple(product(SCALES, SEEDS, ("surface_band",))), years=YEARS[:5])
+    study = "pig-surface-band" if options.surface_band else "pig-matched"
+    annual_file, summary_file = (EVIDENCE/f"{study}-{suffix}.csv" for suffix in ("annual", "summary"))
+    annual = read(annual_file) if options.from_annual else collect(options.source, **settings)
+    scores = summarize(annual, **settings)
+    if options.surface_band:
+        controls = {key(r): r for r in read(EVIDENCE/ANNUAL)}
+        for row in annual:
+            if row["policy"] == "original":
+                check(same_control(row, controls[key(row)]), "Original forecast scores differ")
     if not options.from_annual:
-        write(EVIDENCE/ANNUAL, annual)
-    write(EVIDENCE/SUMMARY, scores)
-    print(f"Verified {len(annual)} annual scores and {len(scores)} summaries")
+        write(annual_file, annual)
+    write(summary_file, scores)
+    print("Verified", len(annual), "annual scores and wrote", len(scores), "summaries")

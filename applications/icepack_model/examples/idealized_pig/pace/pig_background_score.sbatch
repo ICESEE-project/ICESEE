@@ -34,6 +34,9 @@ elif [[ ${1:-} == --replicate ]]; then
 elif [[ ${1:-} == --pool ]]; then
     program=score_pig_linear_pool
     shift
+elif [[ ${1:-} == --surface-audit ]]; then
+    program=audit_pig_surface_band
+    shift
 elif [[ ${1:-} == --departures ]]; then
     program=pig_survey_watch
     shift
