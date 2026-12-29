@@ -313,8 +313,9 @@ def resolve_stop_step(options):
     if (not np.isfinite(index) or stop <= 0 or index > nt
             or not np.isclose(index, round(index), rtol=0, atol=1e-8)):
         raise ValueError("run_stop_time must lie on the existing time grid within the forcing horizon")
-    if int(options.get("checkpoint_every", 1)) != 1:
-        raise ValueError("run_stop_time requires checkpoint_every=1 to preserve the stopping state")
+    every = int(options.get("checkpoint_every", 1))
+    if every < 1 or (int(round(index)) != nt and int(round(index)) % every):
+        raise ValueError("run_stop_time must coincide with a scheduled checkpoint")
     return int(round(index))
 
 

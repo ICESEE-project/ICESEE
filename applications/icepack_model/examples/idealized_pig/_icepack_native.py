@@ -597,7 +597,7 @@ class _IdealizedPigAdapter(IcepackNativeAdapter):
         )
 
 
-def _remap_depth_law(state, forecast_owned, ctx, floating, surface, thickness, step, options):
+def _remap_depth_law(state, forecast_owned, ctx, floating, surface, thickness, step, options, *, defer=False):
     """Fit on the geometry that carried the melt, then move to the new mask."""
     layout = state.registry.layout
     if forecast_owned is None or np.shape(forecast_owned) != (layout.owned_size,):
@@ -606,8 +606,13 @@ def _remap_depth_law(state, forecast_owned, ctx, floating, surface, thickness, s
     prior_h.dat.data[:] = forecast_owned[layout.local_slice("h")]
     prior_s.dat.data[:] = forecast_owned[layout.local_slice("s")]
     prior_floating = _recompute_floating(ctx, prior_s)
+    source = state.basal_melt
+    if defer:
+        # Keep this member's forcing, but transfer it onto its new floating area.
+        source = Function(ctx.Q)
+        source.dat.data[:] = forecast_owned[layout.local_slice("basal_melt_field")]
     _, amplitude = project_depth_law_melt(
-        state.basal_melt, prior_floating, ctx.Q, prior_s, prior_h, step, options)
+        source, prior_floating, ctx.Q, prior_s, prior_h, step, options)
     return depth_law_melt(amplitude, floating, ctx.Q, surface, thickness, step, options), amplitude
 
 
@@ -654,7 +659,8 @@ def finalize_analysis_state(state, forecast_owned, timestep, *, topology, icesee
     melt = state.basal_melt
     if melt_forecast_mode(icesee_kwargs) == "estimated_depth_law":
         melt, amplitude = _remap_depth_law(
-            state, forecast_owned, ctx, floating, s, h, int(timestep) + 1, icesee_kwargs)
+            state, forecast_owned, ctx, floating, s, h, int(timestep) + 1, icesee_kwargs,
+            defer=not force and icesee_kwargs.get("_defer_melt", False))
         if not force and "_analyzed_melt_amplitudes" in icesee_kwargs:
             icesee_kwargs["_analyzed_melt_amplitudes"][icesee_kwargs["analysis_member_id"]] = amplitude
     elif melt_forecast_mode(icesee_kwargs) == "estimated_field":

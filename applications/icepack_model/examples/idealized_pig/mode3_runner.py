@@ -488,6 +488,20 @@ def run_icepack_execution_mode_3(**icesee_kwargs):
     coverage_id = configuration_identity(icesee_kwargs)
     if coverage_id is not None:
         run_id += ":" + coverage_id
+    preanalysis = None
+    if icesee_kwargs.get("pig_preanalysis_checkpoint"):
+        from ._first_survey import preanalysis_parent
+        steps = observation_cycle_steps(active_indices, nt).tolist()
+        error = None
+        if world_rank == 0:
+            try:
+                preanalysis = preanalysis_parent(icesee_kwargs, run_id, steps)
+            except Exception as exc:
+                error = f"{type(exc).__name__}: {exc}"
+        preanalysis, error = world.bcast((preanalysis, error), root=0)
+        if error:
+            raise ValueError(error)
+        run_id += f":first-survey-v1:{preanalysis['policy']}:{preanalysis['sha']}"
     reforecast = None
     if icesee_kwargs.get("pig_reforecast_checkpoint"):
         from ._reforecast import ReforecastNoise, parent_state, reforecast_plan
@@ -533,6 +547,14 @@ def run_icepack_execution_mode_3(**icesee_kwargs):
             restore_id = reforecast["run_id"]
         elif plan.start_step < reforecast["start"] or plan.analyses_completed != reforecast["events"]:
             raise ValueError("Reforecast restart cannot precede the last analysis")
+    if preanalysis:
+        if not resume:
+            from pathlib import Path
+            plan = ResumePlan(True, Path(preanalysis["path"]), preanalysis["start"]-1,
+                              preanalysis["start"], 0, notes=("First-survey sensitivity",))
+            restore_id = preanalysis["run_id"]
+        elif plan.start_step < preanalysis["start"]:
+            raise ValueError("First-survey restart precedes its parent")
     checkpoints.report_plan(plan)
 
     trend = trend_settings(icesee_kwargs)
@@ -726,6 +748,8 @@ def run_icepack_execution_mode_3(**icesee_kwargs):
             do_analysis = (bool(icesee_kwargs.get("analysis_enabled", True)) and event_due
                            and observation_plan.columns[km].size > 0)
             icesee_kwargs["_analysis_event_active"] = bool(do_analysis)
+            icesee_kwargs["_defer_melt"] = bool(preanalysis and preanalysis["policy"] == "defer"
+                                                and do_analysis and analyses_completed == 0)
             if trend and do_analysis:
                 icesee_kwargs["_analyzed_melt_amplitudes"] = {}
             batches = []
@@ -879,6 +903,8 @@ def run_icepack_execution_mode_3(**icesee_kwargs):
                        "pig_thickness_analysis": thickness_policy,
                        "diagnostic_parent": fork,
                        **({"reforecast_parent_sha256": reforecast["sha"]} if reforecast else {}),
+                       **({"preanalysis_parent_sha256": preanalysis["sha"],
+                           "melt_update_deferred": icesee_kwargs["_defer_melt"]} if preanalysis else {}),
                        **mean_metadata,
                        **({"melt_amplitude_history": melt_history} if trend else {})},
             )
