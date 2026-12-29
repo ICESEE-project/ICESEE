@@ -132,3 +132,50 @@ Job 17848454 verified 48 forecast and incoming-survey pairs. Jobs
 Use `python scripts/benchmarks/archive_pig_first.py` to verify the
 published tables. Supply the directory containing `score-ids.txt`,
 `next-id.txt` and the six score CSVs to rebuild from the PACE record.
+
+## Replication on new 100 m EnKF starts
+
+Both new runs improved on the primary outcome. Across seeds 307 and
+401, prior thickness RMSE at year 17 fell from **7.23 to 3.87 m** (46%).
+At year 19 it fell from 6.16 to 1.96 m (68%). These are square roots of
+the mean of the two squared RMSEs. The original two seeds motivated the
+experiment and are excluded from those estimates.
+
+| Seed | Year | Thickness (m) | Elevation residual (m) | Melt (m/yr) | Speed (m/yr) | Contour distance (m) |
+|---|---:|---:|---:|---:|---:|---:|
+| 307 | 17 | 6.175 → 4.456 | 2.645 → 2.593 | 2.362 → 0.895 | 19.43 → 13.52 | 59.41 → 63.70 |
+| 307 | 19 | 3.052 → 1.559 | 0.809 → 0.711 | 1.510 → 0.534 | 8.56 → 6.95 | 57.55 → 57.63 |
+| 401 | 17 | 8.148 → 3.183 | 1.102 → 0.763 | 4.251 → 1.182 | 5.86 → 15.86 | 87.90 → 113.27 |
+| 401 | 19 | 8.159 → 2.295 | 1.126 → 0.766 | 4.326 → 1.047 | 10.43 → 6.68 | 72.81 → 82.09 |
+
+The arrows compare joint and deferred updates. Thickness and melt use
+the prior ensemble mean and the reference. Elevation uses the same
+prior and the arriving survey. Speed RMSE and mean contour distance
+use the **analysis after** each survey. Those two diagnostics reveal a
+tradeoff. Speed error increased sharply at year 17 for seed 401. The
+estimated flotation contour was farther from the reference at both
+dates for both seeds. Delaying a parameter update can improve a
+prediction without improving every component of the next analysis.
+
+![Thickness and melt predictions in the four 100 m EnKF pairs](figures/pig-followup-replication.png)
+
+At year 15 only the melt field changed between paired analyses.
+The inferred amplitude changed from 18.30 to 31.51 m/yr for seed 307
+and from 2.26 to 28.56 m/yr for seed 401. The reference was 34.63 m/yr.
+All four seeds improved in thickness and melt at years 17 and 19.
+Initial thickness RMSE was 106.23 and 122.45 m for the new starts.
+Maximum initial member speeds reached 23.8 and 46.7 km/yr, respectively.
+These are deliberately severe stress tests sharing one survey realization.
+The two new trajectories end at year 19. They do not establish a
+long-range benefit or a policy for LETKF.
+
+The [20 annual records](evidence/pig-enkf-replication.csv) include the
+six survey comparisons per seed, the initial and year-14 manifests,
+and the largest member differences at the first update. Preparation and
+execution used `47b6098` on 24 ranks. Job 17849705 at `0361abb` verified
+the input and checkpoint identities and equality of the first priors.
+
+| Seed | Parent through 14 | Joint update | Deferred update |
+|---|---:|---:|---:|
+| 307 | 17849667 | 17849670 | 17849671 |
+| 401 | 17849668 | 17849672 | 17849673 |

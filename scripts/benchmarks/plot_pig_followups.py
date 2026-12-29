@@ -1,4 +1,4 @@
-"""Visual comparisons of the two paired PIG interventions using archived scores."""
+"""Visual comparisons of paired PIG experiments using archived scores."""
 import csv
 from pathlib import Path
 
@@ -65,11 +65,11 @@ def graphic(title, caption, change, metrics, pairs):
     return fig
 
 
-def matched():
+def matched(file="pig-matched-summary.csv", treatment="trend"):
     data = {(r["sd"], r["seed"], r["arm"], r["policy"]): r
-            for r in read("pig-matched-summary.csv")}
+            for r in read(file)}
     return {group: {k: tuple(float(data[(*group, p)][k]) * (100 if k.endswith("coverage90") else 1)
-                              for p in ("original", "trend"))
+                              for p in ("original", treatment))
                     for k in ("h_rmse", "s_rmse", "speed_rmse", "melt_rmse", "h_crps", "h_ratio",
                               "h_coverage90", "active_coverage90", "active_crps", "active_ratio")}
             for group in GROUPS}
@@ -112,8 +112,63 @@ def plot_first():
                     ("survey", "Elevation at 17 (m)", None), ("year25", "Thickness at 25 (m)", None)], pairs)
 
 
+def replication_pairs():
+    """Pair the four EnKF starts against their own untreated forecasts."""
+    old = {(r["seed"], r["year"]): r for r in read("pig-background-physics.csv")
+           if r["experiment"] == "stress" and r["arm"] == "enkf"}
+    new = {(r["seed"], r["year"]): r for r in read("pig-first-melt.csv")
+           if r["sd"] == "100" and r["arm"] == "enkf" and r["policy"] == "defer"}
+    for r in read("pig-enkf-replication.csv"):
+        target = {"replay": old, "defer": new}[r["policy"]]
+        target[r["seed"], r["year"]] = r
+    return old, new
+
+
+def plot_replication():
+    before, after = replication_pairs()
+    fig, axes = plt.subplots(1, 4, figsize=(14, 4.55))
+    fig.subplots_adjust(left=.135, right=.98, bottom=.15, top=.665, wspace=.25)
+    fig.text(.026, .89, "EnKF  /  Delaying the first melt update", color=INK, weight="bold", fontsize=17)
+    fig.text(.026, .786, "Forecast RMSE just before the next two surveys. All four 100 m starts use the same observations. Lower values are better.",
+             color=TEXT, fontsize=11.5)
+    color = STYLES["enkf"][1]
+    fig.legend(handles=[Line2D([], [], color=color, marker="o", ls="none", ms=8, mec=color,
+                               mfc=face, mew=1.6, label=label)
+                        for face, label in (("white", "Joint update"), (color, "Deferred melt"))],
+               loc="upper right", bbox_to_anchor=(.986, .97), ncol=2, frameon=False,
+               labelcolor=INK, fontsize=11)
+    for j, ax in enumerate(axes):
+        year = "17" if j % 2 == 0 else "19"
+        metric, name = ("prior_h_rmse", "Thickness (m)") if j < 2 else ("prior_melt_rmse", "Melt (m/yr)")
+        ax.set_title(f"{name}  ·  Year {year}", loc="left", color=INK, fontsize=11.5, weight="bold", pad=12)
+        ax.spines[["left", "top", "right"]].set_visible(False)
+        ax.spines["bottom"].set_color(LIGHT)
+        ax.set_yticks([])
+        ax.tick_params(axis="x", colors=TEXT, labelsize=10, length=0, pad=8)
+        ax.grid(axis="x", color=LIGHT)
+        ax.axhspan(-.5, 1.5, color="#EEF5F8", zorder=-2)
+        ax.set_ylim(-.5, 3.5)
+        for seed, y in zip(("137", "211", "307", "401"), (3, 2, 1, 0)):
+            x, z = (float(t[seed, year][metric]) for t in (before, after))
+            ax.plot([x, z], [y, y], c=color, lw=1.9, zorder=2)
+            ax.scatter(x, y, s=91, fc="white", ec=color, lw=1.8, zorder=3)
+            ax.scatter(z, y, s=45, fc=color, ec="none", zorder=4)
+            if j == 0:
+                label = ("Original" if y > 1 else "Repeat") + "  ·  " + seed
+                ax.text(-.055, y, label, ha="right", va="center", color=TEXT,
+                        transform=ax.get_yaxis_transform(), fontsize=10.8)
+        if j % 2:
+            left = axes[j-1]
+            limit = max(left.get_xlim()[1], ax.get_xlim()[1]) * 1.04
+            for panel in (left, ax):
+                panel.set_xlim(0, limit)
+                panel.locator_params(axis="x", nbins=5)
+    return fig
+
+
 if __name__ == "__main__":
-    for label, draw in (("first", plot_first), ("errors", plot_errors), ("uncertainty", plot_uncertainty)):
+    for label, draw in (("first", plot_first), ("errors", plot_errors), ("uncertainty", plot_uncertainty),
+                        ("replication", plot_replication)):
         figure = draw()
         for fmt in ("pdf", "png"):
             figure.savefig(PAPER/f"figures/pig-followup-{label}.{fmt}", dpi=165)
