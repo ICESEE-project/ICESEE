@@ -1,11 +1,22 @@
 # Can annual surface surveys improve Pine Island Glacier forecasts?
 
-The annual experiment tests four outcomes in the 100 m displacement
-[stress case](pig-background-skill.md). All four annual EnKF simulations and their independent
-checks are complete through year 82. The matched annual LETKF comparison
-currently covers years 15–25.
+Annual elevation surveys **reduced EnKF forecast thickness RMSE by
+59.7% and increased LETKF forecast thickness RMSE by 34.3%** in the
+[100 m displacement experiment](pig-background-skill.md). The comparison
+uses a ten-year melt trend history in both schedules. All eight annual
+runs reached year 82 and passed independent checkpoint scoring. The
+forecasts cover years 66–82 without observation updates.
 
-![Thickness through assimilation and forecast, with errors in the fitted melt amplitude](figures/pig-cadence-baseline.png)
+![Independent forecast error by seed and filter](figures/pig-cadence-seeds.png)
+
+EnKF improved in both starts. LETKF improved in seed 211 but deteriorated
+in seed 137. Annual observations reduced early assimilation error for
+both filters. The two seeds, one observation realization and one melt law
+do not establish a general filter ranking or an optimal survey frequency.
+
+[Annual scores and diagnostics](evidence/pig-cadence-series.csv) ·
+[Window summaries by seed](evidence/pig-cadence-summary.csv) ·
+[Analysis notebook](../../applications/icepack_model/examples/idealized_pig/read_results.ipynb)
 
 ## EnKF through year 82
 
@@ -47,12 +58,81 @@ and inferred thickness can respond differently.
 
 **Melt amplitude and uncertainty remain unresolved.** During the free
 forecast, the primary annual schedule reduced spatial melt RMSE from
-1.502 to 1.348 m/yr. Amplitude RMSE changed only from 0.632 to 0.626 m/yr.
+1.502 to 1.348 m/yr. Amplitude RMSE changed only from 0.6322 to 0.6255 m/yr.
 It fell for seed 137 and rose for seed 211. Mean grounding-line distance
 fell from 25.75 to 15.72 m and speed RMSE from 5.101 to 4.228 m/yr.
 The nominal 90% thickness interval covered 99.9% of node and date
 pairs for the annual schedule. RMS spread was 4.336 m against 0.910 m
 error. The improved mean still comes with excessive ensemble spread.
+
+## LETKF through year 82
+
+![LETKF thickness and amplitude errors under the three survey schedules](figures/pig-cadence-letkf.png)
+
+Annual updates reduced early and middle errors relative to two-year
+surveys, but the estimates drifted in the last decade. Each of the six
+late updates reduced pooled thickness error relative to that day's
+forecast. Between visits the error grew by more than the corrections
+removed. Post-update error rose from 1.322 m at year 55 to 1.697 m at
+year 65. The fitted late slope was +0.0352 m/yr.
+
+| LETKF thickness | Every two years | Annual, 10-year trend | Annual, 5-year trend |
+| --- | ---: | ---: | ---: |
+| Years 15–25 RMSE (m) | 5.338 | 4.972 | 4.971 |
+| Years 35–45 RMSE (m) | 1.245 | 1.090 | 1.091 |
+| Years 55–65 before updates (m) | 1.825 | 1.533 | 1.519 |
+| Years 55–65 after updates (m) | 1.604 | 1.470 | 1.454 |
+| Year 65 RMSE (m) | 1.690 | 1.697 | 1.649 |
+| Years 66–82 RMSE (m) | 2.924 | 3.928 | 3.862 |
+| Years 66–82 RRMSE | 0.173% | 0.233% | 0.229% |
+| Years 66–82 linear growth (m/yr) | 0.0903 | 0.2290 | 0.2285 |
+| Year 82 RMSE (m) | 3.237 | 5.227 | 5.135 |
+
+**The seed reversal persists under area weighting.** With annual surveys
+and a ten-year trend, forecast RMSE rose from 3.851 to 5.457 m in seed
+137 and fell from 1.505 to 1.038 m in seed 211. The corresponding
+area-integrated errors changed from 2.084 to 2.705 m and from 0.577 to
+0.437 m. The pooled area-integrated error rose from 1.529 to 1.937 m.
+The shorter annual trend gave 1.902 m.
+
+**Where the thickness error grew.** In the primary annual run for seed
+137, nodes at the ends of mesh edges crossed by the reference grounding
+line accounted for 82.3% of the squared thickness error during the free
+forecast. At year 71 the largest absolute error was at vertex 30879.
+Estimated thickness reached the 30 m floor while the reference was
+633 m. By year 82 the largest error was at vertex 34696, with a 752 m
+estimate against a 30 m reference. The latter vertex accounted for 18.4%
+of that year's squared thickness error. The location of the largest error
+changes. These diagnostics identify where to examine local geometry and
+flotation, without establishing the cause. No sites were removed.
+
+**Parameter recovery differs from thickness skill.** Primary annual
+LETKF reduced forecast amplitude RMSE from 1.027 to 0.869 m/yr across
+both seeds, while the five-year history gave 0.651 m/yr. With the primary
+history, seed 137 improved from 1.419 to 1.185 m/yr and seed 211 worsened
+from 0.310 to 0.327 m/yr. Spatial melt RMSE changed little, from 1.550
+to 1.543 m/yr. Speed RMSE fell from 7.124 to 6.228 m/yr. Elevation RMSE
+rose from 0.581 to 1.144 m, and mean grounding-line distance rose from
+29.95 to 30.41 m.
+
+## How reliable were the forecasts?
+
+| Filter and survey history | Thickness RMSE (m) | RMS spread (m) | 90% interval coverage | CRPS (m) |
+| --- | ---: | ---: | ---: | ---: |
+| EnKF every two years | 2.259 | 5.337 | 99.87% | 0.382 |
+| EnKF annual, 10-year trend | 0.910 | 4.336 | 99.88% | 0.312 |
+| EnKF annual, 5-year trend | 0.934 | 4.335 | 99.88% | 0.315 |
+| LETKF every two years | 2.924 | 5.195 | 92.13% | 0.431 |
+| LETKF annual, 10-year trend | 3.928 | 4.459 | 98.33% | 0.413 |
+| LETKF annual, 5-year trend | 3.862 | 4.509 | 98.38% | 0.397 |
+
+The continuous ranked probability score (CRPS) averages the discrepancy
+between the empirical distribution and the reference at each node. Lower
+values indicate improvement. Squared error gives large local discrepancies
+more weight. For annual LETKF, CRPS improved even as thickness RMSE rose.
+Both annual filters covered more than 98% of reference values in nominal
+90% intervals. Check spatial calibration before using these intervals for
+decisions. No calibration parameters were fitted to the forecast period.
 
 ## Early assimilation through year 25
 
@@ -144,6 +224,8 @@ those same years as fresh validation. Two seeds and one realization of
 survey errors support a sensitivity study only.
 
 ## Benchmark before annual assimilation
+
+![Thickness through assimilation and forecast, with errors in the fitted melt amplitude](figures/pig-cadence-baseline.png)
 
 The figures below pool squared errors across nodes, shared dates and
 seeds 137 and 211 before taking the square root. The early interval includes
@@ -238,19 +320,36 @@ the first survey. Each score job depends on a successful solver exit.
 | 5 years | 137 | 17864970 | 17865062 | 17864971 | 17865063 |
 | 5 years | 211 | 17864972 | 17865064 | 17864973 | 17865065 |
 
+All eight solver jobs and their eight dependent score jobs exited
+successfully. Each simulation accepted 51 surveys, with no rejected
+analysis or forecast retry recorded. Every scoring job produced 68
+annual records. The final checks matched all 88 interim annual checkpoints
+through year 25, as well as the EnKF forecast archive. The pooled slopes
+in the tables fit the pooled error at each year. The summary CSV instead
+gives a separate slope for each seed.
+
 The PACE project directory contains `pig-annual-20261229` with the job
 lists, observation audit and score files. Each solver case is named
-`pig82-annual-5f523cb-100-<seed>-w<window>`. To rebuild after validation,
-copy the score CSVs and `score-jobs.txt` into one directory. Run the
+`pig82-annual-5f523cb-100-<seed>-w<window>`. The [eight original scoring files](evidence/pig-cadence-pace/score-jobs.txt)
+and their job list have identical SHA-256 digests on PACE and in the
+repository. To reproduce the comparison without a cluster, run the
 following from the repository with ICESEE importable, then execute the
 [results notebook](../../applications/icepack_model/examples/idealized_pig/read_results.ipynb).
 
 ```sh
+SCORES=docs/paper/evidence/pig-cadence-pace
+(cd "$SCORES" && shasum -a 256 --check SHA256SUMS)
 python scripts/benchmarks/archive_pig_cadence.py --directory "$SCORES"
 python -m ICESEE.scripts.benchmarks.plot_pig_cadence
 ```
 
-The importer requires 68 dates for all 14 trajectories. It checks the
+The importer joins the [original forecast diagnostics](evidence/pig-matched-annual.csv)
+by seed, filter and year, checking the manifest digest against the
+[stress experiment](evidence/pig-background-physics.csv). Area, probability
+and peak-error columns are available for every annual solver record and
+for biennial forecasts after year 65. They are blank where the matching
+control diagnostics are unavailable. The importer requires 68 dates for
+all 14 trajectories. It checks the
 schedule, reference, survey identity, first forecast and scales before
 writing the comparison. Calendar years 15–65 between shared survey dates
 are retained for diagnostics and excluded from the primary windows.

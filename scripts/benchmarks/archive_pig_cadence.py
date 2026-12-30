@@ -32,6 +32,9 @@ SCALES = tuple(f+"_ref_rms" for f in FIELDS)
 SCORES = tuple(f+"_rmse" for f in FIELDS) + ("gl_distance_m", "reference_amplitude", "amplitude_bias")
 BIASES = tuple(f+"_bias" for f in FIELDS) + ("forecast_amplitude",)
 PRIORS = ("prior_h_rmse", "prior_s_rmse", "prior_melt_rmse")
+DIAGNOSTICS = ("h_p1_rmse", "h_coverage90", "h_crps", "h_spread", "melt_spread",
+               "h_peak_node", "h_peak_error", "h_peak_ref", "h_peak_mean",
+               "h_peak_share", "gl_h_mse_fraction")
 META = ("year", "updates", "did_analysis", "manifest", "truth", "observations")
 
 
@@ -92,6 +95,17 @@ def archive(directory, evidence=EVIDENCE):
             check(key in groups, f"Unknown control {key}")
             groups[key][1].append(r)
 
+    # The biennial area and ensemble scores were calculated in a separate
+    # read of the same forecasts. Require the checkpoint digest before joining.
+    control = {}
+    for r in read(evidence/"pig-matched-annual.csv"):
+        if r["sd"] == "100" and r["policy"] == "original":
+            key = int(r["seed"]), r["arm"], int(r["year"])
+            check(key not in control, f"Duplicate control forecast {key}")
+            control[key] = r
+    check(control.keys() == set(product(annual.bg.SEEDS, annual.FILTERS, range(66, 83))),
+          "Incomplete control forecast diagnostics")
+
     series, summary, references = [], [], {}
     for (seed, arm, cadence), (job, rows) in groups.items():
         identity = dict(arm=arm, seed=seed, cadence=cadence)
@@ -100,6 +114,20 @@ def archive(directory, evidence=EVIDENCE):
         for r in rows:
             _verify(r, cadence, references)
             scores = {k: r.get(k, "") for k in META + SCORES + SCALES + BIASES + PRIORS}
+            year = int(r["year"])
+            source = r if job else None
+            if cadence == "biennial" and year >= 66:
+                source = control[seed, arm, year]
+                check(all(source[k] == r[k] for k in ("manifest", "truth", "observations")),
+                      "Control forecast identity changed")
+                match(source["h_rmse"], r["h_rmse"], "control thickness")
+            for k in DIAGNOSTICS:
+                value = source.get(k, "") if source else ""
+                if source and not (year == 82 and k == "melt_spread"):
+                    check(bool(value) and math.isfinite(float(value)), f"Missing diagnostic {k}")
+                    if k in ("h_coverage90", "h_peak_share", "gl_h_mse_fraction"):
+                        check(0 <= float(value) <= 1, f"Out of range {k}")
+                scores[k] = value
             series.append(dict(**identity, score_job=job, **scores))
         summary.extend(dict(**identity, **s) for s in pig_cadence_summary.summarize(rows))
 

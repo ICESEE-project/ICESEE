@@ -19,6 +19,7 @@ def write(path, rows):
 def archive_inputs(tmp_path):
     controls = tmp_path/"pig-background-physics.csv"
     shutil.copyfile(study.EVIDENCE/controls.name, controls)
+    shutil.copyfile(study.EVIDENCE/"pig-matched-annual.csv", tmp_path/"pig-matched-annual.csv")
     records = study.read(controls)
     jobs = []
     for job, (seed, window, arm) in enumerate(product(("137", "211"), (6, 11), ("enkf", "letkf")), 1):
@@ -34,6 +35,8 @@ def archive_inputs(tmp_path):
                 row[k] = "" if year == 82 and k == "melt_ref_rms" else year+1
             if year <= 65 and year % 2 == 0:
                 row.update(dict.fromkeys(study.PRIORS, 1))
+            for k in study.DIAGNOSTICS:
+                row.setdefault(k, "" if year == 82 and k == "melt_spread" else "0.5")
             rows.append(row)
         write(tmp_path/f"scores-{job}.csv", rows)
     (tmp_path/"score-jobs.txt").write_text("".join(jobs))
@@ -57,7 +60,7 @@ def test_reject_wrong_job_or_series_before_writing(archive_inputs):
     data = study.read(path)
     for key, value in (("seed", 137), ("window", 6), ("arm", "enkf"), ("observations", study.BIENNIAL),
                        ("truth", "a"*64), ("did_analysis", "False"), ("updates", 1), ("s_ref_rms", 1),
-                       ("prior_melt_rmse", ""), ("year", 15)):
+                       ("prior_melt_rmse", ""), ("h_coverage90", "1.02"), ("year", 15)):
         write(path, [data[0], dict(data[1], **{key: value}), *data[2:]])
         with pytest.raises(ValueError):
             study.archive(root, root)
@@ -69,3 +72,12 @@ def test_reject_wrong_job_or_series_before_writing(archive_inputs):
     with pytest.raises(ValueError, match="duplicate job"):
         study.archive(root, root)
     assert not list(root.glob("pig-cadence-*.csv"))
+
+def test_refuse_mismatched_diagnostics(archive_inputs):
+    path = archive_inputs/"pig-matched-annual.csv"
+    rows = study.read(path)
+    row = next(r for r in rows if r["policy"] == "original" and r["sd"] == "100")
+    row["manifest"] = "a"*64
+    write(path, rows)
+    with pytest.raises(ValueError, match="Control forecast identity"):
+        study.archive(archive_inputs, archive_inputs)

@@ -100,6 +100,42 @@ def plot_targets(arm=None, path=None):
     return fig
 
 
+def plot_forecast_seeds(path=EVIDENCE/"pig-cadence-series.csv"):
+    """Display matched changes by seed so the pooled effect cannot hide a reversal."""
+    fig, axes = plt.subplots(1, 2, figsize=(11.6, 4.8), sharey=True)
+    fig.subplots_adjust(left=.082, right=.965, bottom=.225, top=.715, wspace=.13)
+    fig.text(.038, .905, "Forecast thickness error by starting ensemble",
+             fontsize=17, weight="bold", color=INK)
+    fig.text(.038, .832, "Years 66–82 without observations   /   48 members   /   100 m stress test",
+             fontsize=11, color=SUB)
+    for ax, arm in zip(axes, ("enkf", "letkf")):
+        data = _load(path, arm)
+        for i, seed in enumerate(SEEDS):
+            for j, name in enumerate(("biennial", "annual-11")):
+                error = [float(data[name, seed, y]["h_rmse"]) for y in range(66, 83)]
+                if not np.isfinite(error).all():
+                    raise ValueError("Incomplete forecast")
+                value = np.sqrt(np.mean(np.square(error)))
+                label, color, _ = SCHEMES[name]
+                x = i+(j-.5)*.32
+                ax.bar(x, value, width=.29, color=color, label=label if i == 0 else None)
+                ax.text(x, value+.12, f"{value:.2f}", ha="center", color=INK, size=11)
+        ax.set_title(ARMS[arm][0], loc="left", size=13, color=INK, weight="bold")
+        ax.set_xticks([0, 1], [f"Seed {s}" for s in SEEDS])
+        ax.set_ylim(0, 6.2)
+        ax.set_axisbelow(True)
+        ax.grid(axis="y", color="#D7E1E6", linewidth=.8)
+        ax.spines[["top", "right", "left"]].set_visible(False)
+        ax.spines["bottom"].set_color("#96AAB4")
+        ax.tick_params(colors=SUB, length=0, pad=6)
+    axes[0].set_ylabel("Thickness RMSE (m)", color=SUB)
+    fig.legend(*axes[0].get_legend_handles_labels(), loc="upper right",
+               bbox_to_anchor=(.985, .99), frameon=False, fontsize=11)
+    fig.text(.038, .055, "Each pair starts from the same ensemble. Both schedules use ten years of melt history once available.",
+             color=SUB, size=10)
+    return fig
+
+
 def plot_early():
     """Compare the prespecified ten-year history with the original schedule."""
     data = _load(EVIDENCE/"pig-background-physics.csv", None)
@@ -138,11 +174,13 @@ def plot_early():
 
 
 if __name__ == "__main__":
-    early = plot_early()
-    early.savefig(PAPER / "figures/pig-cadence-year25.png", dpi=150)
-    plt.close(early)
-    choices = [None] + (["enkf", "letkf"] if (EVIDENCE/"pig-cadence-series.csv").exists() else [])
-    for choice in choices:
-        fig = plot_targets(choice)
-        fig.savefig(PAPER / f"figures/pig-cadence-{choice or 'baseline'}.png", dpi=150)
+    for label, draw in (("year25", plot_early), ("baseline", plot_targets),
+                        ("enkf", lambda: plot_targets("enkf")),
+                        ("letkf", lambda: plot_targets("letkf")),
+                        ("seeds", plot_forecast_seeds)):
+        fig = draw()
+        fig.savefig(PAPER / f"figures/pig-cadence-{label}.png", dpi=150)
+        if label == "seeds":
+            fig.savefig(PAPER / "figures/pig-cadence-seeds.pdf",
+                        metadata={"CreationDate": None, "ModDate": None})
         plt.close(fig)

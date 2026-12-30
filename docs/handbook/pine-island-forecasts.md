@@ -11,6 +11,7 @@ Mode 3. The original 82-year cases use revisions `124ddcc` and `f1a8b98`
 with a documented recovery at `8a0bf7f`. The melt experiments use `073133c`,
 `bad4e44` and `47b6098`. The bounded geometry runs use `b6b8810` and
 `ce8ac79` and retain five verified launches at `2a5fb8c` for comparison.
+The annual survey runs use `5f523cb` with offline scoring at `6308d49`.
 These identifiers refer to ICESEE commits.
 
 ## Inspect the comparison on a laptop
@@ -238,6 +239,56 @@ The forecast panels use linear scales. Follow each curve from the
 last analysis at year 65. The pooled errors above exclude that analysis.
 The [annual data](../paper/evidence/pig-background-physics.csv) give
 the pre-update scores at survey dates and the errors in the saved states.
+
+### Compare annual and two-year surveys
+
+Open the survey comparison in the results notebook. The 100 m stress test
+uses two starting ensembles and one synthetic observation realization.
+The annual experiment keeps the original 26 elevation surveys and adds
+25 surveys between them. Each filter receives observations from years
+15–65. Every forecast then runs for 17 years without further surveys.
+
+![Forecast thickness RMSE for each paired start](../paper/figures/pig-cadence-seeds.png)
+
+Read each pair of bars from left to right. The annual schedule reduced
+EnKF thickness RMSE in both starts. For LETKF it reduced the error for
+seed 211 but increased it for seed 137. A large error near the grounding
+line can affect the whole-domain score. Check the individual seeds and
+the area-integrated errors before interpreting the pooled result.
+
+| Years 66–82 | Every two years | Annual | Change |
+|---|---:|---:|---:|
+| EnKF thickness RMSE | 2.259 m | 0.910 m | −59.7% |
+| LETKF thickness RMSE | 2.924 m | 3.928 m | +34.3% |
+| EnKF error growth | 0.122 m/yr | 0.077 m/yr | Slower |
+| LETKF error growth | 0.090 m/yr | 0.229 m/yr | Faster |
+
+To reproduce this comparison, use the [verified scores](../paper/evidence/pig-cadence-series.csv)
+and the [experiment record](../paper/pig-survey-frequency.md).
+
+1. Select the same seed, filter and observation dates. Compare `biennial`
+   with `annual-11`. Both estimate a melt trend over ten years once the
+   history fills. The `annual-6` sensitivity uses five years.
+2. At shared dates in years 15–25, 35–45 and 55–65, compare
+   `prior_h_rmse` with `h_rmse`. A single update can lower error while the
+   long-term estimate drifts. Compare the late period with the middle one.
+3. For each year from 66 to 82, pool the squared errors across the two
+   seeds and take the square root. Fit a straight line to these annual
+   values to estimate growth. Pool squares over all forecast years and
+   seeds for the period RMSE. Relative RMSE divides that value by the
+   pooled reference RMS, avoiding division by small local thicknesses.
+4. Compare the melt field with the fitted amplitude separately through
+   year 81. Annual LETKF reduced pooled amplitude error but increased
+   thickness error. Check coverage as well. Both annual filters placed
+   more than 98% of thickness values inside nominal 90% intervals.
+
+For a new experiment, changing `freq_obs` also requires an observation
+file with matching dates. To preserve stochastic EnKF draws on existing
+dates in the PIG Mode 3 runner, set `observation_perturbation_stream_ids`
+to one unique positive integer per survey column. For example, when
+inserting a survey between the first two dates of a two-survey experiment,
+use `[1, 3, 2]`. The default numbers columns in order. Keep the IDs and
+seed fixed on restart. LETKF does not perturb observations.
 
 ### Look for recurring local errors without a truth file
 

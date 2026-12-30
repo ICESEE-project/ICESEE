@@ -219,11 +219,20 @@ def test_paired_notebook_without_history(tmp_path, monkeypatch):
                 exec("".join(cell["source"]), ns)
         assert not ns["read_history"] and not ns["figures"]
         figs = ns["comparison_figures"]
-        cadence_ready = (ROOT / "docs/paper/evidence/pig-cadence-series.csv").is_file()
-        cadence_figs = {"cadence_enkf", "cadence_letkf"} if cadence_ready else set()
+        cadence_figs = {"cadence_enkf", "cadence_letkf", "cadence_seeds"}
         assert set(figs) == cadence_figs | {"targets", "history", "free_forecast", "physics", "amplitude",
                              "first", "errors", "uncertainty", "bounded", "replication", "long", "site"}
         from ICESEE.scripts.benchmarks import plot_pig_background as bg
+        for i, (arm, pooled, individual) in enumerate((
+                ("enkf", [2.2593, .9102, .9343], [2.861, .927, 1.423, .893]),
+                ("letkf", [2.9239, 3.9279, 3.8624], [3.8515, 5.4571, 1.5047, 1.0382]))):
+            curves = figs["cadence_"+arm].axes[2].lines
+            for curve in curves:
+                np.testing.assert_array_equal(curve.get_xdata(), np.arange(66, 83))
+            np.testing.assert_allclose([np.sqrt(np.mean(line.get_ydata()**2)) for line in curves],
+                                       pooled, atol=1e-4)
+            bars = figs["cadence_seeds"].axes[i].patches
+            np.testing.assert_allclose([bar.get_height() for bar in bars], individual, atol=.001)
         target = figs["targets"]
         np.testing.assert_allclose([bar.get_height() for bar in target.axes[0].patches],
                                    [4.729, .830, .343, 5.338, 1.245, 1.604], atol=.001)
