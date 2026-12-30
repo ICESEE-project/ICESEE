@@ -1,10 +1,58 @@
 # Can annual surface surveys improve Pine Island Glacier forecasts?
 
 The annual experiment tests four outcomes in the 100 m displacement
-[stress case](pig-background-skill.md). The full-period results are for the **two-year benchmark**.
-The annual comparison below is an interim check through year 25.
+[stress case](pig-background-skill.md). All four annual EnKF simulations and their independent
+checks are complete through year 82. The matched annual LETKF comparison
+currently covers years 15–25.
 
 ![Thickness through assimilation and forecast, with errors in the fitted melt amplitude](figures/pig-cadence-baseline.png)
+
+## EnKF through year 82
+
+![Thickness errors and melt amplitude estimates for three EnKF survey schedules](figures/pig-cadence-enkf.png)
+
+Annual surveys reduced both average thickness error and its rate of
+growth during the 17-year independent forecast. The [checkpoint scores](evidence/pig-cadence-enkf.csv)
+include the original surveys, both annual histories and the no-update
+control. The primary comparison preserves a ten-year melt trend history.
+The two annual curves almost coincide in the last six surveys.
+
+| EnKF thickness | Every two years | Annual, 10-year trend | Annual, 5-year trend |
+| --- | ---: | ---: | ---: |
+| Years 15–25 RMSE (m) | 4.729 | 4.270 | 4.270 |
+| Years 35–45 RMSE (m) | 0.830 | 0.221 | 0.169 |
+| Years 55–65 before updates (m) | 0.491 | 0.203 | 0.201 |
+| Years 55–65 after updates (m) | 0.343 | 0.238 | 0.239 |
+| Year 65 RMSE (m) | 0.392 | 0.243 | 0.242 |
+| Years 66–82 RMSE (m) | 2.259 | 0.910 | 0.934 |
+| Years 66–82 RRMSE | 0.134% | 0.054% | 0.055% |
+| Years 66–82 linear growth (m/yr) | 0.1220 | 0.0765 | 0.0718 |
+| Year 82 RMSE (m) | 2.631 | 1.279 | 1.250 |
+
+The primary annual schedule lowered forecast thickness RMSE by 59.7%
+and the slope of pooled annual RMSE by 37.3%. Both seeds improved.
+Seed 137 fell from 2.861 to 0.927 m and seed 211 from 1.423 to 0.893 m.
+The no-update control had 100.209 m RMSE. Integrating squared thickness
+error over mesh triangles also showed a reduction, from 0.964 to 0.361 m.
+The shorter trend gave slightly lower final error and growth but higher
+pooled error. Two seeds do not establish a preferred trend length.
+
+**Late updates sometimes increase thickness error.** With the ten-year
+annual history, the middle and late errors were 0.221 and 0.238 m.
+Across the last six shared dates the slope was +0.0024 m/yr. The update
+increased pooled thickness RMSE at five of those dates. Averaged over
+the same dates, elevation RMSE fell from 0.114 to 0.071 m and melt-field
+RMSE from 0.672 to 0.509 m during the updates. The observed elevation
+and inferred thickness can respond differently.
+
+**Melt amplitude and uncertainty remain unresolved.** During the free
+forecast, the primary annual schedule reduced spatial melt RMSE from
+1.502 to 1.348 m/yr. Amplitude RMSE changed only from 0.632 to 0.626 m/yr.
+It fell for seed 137 and rose for seed 211. Mean grounding-line distance
+fell from 25.75 to 15.72 m and speed RMSE from 5.101 to 4.228 m/yr.
+The nominal 90% thickness interval covered 99.9% of node and date
+pairs for the annual schedule. RMS spread was 4.336 m against 0.910 m
+error. The improved mean still comes with excessive ensemble spread.
 
 ## Early assimilation through year 25
 
@@ -14,8 +62,7 @@ The [eight annual runs](evidence/pig-cadence-year25.csv) completed the
 first evaluation interval. The figure compares the primary annual schedule
 with the two-year schedule using the same six dates, including year 15.
 The green curves pool both seeds. Post-update thickness RMSE fell at
-every shared date for both annual filters. Neither filter has completed
-the full evaluation period.
+every shared date for both annual filters in this interval.
 
 | Filter and schedule | Before update (m) | After update (m) | After update RRMSE | Melt field (m/yr) | Melt amplitude (m/yr) |
 | --- | ---: | ---: | ---: | ---: | ---: |
@@ -37,8 +84,7 @@ At year 25 alone, thickness RMSE fell from 1.099 to 0.867 m for EnKF and
 from 2.393 to 1.695 m for LETKF. The fitted amplitude still has mixed
 results. Annual EnKF amplitude RMSE at that date was 2.856 m/yr against
 2.829 m/yr with two-year surveys. LETKF improved from 1.538 to 0.656 m/yr.
-Both trend histories gave similar early thickness scores. Longer records
-are needed to assess stability and forecast growth.
+Both trend histories gave similar early thickness scores.
 
 ## First shared survey after adding a measurement
 
